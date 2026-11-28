@@ -75,7 +75,7 @@ while :; do
   SILENT=5
   [ "$attempt" -ge 3 ] && SILENT=0
   [ -n "${CONSOLE_TOOK_OVER:-}" ] && SILENT=0
-  "$M/bootmenu" 15 "$M/bootanim.bin" "$SILENT" &                       # the startup menu: PAD 1 = Console, PAD 2 = MPC; no answer = MPC
+  "$M/bootmenu" 15 "" "$SILENT" &                             # the start-up check (no animation: "STARTING CONSOLE" until Console's first frame)
   P=$!
   ( sleep 40; kill "$P" 2>/dev/null ) &
   W=$!

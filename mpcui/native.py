@@ -316,7 +316,7 @@ def _pad_label():
     c.text_px(x0 + 18, y0 + h // 2 + f.cap_h // 2, pl[1], WHITE, 16, -1)
 
 
-_intro = {"t0": None, "done": False}
+_intro = {"t0": None, "done": True}                  # (the welcome screen is off: Console opens straight on its first page)
 
 
 def intro_dismiss():
