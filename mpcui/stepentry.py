@@ -621,6 +621,7 @@ def install(MoveBoard, pad_velocity=None):
             return
         if num == 102:                                                          # what the pads are now (bridge/mapping.h): named for a second
             try:
+                T.pad_mode_now = val                                            # (kept: the stage bar shows it while it lasts)
                 if not on_tape(T) and not T.inst_page and not T.song_page:
                     name = {1: "PADS", 2: "KNOB FX", 3: "SEQ", 4: "STEP SETTINGS"}.get(val, "")
                     if T.fx_page and val != 2:                                  # the mixer / FX pages: their pads are only ever knobs (no PADS, SEQ ...)

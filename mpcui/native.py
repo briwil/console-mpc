@@ -392,6 +392,12 @@ def publish():
             import traceback
             print("arp pop-up error:\n" + traceback.format_exc(), flush=True)
     try:
+        import stagebar
+        stagebar.draw(canvas, _popT, W, OX, ACC)      # MAKE  MIX  TAPE along the top (and the pads' mode, or a message)
+    except Exception:
+        import traceback
+        print("stage bar error:\n" + traceback.format_exc(), flush=True)
+    try:
         import exitmenu
         canvas.ox = 0
         exitmenu.draw(canvas, W, H)                  # Shift + STOP: the leave-Console menu, over the page
