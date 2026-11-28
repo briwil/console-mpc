@@ -8,7 +8,7 @@ instrument's 16 patterns has its own line, so song mode works as before.
 
 On its page (SEQ, when the instrument plays ENDLESS):
     wheel push      entry on / off. While on, a pad adds its note (its drum) at the end of the line, and plays it.
-    SEQ RECORD      records the tape, as on every page (arm a track first): transpose with the pads and it goes on tape
+    SAMPLE RECORD   records onto the tape from here (nothing armed: this instrument's own track): transpose with the pads and it's on tape
     PLUS            a rest            Shift + PLUS    the last note one step longer (a tie)
     MINUS           takes the last step off
     ERASE           twice within 2 s: clears the line

@@ -158,7 +158,7 @@ def key(T, board, num, val):
     seq = shown_seq(T)
     en = endless.of(seq)
     shift = board.shift
-    if num == PUSH:                                                    # the wheel's push: entry on / off (SEQ RECORD stays the tape's record)
+    if num == PUSH:                                                    # the wheel's push: entry on / off
         if val:
             en.entry = not en.entry
             say(T, "ENTRY ON: THE PADS ADD NOTES" if en.entry else "ENTRY OFF")

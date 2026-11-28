@@ -394,6 +394,10 @@ static void mpc_button_event(int note, int down)
         }
         return;
     }
+    if (note == 0x49) {                                       /* SAMPLE RECORD (off the tape page): record onto the tape (Console's CC 121; nothing armed: the instrument's own track) */
+        if (down) { send3(0xBF, 121, 127); send3(0xBF, 121, 0); }
+        return;
+    }
     if (note == 0x06) {                                       /* SAMPLE (Shift: INPUT CONFIG): back to page 1 of the instrument (as SEQ goes to its sequencer); Shift + SAMPLE: SETTINGS */
         if (down) { int cc = shift_held ? 113 : 112; send3(0xBF, cc, 127); send3(0xBF, cc, 0); }
         return;

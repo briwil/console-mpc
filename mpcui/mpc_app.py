@@ -264,6 +264,9 @@ except Exception:
 try:
     import shiftknobs
     _handle = shiftknobs.wrap(_handle)                   # Shift + K1-K3 / FADER = knobs 5-8 on an instrument's pages; no fine steps there
+    import autoarm
+    _handle = autoarm.wrap(_handle)                      # SAMPLE RECORD: record onto the tape from any page (nothing armed: the instrument's own track)
+    autoarm.install_board(G["MoveBoard"])
 except Exception:
     import traceback
     print("Shift + knobs is off:\n" + traceback.format_exc(), flush=True)
