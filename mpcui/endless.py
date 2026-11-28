@@ -7,10 +7,12 @@ The line: up to 128 steps, each a note (a drum, on a drum machine), a rest, or a
 instrument's 16 patterns has its own line, so song mode works as before.
 
 On its page (SEQ, when the instrument plays ENDLESS):
-    SEQ RECORD      entry on / off. While on, a pad adds its note (its drum) at the end of the line, and plays it.
+    wheel push      entry on / off. While on, a pad adds its note (its drum) at the end of the line, and plays it.
+    SEQ RECORD      records the tape, as on every page (arm a track first): transpose with the pads and it goes on tape
     PLUS            a rest            Shift + PLUS    the last note one step longer (a tie)
     MINUS           takes the last step off
     ERASE           twice within 2 s: clears the line
+    KNOB FX         pads 1-3 / 5-7 + the wheel: the same six settings
     K1 / K2 / K3    RATE / DIRECTION (FWD, REV, PING-PONG, RANDOM) / SWING
     Shift + K1-K3   STYLE (a rhythm over the line: rests in it skip a step, the line waits) / HOLD / GATE
 
@@ -42,7 +44,7 @@ class Endless:
         self.hold = 0
         self.gate = 90                                           # % of the note's steps
         self.transpose = 0                                       # (not saved) semitones, from the pads while it plays
-        self.entry = False                                       # (not saved) SEQ RECORD on its page
+        self.entry = False                                       # (not saved) the wheel's push on its page
         self.held = []                                           # (not saved) pads held for transposing, oldest first
         self.seed = random.randrange(1 << 30)
 

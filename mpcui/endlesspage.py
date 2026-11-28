@@ -99,6 +99,39 @@ def set_by_pot(T, n, val):
     say(T, "%s  %s" % values(en)[k])
 
 
+KNOB_SETTING = {0: 0, 1: 1, 2: 2, 4: 3, 5: 4, 6: 5}                   # KNOB FX pads 1-3 = RATE / DIRECTION / SWING, 5-7 = STYLE / HOLD / GATE
+
+
+def turn(T, knob, way):
+    """One click of knob 1-8 (0-7): KNOB FX on its page. Numbers a step a click, choices every few clicks."""
+    k = KNOB_SETTING.get(knob)
+    if k is None:
+        return
+    en = endless.of(shown_seq(T))
+    if k in (0, 1, 3, 4):                                             # (a choice: several clicks each)
+        way = knobgate.gate(("endless", k), way, False)
+        if not way:
+            return
+        way = 1 if way > 0 else -1
+    if k == 0:
+        en.rate = max(0, min(len(sequencer.RATES) - 1, en.rate + way))
+    elif k == 1:
+        en.direction = (en.direction + way) % len(endless.DIRECTIONS)
+    elif k == 2:
+        en.swing = max(50, min(75, en.swing + way))
+    elif k == 3:
+        en.style = (en.style + way) % len(arp.STYLES)
+    elif k == 4:
+        en.hold = 1 - en.hold
+        if not en.hold and not en.held:
+            en.transpose = 0
+    elif k == 5:
+        en.gate = max(10, min(200, en.gate + 2 * way))
+    STATE["active"] = (k, time.monotonic())
+    changed(T)
+    say(T, "%s  %s" % values(en)[k])
+
+
 # ------------------------------------------------------------------ the keys on its page
 
 def _note_of(T, board, p):
@@ -125,7 +158,7 @@ def key(T, board, num, val):
     seq = shown_seq(T)
     en = endless.of(seq)
     shift = board.shift
-    if num == RECORD:
+    if num == PUSH:                                                    # the wheel's push: entry on / off (SEQ RECORD stays the tape's record)
         if val:
             en.entry = not en.entry
             say(T, "ENTRY ON: THE PADS ADD NOTES" if en.entry else "ENTRY OFF")
@@ -157,7 +190,13 @@ def key(T, board, num, val):
                 STATE["erase_at"] = now
                 say(T, "ERASE AGAIN TO CLEAR THE LINE")
         return True
-    if num in (WHEEL,) or num in KNOB_CLICKS:
+    if num in KNOB_CLICKS:                                             # KNOB FX (a pad held + the wheel), or a pot's clicks
+        if val:
+            seen = T.__dict__.get("_pot_abs_at", {})
+            if time.monotonic() - seen.get(num, -9.0) >= 0.15:          # (a pot's clicks right after its position: already used)
+                turn(T, num - 71, 1 if val < 64 else -1)
+        return True
+    if num == WHEEL:
         return True                                                    # (not the step sequencer's underneath)
     return False
 
@@ -352,7 +391,7 @@ def draw(T, nat):
         n = len(ln)
         c.text_px(x0 + 4, y0 + h - 4, "%d / %d" % (n, endless.MAX), colour.GREENS[4], 8, 0)
         if not n:
-            hint = "SEQ RECORD, THEN PADS" if not en.entry else "PLAY THE PADS"
+            hint = "PUSH THE WHEEL, THEN PADS" if not en.entry else "PLAY THE PADS"
             c.text_px(x0 + 10, y0 + 44, hint, colour.GREENS[5], 16, -1)
             return
         cell = max(4, min(24, w // max(1, n)))

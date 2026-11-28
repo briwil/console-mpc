@@ -33,9 +33,10 @@ check(endless.active(seq), "K3 on ARP 2 picks ENDLESS")
 T.arp_pop = 0
 check(ep.on_page(T), "its page is up")
 # entry
-ep.key(T, board, ep.RECORD, 127)
+ep.key(T, board, ep.PUSH, 127)
 en = endless.of(seq)
-check(en.entry, "SEQ RECORD: entry on")
+check(en.entry, "wheel push: entry on")
+check(not ep.key(T, board, ep.RECORD, 127), "SEQ RECORD goes on to the tape")
 for p in (0, 2, 4):
     ep.pad_event(T, board, p, 100)
 ep.key(T, board, ep.RIGHT, 127)                 # rest
@@ -49,8 +50,14 @@ check(len(en.line(seq)) == 4, "ERASE once: not yet")
 pots.target(T, 1)(127); pots.target(T, 2)(64)
 check(en.rate == len(sequencer.RATES) - 1 and en.direction == 2, "K1 / K2 by position")
 en.rate = 0; en.direction = 0
+# KNOB FX: pad 3 held + the wheel = SWING; pad 6 = HOLD
+sw = en.swing
+for _ in range(4): ep.key(T, board, 73, 1)
+check(en.swing == sw + 4, "KNOB FX pad 3: SWING up 4")
+for _ in range(4): ep.key(T, board, 73, 127)
+check(en.swing == sw, "... and back")
 # transpose while playing, entry off
-ep.key(T, board, ep.RECORD, 127)
+ep.key(T, board, ep.PUSH, 127)
 eng.playing = True
 first = en.first_note(seq)
 used = ep.pad_event(T, board, 7, 100)
