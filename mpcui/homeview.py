@@ -46,7 +46,7 @@ def draw(T, nat):
                 label = label[:-1]
             c.text_px(x + 5, y + 13, label, WHITE, 8, 0)
             try:
-                lvl = max(0.0, min(1.0, e.inst_levels[i] / 2.0))
+                lvl = max(0.0, min(1.0, e.inst_levels[i]))                # (the MIXER: 0 .. 1)
             except Exception:                                          # noqa: BLE001
                 lvl = 0.5
             fh = int((h - 18) * lvl)
