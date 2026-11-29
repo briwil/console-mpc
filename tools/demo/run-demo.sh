@@ -14,13 +14,17 @@ mpc() { ssh -p 2222 -i "$KEY" "$HOST" "$@"; }
 
 mpc true || { echo "Can't reach the MPC. Is the cable in, the SD card in, and the MPC fully started?"; exit 1; }
 mpc "[ -f $C/demo/player.py ]" || { echo "The demo runner isn't on the MPC yet: run the update first."; exit 1; }
-if [ "$(mpc "ps | grep -c '[a]pp.py'")" = 0 ]; then
+# (Console may be starting already, e.g. right after an update: the launcher runs before app.py does, so look for both)
+if [ "$(mpc "ps | grep -c -e '[a]pp.py' -e '[m]pc-console.sh'")" = 0 ]; then
   echo "Starting Console..."
   mpc "rm -f $C/STOP; nohup sh $C/mpc/mpc-console.sh >/dev/null 2>&1 </dev/null &"
-  i=0
-  while [ "$(mpc "[ -f /tmp/console-native.rgb ] && echo y || echo n")" != y ] && [ $i -lt 60 ]; do sleep 2; i=$((i+2)); done
-  sleep 5
 fi
+i=0
+while [ "$(mpc "[ -f /tmp/console-native.rgb ] && echo y || echo n")" != y ] && [ $i -lt 90 ]; do
+  [ $i = 0 ] && echo "Waiting for Console to be up..."
+  sleep 2; i=$((i+2))
+done
+sleep 3
 echo "Running the demo (Ctrl+C stops it)..."
 ssh -t -p 2222 -i "$KEY" "$HOST" "cd $C/demo && $C/python/bin/python3 player.py $*"
 echo

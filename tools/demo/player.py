@@ -346,7 +346,7 @@ def main():
         _out = open(INJECT, "w")
         todo = [s for s in scenes.SCENES if s["n"] >= a.first and (a.upto is None or s["n"] <= a.upto)]
         record = not a.no_rec and a.upto is None
-        need_ok = until(lambda s: "T" in s, 5)
+        need_ok = until(lambda s: "T" in s and s.get("engine"), 60)
         if not need_ok:
             print("Console isn't answering (is it running, and up to date?)", flush=True)
             sys.exit(1)
