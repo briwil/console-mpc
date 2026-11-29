@@ -263,6 +263,10 @@ def home():
             press("STOP")                                        # (stops it: the next STOP is Back)
             wait(0.5)
             continue
+        if get("focus.track") is not None:
+            press("STOP")                                        # (a zoomed tape track: Back zooms out)
+            wait(1.0)
+            continue
         if get("stage") in ("MIX", "TAPE"):
             press("B1")                                          # (the other stages: B1 is the way back to MAKE)
             wait(1.6)
