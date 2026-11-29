@@ -274,6 +274,71 @@ JSX = r"""// Console screen recording -> After Effects. Made by screenrec-conver
 """
 
 
+CAPTIONS_JSX = r"""// Console demo captions -> After Effects. Made by screenrec-convert.py from the demo runner's captions.json.
+// Open the comp with the recording in it (time 0 = the recording's first frame, as for controls-for-ae.jsx), then
+// File > Scripts > Run Script File... and pick this file. One text layer per caption line, from when its scene starts to
+// when the next one does, stacked at the bottom, fading in and out. Change the look here first, or restyle the layers after.
+(function () {
+    var FONT = "Helvetica-Bold";      // a font's PostScript name
+    var SIZE = 44;                    // pixels
+    var COLOR = [1, 1, 1];            // white
+    var BOTTOM = 90;                  // pixels from the bottom of the comp to the last line
+    var GAP = 1.35;                   // line spacing, in font sizes
+    var FADE = 0.25;                  // seconds
+    var DATA = __DATA__;
+    var comp = app.project.activeItem;
+    if (!(comp && comp instanceof CompItem)) { alert("Open (click into) a composition first."); return; }
+    app.beginUndoGroup("Console captions");
+    var made = 0;
+    for (var i = DATA.scenes.length - 1; i >= 0; i--) {
+        var sc = DATA.scenes[i];
+        var t1 = sc.start, t2 = sc.end;
+        for (var j = 0; j < sc.lines.length; j++) {
+            var L = comp.layers.addText(sc.lines[j]);
+            L.name = (sc.n < 10 ? "0" : "") + sc.n + " " + sc.title.toUpperCase() + " " + (j + 1);
+            var tp = L.property("ADBE Text Properties").property("ADBE Text Document");
+            var doc = tp.value;
+            try { doc.font = FONT; } catch (e) {}
+            doc.fontSize = SIZE;
+            doc.fillColor = COLOR;
+            doc.applyFill = true;
+            doc.applyStroke = false;
+            doc.justification = ParagraphJustification.CENTER_JUSTIFY;
+            tp.setValue(doc);
+            var up = (sc.lines.length - 1 - j) * SIZE * GAP;
+            L.property("ADBE Transform Group").property("ADBE Position").setValue([comp.width / 2, comp.height - BOTTOM - up]);
+            L.inPoint = t1;
+            L.outPoint = Math.min(t2, comp.duration);
+            var op = L.property("ADBE Transform Group").property("ADBE Opacity");
+            var f = Math.min(FADE, (t2 - t1) / 3);
+            op.setValuesAtTimes([t1, t1 + f, t2 - f, t2], [0, 100, 100, 0]);
+            made++;
+        }
+    }
+    app.endUndoGroup();
+    alert("Added " + made + " caption layers for " + DATA.scenes.length + " scenes.");
+})();
+"""
+
+
+def captions(src, t0, end):
+    """captions.json (written by the demo runner, tools/demo) -> the scenes' times from the recording's first frame."""
+    path = os.path.join(src, "captions.json")
+    if not os.path.exists(path):
+        return None
+    d = json.load(open(path))
+    sc = sorted(d.get("scenes", []), key=lambda x: x["t_ns"])
+    stop = d.get("end_ns") or end
+    out = []
+    for i, s in enumerate(sc):
+        a = max(0, s["t_ns"] - t0) / 1e9
+        b = (sc[i + 1]["t_ns"] if i + 1 < len(sc) else stop)
+        b = max(a + 0.5, (b - t0) / 1e9)
+        if s.get("lines"):
+            out.append({"n": s["n"], "title": s["title"], "lines": s["lines"], "start": round(a, 3), "end": round(b, 3)})
+    return {"scenes": out}
+
+
 def pressure_keys(events, t0, fps):
     """A pad's pressure as one curve: up to the hit's velocity at the hit, higher while it is squeezed harder (never below
     the hit while held), back to 0 when let go. Linear keyframes, with a key a frame before each change so the curve
@@ -394,6 +459,12 @@ def main():
         json.dump(js, f, indent=1)
     with open(os.path.join(out, "controls-for-ae.jsx"), "w") as f:
         f.write(JSX.replace("__DATA__", json.dumps(js)))
+
+    cap = captions(src, t0, end)
+    if cap:
+        with open(os.path.join(out, "captions.jsx"), "w") as f:
+            f.write(CAPTIONS_JSX.replace("__DATA__", json.dumps(cap)))
+        print("captions: %d scenes -> captions.jsx" % len(cap["scenes"]))
 
     if shutil.which("ffmpeg"):
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(a.fps), "-i", os.path.join(out, "frames", "%06d.png")]

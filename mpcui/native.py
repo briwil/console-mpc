@@ -811,6 +811,11 @@ def install(pages):
             T._mpc_menu = menu                       # (so the wheel handler knows a menu is open and leaves the wheel alone)
         except Exception:
             pass
+        try:
+            import demostate
+            demostate.write(T)                       # (only while the demo runner runs: what's on screen, for it to find its way)
+        except Exception:
+            pass
         import namescan
         import leakhunt
         job = namescan if namescan.ACTIVE else leakhunt if leakhunt.ACTIVE else None

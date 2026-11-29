@@ -543,6 +543,29 @@ int main(int argc, char **argv)
         pf = fopen("/tmp/console-pagemode", "wb"); fputc('O', pf); fclose(pf);
         usleep(250000);
     }
+    {   /* the demo runner: lines of hex in /tmp/console-inject go in as the panel's own messages */
+        remove("/tmp/console-inject");
+        usleep(100000);
+        int b0 = ngot;
+        FILE *jf = fopen("/tmp/console-inject", "w");
+        fputs("99 25 5A\n89 25 00\n", jf);                       /* pad 1 down, up */
+        fclose(jf);
+        usleep(200000);
+        int seen_on = 0, seen_off = 0;
+        for (int i = b0; i < ngot; i++) { if (expect(i, 0x9F, 68, 90)) seen_on = 1; if (expect(i, 0x8F, 68, 0)) seen_off = 1; }
+        CHECK(seen_on && seen_off, "INJECT: a line in /tmp/console-inject plays pad 1 (Move note 68)");
+        int b1 = ngot;
+        jf = fopen("/tmp/console-inject", "a");
+        fputs("99 25 40\n", jf);                                 /* appended later: only the new line */
+        fclose(jf);
+        usleep(200000);
+        int ons = 0;
+        for (int i = b1; i < ngot; i++) if (got[i][0] == 0x9F && got[i][1] == 68) ons++;
+        CHECK(ons == 1, "INJECT: an appended line goes in once, the old ones aren't repeated");
+        jf = fopen("/tmp/console-inject", "a"); fputs("89 25 00\n", jf); fclose(jf);
+        usleep(150000);
+        remove("/tmp/console-inject");
+    }
     CHECK(c_deactivate(cl) == 0, "A: deactivate");
 
     /* B: the real core on the shim */

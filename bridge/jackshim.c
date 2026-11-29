@@ -655,11 +655,76 @@ static int native_poll(void)
     return 1;
 }
 
+/* ---- the demo runner (tools/demo): /tmp/console-inject = lines of panel messages in hex ("90 0C 7F"), appended as they are
+   due. They go in as if the panel had sent them (the mapping, the screen recorder's controls.txt), so a scripted demo looks
+   and records like a person playing. The display thread reads the new lines; the audio thread takes them from a ring. ---- */
+#define INJECT_PATH "/tmp/console-inject"
+#define INJ_RING 4096
+static uint8_t inj_ring[INJ_RING];
+static unsigned inj_w, inj_r;                 /* written by the display thread, read by the audio thread */
+static long inj_off;
+static char inj_line[256];
+static int inj_len;
+
+static int hexval(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static void inject_line(const char *l, int n)
+{
+    uint8_t b[64];
+    int k = 0, v = -1;
+    for (int i = 0; i <= n && k < 64; i++) {
+        int h = i < n ? hexval(l[i]) : -1;
+        if (h >= 0) v = v < 0 ? h : (v << 4 | h);
+        else if (v >= 0) { b[k++] = (uint8_t)v; v = -1; }
+    }
+    unsigned w = inj_w, rd = __atomic_load_n(&inj_r, __ATOMIC_ACQUIRE);
+    if (k == 0 || INJ_RING - (w - rd) < (unsigned)k) return;             /* (full: dropped whole, never half a message) */
+    for (int i = 0; i < k; i++) inj_ring[(w + (unsigned)i) & (INJ_RING - 1)] = b[i];
+    __atomic_store_n(&inj_w, w + (unsigned)k, __ATOMIC_RELEASE);
+}
+
+static void inject_poll(void)
+{
+    int fd = open(INJECT_PATH, 0);
+    if (fd < 0) { inj_off = 0; inj_len = 0; return; }
+    long end = lseek(fd, 0, 2);
+    if (end < inj_off) { inj_off = 0; inj_len = 0; }                       /* a new file: from its start */
+    if (end > inj_off && lseek(fd, inj_off, 0) == inj_off) {
+        char buf[1024];
+        long r;
+        while ((r = read(fd, buf, sizeof buf)) > 0) {
+            inj_off += r;
+            for (long i = 0; i < r; i++) {
+                if (buf[i] == '\n') { inject_line(inj_line, inj_len); inj_len = 0; }
+                else if (inj_len < (int)sizeof inj_line) inj_line[inj_len++] = buf[i];
+            }
+        }
+    }
+    close(fd);
+}
+
+/* the audio thread: whatever has come in, as panel bytes */
+static int inject_take(uint8_t *b, int max)
+{
+    unsigned rd = inj_r, w = __atomic_load_n(&inj_w, __ATOMIC_ACQUIRE);
+    int n = 0;
+    while (rd != w && n < max) b[n++] = inj_ring[rd++ & (INJ_RING - 1)];
+    __atomic_store_n(&inj_r, rd, __ATOMIC_RELEASE);
+    return n;
+}
+
 static void *display_main(void *arg)
 {
     (void)arg;
     while (running) {
         pagemode_poll();
+        inject_poll();
         metro_poll();
         rec_poll();
         if (native_poll()) { frame_new = -1; was_native = 1; usleep(16000); continue; }
@@ -730,6 +795,10 @@ static void *audio_main(void *arg)
         int n;
         while ((n = hw_midi_read(raw, sizeof raw)) > 0) {
             heard = 1;
+            rec_midi(raw, n);
+            for (int i = 0; i < n; i++) mpc_midi_byte(raw[i]);
+        }
+        while ((n = inject_take(raw, sizeof raw)) > 0) {                      /* the demo runner's presses, as the panel's */
             rec_midi(raw, n);
             for (int i = 0; i < n; i++) mpc_midi_byte(raw[i]);
         }
