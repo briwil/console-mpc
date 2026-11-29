@@ -528,7 +528,8 @@ def s27():
        "Console is free.",
        "consoleforthesample.com")
 def s28():
-    home()
+    press("PUSH")                                                # the tape, from the start (it ends here: no need to leave the tape page)
+    wait(0.5)
     play_on()
     wait(16.0)
     play_off()
