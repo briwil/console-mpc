@@ -457,7 +457,7 @@ int main(int argc, char **argv)
         BTN(0x0B, 1); BTN(0x0B, 0);                      /* NOTE REPEAT -> Drop */
         BTN(0x37, 1); BTN(0x37, 0);                      /* MINUS -> Undo */
         BTN(0x36, 1); BTN(0x36, 0);                      /* PLUS -> 104 (redo) */
-        BTN(0x09, 1); BTN(0x09, 0);                      /* ERASE -> Delete */
+        BTN(0x09, 1); BTN(0x09, 0);                      /* ERASE -> 123 (erase, not cut), then Delete */
         BTN(0x49, 1); BTN(0x49, 0);                      /* SAMPLE REC -> 106 */
         BTN(0x35, 1); BTN(0x35, 0); BTN(0x28, 1); BTN(0x28, 0); BTN(0x01, 1); BTN(0x01, 0);   /* TAP TEMPO, 16 LEVELS, PAD FX: nothing */
         BTN(0x00, 1); BTN(0x00, 0); BTN(0x07, 1); BTN(0x07, 0); BTN(0x23, 1); BTN(0x23, 0);   /* KNOB FX, SEQ, PAD BANK: nothing */
@@ -465,19 +465,19 @@ int main(int argc, char **argv)
         CHECK(expect(b, 0xBF, 52, 127) && expect(b + 1, 0xBF, 52, 0), "tape page: NOTE REPEAT -> Drop");
         CHECK(expect(b + 2, 0xBF, 56, 127) && expect(b + 3, 0xBF, 56, 0), "tape page: MINUS -> Undo");
         CHECK(expect(b + 4, 0xBF, 104, 127) && expect(b + 5, 0xBF, 104, 0), "tape page: PLUS -> redo");
-        CHECK(expect(b + 6, 0xBF, 119, 127) && expect(b + 7, 0xBF, 119, 0), "tape page: ERASE -> Delete (cut)");
-        CHECK(expect(b + 8, 0xBF, 106, 127) && ngot == b + 9, "tape page: SAMPLE REC -> arm the selected track; TAP TEMPO, 16 LEVELS, PAD FX, KNOB FX, SEQ, PAD BANK send nothing");
+        CHECK(expect(b + 6, 0xBF, 123, 127) && expect(b + 7, 0xBF, 119, 127) && expect(b + 8, 0xBF, 119, 0), "tape page: ERASE -> erase (123, then Delete)");
+        CHECK(expect(b + 9, 0xBF, 106, 127) && ngot == b + 10, "tape page: SAMPLE REC -> arm the selected track; TAP TEMPO, 16 LEVELS, PAD FX, KNOB FX, SEQ, PAD BANK send nothing");
         b = ngot;
         BTN(0x31, 1);                                    /* Shift */
-        BTN(0x09, 1); BTN(0x09, 0);                      /* Shift + ERASE -> Copy, without Shift */
+        BTN(0x09, 1); BTN(0x09, 0);                      /* Shift + ERASE -> cut (Delete), without Shift */
         BTN(0x4A, 1); BTN(0x4A, 0);                      /* Shift + LOOP -> 105 */
         BTN(0x37, 1); BTN(0x37, 0);                      /* Shift + MINUS -> the Move's - (zoom) */
         BTN(0x31, 0);
         usleep(200000);
         CHECK(expect(b, 0xBF, 49, 127), "tape page: Shift goes through");
-        CHECK(expect(b + 1, 0xBF, 49, 0) && expect(b + 2, 0xBF, 60, 127) && expect(b + 3, 0xBF, 49, 127) && expect(b + 4, 0xBF, 60, 0), "tape page: Shift + ERASE -> Copy");
-        CHECK(expect(b + 5, 0xBF, 105, 127), "tape page: Shift + LOOP -> loop point");
-        CHECK(expect(b + 6, 0xBF, 49, 0) && expect(b + 7, 0xBF, 54, 127), "tape page: Shift + MINUS -> the Move's - (zoom)");
+        CHECK(expect(b + 1, 0xBF, 123, 0) && expect(b + 2, 0xBF, 49, 0) && expect(b + 3, 0xBF, 119, 127) && expect(b + 4, 0xBF, 49, 127) && expect(b + 5, 0xBF, 119, 0), "tape page: Shift + ERASE -> cut");
+        CHECK(expect(b + 6, 0xBF, 105, 127), "tape page: Shift + LOOP -> loop point");
+        CHECK(expect(b + 7, 0xBF, 49, 0) && expect(b + 8, 0xBF, 54, 127), "tape page: Shift + MINUS -> the Move's - (zoom)");
         BTN(0x4A, 1); BTN(0x4A, 0);
         usleep(200000);
         CHECK(expect(ngot - 2, 0xBF, 58, 127) && expect(ngot - 1, 0xBF, 58, 0), "tape page: LOOP alone -> Loop on / off");
@@ -519,10 +519,27 @@ int main(int argc, char **argv)
         usleep(250000);
         b = ngot;
         BTN(0x31, 1); BTN(0x0B, 1); BTN(0x0B, 0); BTN(0x31, 0);        /* Shift + NOTE REPEAT elsewhere -> triplets */
-        BTN(0x28, 1); BTN(0x28, 0);                                    /* 16 LEVELS elsewhere -> Undo */
+        int b16 = ngot;
+        BTN(0x31, 1); BTN(0x28, 1); BTN(0x28, 0); BTN(0x31, 0);        /* Shift + 16 LEVELS elsewhere -> Undo */
+        BTN(0x28, 1); BTN(0x28, 0); BTN(0x28, 1); BTN(0x28, 0);        /* 16 LEVELS: velocity pads on, off (nothing to Console) */
         usleep(200000);
         CHECK(expect(b + 1, 0xBF, 107, 127), "other pages: Shift + NOTE REPEAT -> triplets on / off");
-        CHECK(expect(ngot - 2, 0xBF, 56, 127) && expect(ngot - 1, 0xBF, 56, 0), "other pages: 16 LEVELS -> Undo");
+        { int u1 = 0, u0 = 0; for (int i = b16; i < ngot; i++) { if (expect(i, 0xBF, 56, 127)) u1 = 1; if (expect(i, 0xBF, 56, 0)) u0 = 1; }
+          CHECK(u1 && u0, "other pages: Shift + 16 LEVELS -> Undo"); }
+        {                                                             /* 16 LEVELS: pad 3 played, then pads 1 and 16 play pad 3's sound, softest and loudest */
+            send((unsigned char[]){ 0x99, 42, 90 }, 3); send((unsigned char[]){ 0x89, 42, 0 }, 3);
+            usleep(100000);
+            int nt = -1; for (int i = ngot - 1; i >= 0; i--) if (got[i][0] == 0x9F && got[i][2] > 0) { nt = got[i][1]; break; }
+            BTN(0x28, 1); BTN(0x28, 0);
+            int bl = ngot;
+            send((unsigned char[]){ 0x99, 37, 50 }, 3); send((unsigned char[]){ 0x89, 37, 0 }, 3);
+            send((unsigned char[]){ 0x99, 53, 50 }, 3); send((unsigned char[]){ 0x89, 53, 0 }, 3);
+            usleep(150000);
+            int lo = 0, hi = 0; for (int i = bl; i < ngot; i++) { if (expect(i, 0x9F, nt, 7)) lo = 1; if (expect(i, 0x9F, nt, 127)) hi = 1; }
+            CHECK(nt >= 0 && lo && hi, "16 LEVELS: pad 1 = the last pad's sound at 7, pad 16 at 127");
+            BTN(0x28, 1); BTN(0x28, 0);                                /* (off again) */
+            usleep(100000);
+        }
         pf = fopen("/tmp/console-pagemode", "wb"); fputc('O', pf); fclose(pf);
         usleep(250000);
     }
