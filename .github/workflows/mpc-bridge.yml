@@ -13,6 +13,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: mpc-bridge          # one build at a time (two at once fought over the release)
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-24.04          # (the arm runners sat queued for 40 minutes; the build is a cross build either way)
@@ -81,7 +85,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete bridge-latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create bridge-latest --prerelease mpc-bridge.tgz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "MPC bridge (built $(date -u +%F\ %H:%M) UTC)" \
-            --notes "libjack_mpc.so, bridge_demo, bootmenu and the launcher scripts, built for the MPC Sample (aarch64)."
+          # (the release is kept and only its file replaced: deleting and re-making it left a gap where updates got a 404)
+          if gh release view bridge-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload bridge-latest mpc-bridge.tgz --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit bridge-latest --repo "$GITHUB_REPOSITORY" --title "MPC bridge (built $(date -u +%F\ %H:%M) UTC, $(printf %.7s "$GITHUB_SHA"))"
+          else
+            gh release create bridge-latest --prerelease mpc-bridge.tgz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "MPC bridge (built $(date -u +%F\ %H:%M) UTC)" \
+              --notes "libjack_mpc.so, bridge_demo, bootmenu and the launcher scripts, built for the MPC Sample (aarch64)."
+          fi
