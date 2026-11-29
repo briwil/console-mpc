@@ -50,6 +50,15 @@ def draw(canvas, T, W, OX, accent):
     for s in STAGES:
         canvas.text_px(x, 7, s, ON if s == now else OFF, 8, 0)
         x += sp.text_width(font, s, 0) + 10
+    try:
+        import transition
+        st, row = transition.where(T)
+        page = transition.PAGES[st][row]
+        if page != st:                                           # the page's name (B1 / B2 / B3's round), e.g. PUNCH FX
+            canvas.text_px(x, 7, page, ON, 8, 0)
+            x += sp.text_width(font, page, 0) + 10
+    except Exception:                                            # noqa: BLE001
+        pass
     e = getattr(T, "engine", None)
     if e is not None:
         try:
