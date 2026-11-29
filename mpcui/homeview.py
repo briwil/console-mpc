@@ -1,7 +1,7 @@
 """MAKE's home: the 8 instruments as green blocks (it replaces the INSTRUMENTS list; the controls are the same:
 the wheel picks, a push opens, the pads mute, Shift + push changes / removes).
 
-    top row 5-8, bottom row 1-4 (as the pads sit)
+    top row 1-4, bottom row 5-8 (reading order)
     each block: its number and name in the label band, the lighter fill = its volume (the MIXER's), a small white square
     while it plays, MUTE (and darker) when muted, its sequencer (STEP / ENDLESS) at the foot; the picked one: a white frame.
     An empty slot: a dim outline."""
@@ -28,7 +28,7 @@ def draw(T, nat):
     bw, gap, h = 60, 8, 100
     x0 = OX + (W - 2 * OX - (4 * bw + 3 * gap)) // 2
     for i in range(8):
-        r, k = (1, i) if i < 4 else (0, i - 4)
+        r, k = (0, i) if i < 4 else (1, i - 4)                         # 1-4 on top, 5-8 below (reading order)
         x, y = x0 + k * (bw + gap), (16 if r == 0 else 126)
         mid = e.slots[i]
         if not mid:
