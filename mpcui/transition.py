@@ -1,4 +1,4 @@
-"""Moving between places: a quick cut scene (about half a second) on a map of Console, so you see where you went.
+"""Moving between places: a cut scene (just over a second) on a map of Console, so you see where you went.
 
     the old page shrinks into its box on the map (MAKE / MIX / TAPE across, the pages of each going down),
     the white frame hops to the box you're going to, and that page grows out of it to fill the screen.
@@ -8,8 +8,8 @@ import time
 
 import numpy as np
 
-SHRINK, HOP, GROW = 0.12, 0.16, 0.18
-DUR = SHRINK + HOP + GROW
+SHRINK, LOOK, HOP, LAND, GROW = 0.2, 0.3, 0.3, 0.15, 0.2     # seconds: shrink, the map held, the hop, held on the new box, grow
+DUR = SHRINK + LOOK + HOP + LAND + GROW
 STAGES = ["MAKE", "MIX", "TAPE"]
 PAGES = {"MAKE": ["INSTRUMENTS", "SOUND", "SEQUENCER"], "MIX": ["MIXER", "SEND FX"], "TAPE": ["TAPE", "TRACK / SONG"]}
 COL_X, COL_W = (34, 122, 210), 76
@@ -134,11 +134,11 @@ def apply(canvas, T):
         r = _lerp(full, a, _ease(t / SHRINK))
         _paste(px, old, *r)
         _frame(px, *r, white)
-    elif t < SHRINK + HOP:                                     # the frame hops to where you're going
+    elif t < SHRINK + LOOK + HOP + LAND:                       # the map held, the frame hops to where you're going, held there
         _paste(px, old, *a)
-        _frame(px, *_lerp(a, b, _ease((t - SHRINK) / HOP)), white)
+        _frame(px, *_lerp(a, b, _ease((t - SHRINK - LOOK) / HOP)), white)
     else:                                                      # and that page grows out of it
-        r = _lerp(b, full, _ease((t - SHRINK - HOP) / GROW))
+        r = _lerp(b, full, _ease((t - DUR + GROW) / GROW))
         _paste(px, new, *r)
         _frame(px, *r, white)
 
