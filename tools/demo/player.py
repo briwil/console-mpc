@@ -229,6 +229,7 @@ def goto(name, button=None, tries=8):
                   "SONG": "B1", "MIXER": "B2", "REVERB": "B2", "DELAY": "B2", "SONG INSERT 1": "B2",
                   "SONG INSERT 2": "B2", "TAPE": "B3"}[name]
     for _ in range(tries):
+        close_popups()
         if page() == name:
             return
         was = page()
@@ -238,9 +239,20 @@ def goto(name, button=None, tries=8):
     need(page() == name, "couldn't get to " + name)
 
 
+def close_popups():
+    """The PADS pop-up (Shift + PAD FX again) and the ARP pop-up (NOTE REPEAT again) shut."""
+    if get("pads_popup"):
+        shift("PAD FX")
+        wait(0.4)
+    if get("arp_popup"):
+        press("NOTE REPEAT")
+        wait(0.4)
+
+
 def home():
     """The instruments page, with no menu or picker open."""
     for _ in range(6):
+        close_popups()
         if get("menu.open") or get("kits.open"):
             press("SAMPLE SELECT")
             wait(0.4)

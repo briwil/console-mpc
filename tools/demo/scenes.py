@@ -133,7 +133,8 @@ def s5():
     knob("K2", 30, 0.8)
     knob("K3", 90, 0.8)
     wait(1.0)
-    press("PAD FX")
+    shift("PAD FX")                                              # (again closes it: a plain PAD FX is the insert FX)
+    wait(0.4)
 
 
 @scene(6, "2:20", "Drum sequencer",
