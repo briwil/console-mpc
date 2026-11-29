@@ -10,27 +10,36 @@ import numpy as np
 
 SHRINK, LOOK, HOP, LAND, GROW = 0.2, 0.3, 0.3, 0.15, 0.2     # seconds: shrink, the map held, the hop, held on the new box, grow
 DUR = SHRINK + LOOK + HOP + LAND + GROW
-STAGES = ["MAKE", "MIX", "TAPE"]
-PAGES = {"MAKE": ["INSTRUMENTS", "SOUND", "SEQUENCER"], "MIX": ["MIXER", "SEND FX"], "TAPE": ["TAPE", "TRACK / SONG"]}
+STAGES = ["MAKE", "MIX", "TAPE"]                               # the columns: B1, B2, B3
+PAGES = {"MAKE": ["INSTRUMENTS", "SOUND", "SEQUENCER", "AUTOMATION", "PUNCH FX", "SONG"],         # B1, in the order it goes round
+         "MIX": ["MIXER", "REVERB", "DELAY", "SONG INSERT 1", "SONG INSERT 2"],                       # B2
+         "TAPE": ["TAPE", "TRACK"]}                                                                    # B3 (the wheel push: a track)
+MIX_PAGES = {"mixer": 0, "reverb": 1, "delay": 2, "song1": 3, "song2": 4}
 COL_X, COL_W = (34, 122, 210), 76
-HEAD_Y, HEAD_H = 12, 18
-CELL_Y, CELL_H, CELL_GAP = 34, 66, 4                   # (a box is the page between the side bars, scaled down)
+HEAD_Y, HEAD_H = 12, 16
+CELL_Y, CELL_H, CELL_GAP = 32, 32, 2
 OX = 24                                                # the side bars' width
 STATE = {"key": None, "page": None, "at": 0.0, "from": None, "fromkey": None, "t0": 0.0}
 _MAP = {"img": None}
 
 
 def where(T):
+    """(column, row) on the map: the stage (B1 / B2 / B3) and the page's place in that button's round."""
     import stagebar
     st = stagebar.stage(T)
     if st == "MAKE":
-        depth = 0 if getattr(T, "inst_page", False) else 2 if getattr(T, "seq_page", False) else 1
-    elif st == "MIX":
-        depth = 0 if getattr(T, "fx_page", None) in ("mixer", None) else 1
-    else:
-        focus = getattr(getattr(T, "focus", None), "track", None)
-        depth = 1 if (focus is not None or getattr(T, "song_page", False)) else 0
-    return st, depth
+        if getattr(T, "song_page", False):
+            return st, 5
+        if getattr(T, "inst_page", False) and not getattr(T, "drum_page", False):
+            return st, 0
+        if getattr(T, "seq_page", False):
+            ap = getattr(T, "auto_page", False)
+            return st, 4 if ap == "punch" else 3 if ap else 2
+        return st, 1
+    if st == "MIX":
+        return st, MIX_PAGES.get(getattr(T, "fx_page", None), 0)
+    focus = getattr(getattr(T, "focus", None), "track", None)
+    return st, 1 if focus is not None else 0
 
 
 def cell(key):
@@ -97,6 +106,15 @@ def _frame(px, x, y, w, h, c):
         px[b:dd, cc - 1] = c
 
 
+def _light(px, r):
+    """The box you came from, lit (its name stays readable)."""
+    import colour
+    x, y, w, h = r
+    box = px[y + 1:y + h - 1, x + 1:x + w - 1]
+    dark = (box.sum(axis=2) < 120)
+    box[dark] = colour.GREENS[2]
+
+
 def _ease(t):
     t = max(0.0, min(1.0, t))
     return t * t * (3 - 2 * t)
@@ -135,7 +153,7 @@ def apply(canvas, T):
         _paste(px, old, *r)
         _frame(px, *r, white)
     elif t < SHRINK + LOOK + HOP + LAND:                       # the map held, the frame hops to where you're going, held there
-        _paste(px, old, *a)
+        _light(px, a)
         _frame(px, *_lerp(a, b, _ease((t - SHRINK - LOOK) / HOP)), white)
     else:                                                      # and that page grows out of it
         r = _lerp(b, full, _ease((t - DUR + GROW) / GROW))

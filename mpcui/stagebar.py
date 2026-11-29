@@ -20,8 +20,9 @@ def stage(T):
         return "MAKE"
     if fx:
         return "MIX"
-    if getattr(T, "drum_page", False) or getattr(T, "seq_page", False) or getattr(T, "inst_page", False):
-        return "MAKE"
+    if (getattr(T, "drum_page", False) or getattr(T, "seq_page", False) or getattr(T, "inst_page", False)
+            or getattr(T, "song_page", False)):
+        return "MAKE"                                           # (B1's pages: the song page comes after punch FX)
     return "TAPE"
 
 
