@@ -13,7 +13,7 @@ DUR = SHRINK + LOOK + HOP + LAND + GROW
 STAGES = ["MAKE", "MIX", "TAPE"]                               # the columns: B1, B2, B3
 PAGES = {"MAKE": ["INSTRUMENTS", "SOUND", "SEQUENCER", "AUTOMATION", "PUNCH FX", "SONG"],         # B1, in the order it goes round
          "MIX": ["MIXER", "REVERB", "DELAY", "SONG INSERT 1", "SONG INSERT 2"],                       # B2
-         "TAPE": ["TAPE", "TRACK"]}                                                                    # B3 (the wheel push: a track)
+         "TAPE": ["TAPE"]}                                                                             # B3 (a zoomed track is still TAPE)
 MIX_PAGES = {"mixer": 0, "reverb": 1, "delay": 2, "song1": 3, "song2": 4}
 COL_X, COL_W = (34, 122, 210), 76
 HEAD_Y, HEAD_H = 12, 16
@@ -38,8 +38,7 @@ def where(T):
         return st, 1
     if st == "MIX":
         return st, MIX_PAGES.get(getattr(T, "fx_page", None), 0)
-    focus = getattr(getattr(T, "focus", None), "track", None)
-    return st, 1 if focus is not None else 0
+    return st, 0
 
 
 def cell(key):
