@@ -404,7 +404,11 @@ def main():
                 except Lost as ex:
                     log("  LOST in scene %d: %s (going back to the instruments page)" % (sc["n"], ex))
                     st = state()
-                    log("  Console shows: page=%r menu.open=%r instp=%r" % (st.get("page"), (st.get("menu") or {}).get("open"), st.get("instp")))
+                    T = st.get("T") or {}
+                    log("  Console shows: stage=%r page=%r menu.open=%r kits.open=%r playing=%r focus=%r popups=%r/%r" % (
+                        st.get("stage"), st.get("page"), (st.get("menu") or {}).get("open"), (st.get("kits") or {}).get("open"),
+                        (st.get("engine") or {}).get("playing"), st.get("focus"), st.get("arp_popup"), st.get("pads_popup")))
+                    log("  T: %s" % {k: v for k, v in T.items() if isinstance(v, (bool, str)) or v is None})
                     try:
                         home()
                     except Lost:
