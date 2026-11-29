@@ -233,6 +233,7 @@ try:
         name = _label(T)
         return "INSTRUMENTS" if name == "INSTRUMENT SELECTION" else name        # the page-change card's name for the list
     _pagefx.label = _label2
+    _pagefx.PageFX.state = lambda self: None              # no black name card: the pages slide instead (transition.py)
     _orig_note = G["MoveBoard"].note
 
     def _note(self, num, val):

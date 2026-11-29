@@ -271,7 +271,7 @@ static void draw(int secs_left)
     rect(0, 0, 320, 240, 0x00101418);
     text(24, 20, "STARTUP", 4, 0x00E8B04B);
     rect(24, 62, 272, 3, 0x00E8B04B);
-    text(24, 100, "STARTING CONSOLE", 3, 0x00FFFFFF);
+    text(17, 110, "STARTING CONSOLE", 3, 0x00FFFFFF);
     (void)secs_left;
 }
 
@@ -354,7 +354,7 @@ int main(int argc, char **argv)
             choice = 10;
             if (!play_anim(argc > 2 ? argv[2] : 0)) {
                 rect(0, 0, 320, 240, 0x00101418);
-                text(24, 100, "STARTING CONSOLE", 3, 0x00E8B04B);
+                text(17, 110, "STARTING CONSOLE", 3, 0x00E8B04B);
                 flush();
             }
 #ifdef HOST_TEST
