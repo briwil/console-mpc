@@ -273,6 +273,9 @@ try:
     import autoarm
     _handle = autoarm.wrap(_handle)                      # SAMPLE RECORD: record onto the tape from any page (nothing armed: the instrument's own track)
     autoarm.install_board(G["MoveBoard"])
+    import printed
+    _handle = printed.wrap(_handle)                      # ERASE erases, PAD FX = insert FX (16 LEVELS: the bridge)
+    printed.install_board(G["MoveBoard"])
 except Exception:
     import traceback
     print("Shift + knobs is off:\n" + traceback.format_exc(), flush=True)

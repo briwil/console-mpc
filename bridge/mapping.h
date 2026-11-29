@@ -77,7 +77,8 @@ static int pad_knob[16];                    /* knob mode: which Move knob (0-7) 
 static int knob_stamp[16], knob_clock;      /* ... and the order they were pressed (the last one wins) */
 static int shift_held, stop_target = -1;     /* STOP: stops playback (Play) while playing, else Back; Shift + STOP = Back */
 static long tick_n, last_turn = -100000, retrig_at, retrig_off;   /* one tick per audio period (about 2.9 ms) */
-static int last_drum = -1, retrig_on;       /* the last drum pad played, and its Move note while it is being retriggered */
+static int last_drum = -1, retrig_on;
+static int levels_mode;                      /* 16 LEVELS: the 16 pads play the last pad's sound at 16 velocities (pad 1 softest, 16 loudest) */       /* the last drum pad played, and its Move note while it is being retriggered */
 static int pad_target[16];                  /* Move note each MPC pad is holding down (-1 none) */
 static int knob_last[5] = { -1, -1, -1, -1, -1 };   /* K1 K2 K3 VOL FADER */
 static uint8_t move_pad[32];                /* Console's colour (velocity) for each Move pad, row*8+col */
@@ -138,6 +139,7 @@ static void refresh_buttons(void)
     set_btn_light(MPC_SEQ, (step_mode || param_mode) && !page_nostep && !page_tapeonly);
     set_btn_light(MPC_PADBANK, right_bank);
     set_btn_light(MPC_KNOBFX, knob_mode);
+    set_btn_light(0x28, levels_mode);
 }
 
 static void mapping_init(void)
@@ -268,8 +270,10 @@ static void mpc_pad_event(int idx, int vel, int on)
         int note = (page_param && shift_held) ? 16 + idx                                       /* (Shift + a pad while steps are selected: that step, with Shift = in / out of the selection) */
                  : ((param_mode && !page_nostep) || page_param) ? 68 + idx + (right_bank ? 16 : 0)
                  : ((step_mode && !page_nostep) || page_tape) ? 16 + idx : page_linear ? 68 + idx + (right_bank ? 16 : 0) : 68 + (idx / 4) * 8 + (idx % 4) + (right_bank ? 4 : 0);
+        int plain = (!step_mode || page_nostep) && (!param_mode || page_nostep) && !page_param && !page_tape;
+        if (levels_mode && plain && last_drum >= 0) { note = last_drum; vel = (idx + 1) * 8 - 1; }   /* 16 LEVELS: the last pad's sound, pad 1 softest */
         pad_target[idx] = note;
-        if ((!step_mode || page_nostep) && (!param_mode || page_nostep) && !page_param && !page_tape) last_drum = note;
+        if (plain && !levels_mode) last_drum = note;
         send3(0x9F, note, vel > 0 ? vel : 100);
     } else if (pad_target[idx] >= 0) {
         send3(0x8F, pad_target[idx], 0);
@@ -328,9 +332,9 @@ static void mpc_button_event(int note, int down)
         case MPC_KNOBFX: case MPC_SEQ: case MPC_PADBANK: case 0x01: case 0x28:
             return;                                                    /* KNOB FX, SEQ, PAD BANK, PAD FX, 16 LEVELS: nothing here */
         case 0x0B: send3(0xBF, 52, down ? 127 : 0); return;           /* NOTE REPEAT = Drop (Shift: Drop and push the rest later) */
-        case 0x09:                                                     /* ERASE = Cut; Shift + ERASE = Copy (Console must not see Shift on it) */
-            if (was_alt) { if (down) { send3(0xBF, 49, 0); send3(0xBF, 60, 127); send3(0xBF, 49, 127); } else send3(0xBF, 60, 0); }
-            else send3(0xBF, 119, down ? 127 : 0);
+        case 0x09:                                                     /* ERASE = erase (cut without touching the clipboard: CC 123 says so first); Shift + ERASE = Cut */
+            if (was_alt) { if (down) { send3(0xBF, 123, 0); send3(0xBF, 49, 0); send3(0xBF, 119, 127); send3(0xBF, 49, 127); } else send3(0xBF, 119, 0); }
+            else { if (down) send3(0xBF, 123, 127); send3(0xBF, 119, down ? 127 : 0); }
             return;
         case 0x36: case 0x37:                                          /* MINUS = Undo, PLUS = Redo; Shift + them = zoom (the Move's + / -) */
             if (!was_alt) { send3(0xBF, note == 0x36 ? 104 : 56, down ? 127 : 0); return; }
@@ -387,11 +391,20 @@ static void mpc_button_event(int note, int down)
         if (down) { send3(0xBF, 114, 127); send3(0xBF, 114, 0); }
         return;
     }
-    if (note == 0x01) {                                     /* PAD FX = the pads page (Shift + step 2); again or Back returns */
+    if (note == 0x01 && !shift_held) {                      /* PAD FX = the instrument's insert FX (Console's CC 124: INSERT 1, again INSERT 2, again back) */
+        if (down) { send3(0xBF, 124, 127); send3(0xBF, 124, 0); }
+        return;
+    }
+    if (note == 0x01) {                                     /* Shift + PAD FX = the pads page (Shift + step 2); again or Back returns */
         if (down) {
             int step = 17;
             send3(0xBF, 49, 127); send3(0x9F, step, 100); send3(0x8F, step, 0); send3(0xBF, 49, 0);
         }
+        return;
+    }
+    if (note == 0x28) {                                     /* 16 LEVELS: velocity pads on / off; Shift + 16 LEVELS = undo */
+        if (shift_held) { send3(0xBF, 49, 0); send3(0xBF, 56, down ? 127 : 0); send3(0xBF, 49, 127); }
+        else if (down) { levels_mode = !levels_mode; refresh_pads(); refresh_buttons(); }
         return;
     }
     if (note == 0x49) {                                       /* SAMPLE RECORD (off the tape page): record onto the tape (Console's CC 121; nothing armed: the instrument's own track) */
