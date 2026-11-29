@@ -346,9 +346,11 @@ def main():
         _out = open(INJECT, "w")
         todo = [s for s in scenes.SCENES if s["n"] >= a.first and (a.upto is None or s["n"] <= a.upto)]
         record = not a.no_rec and a.upto is None
+        print("Waiting for Console...", flush=True)
         need_ok = until(lambda s: "T" in s and s.get("engine"), 60)
+        wait(2.0)
         if not need_ok:
-            print("Console isn't answering (is it running, and up to date?)", flush=True)
+            print("Console isn't answering after a minute (is it up to date? see /data/UserData/console/app.log)", flush=True)
             sys.exit(1)
         if a.first == 1:
             log("setting up: a new project at 100 BPM")
