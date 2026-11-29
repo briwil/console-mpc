@@ -178,12 +178,21 @@ def knob_fx(padn, clicks):
 
 
 # ---------------------------------------------------------------- what Console shows
+_dead = {"said": False}
+
+
 def state():
     try:
         with open(STATE) as f:
-            return json.load(f)
+            st = json.load(f)
     except (OSError, ValueError):
         return {}
+    if st.get("t") and time.monotonic() - st["t"] > 5.0:         # Console stopped writing it: it has stopped (crashed)
+        if not _dead["said"]:
+            _dead["said"] = True
+            log("  CONSOLE HAS STOPPED (no screen update for 5 s): what follows is pressing into nothing")
+        return {}
+    return st
 
 
 def get(path, default=None):
