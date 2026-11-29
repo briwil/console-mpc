@@ -519,7 +519,9 @@ def s27():
     press("SAMPLE SELECT")
     wait(0.5)
     shift("SAMPLE SELECT")
-    wait(5.0)
+    wait(1.0)
+    until(lambda st: not str((st.get("T") or {}).get("message") or "").startswith("EXPORTING"), 180)   # (a long song takes a while to export; Console ignores the panel till then)
+    wait(4.0)
 
 
 @scene(28, "15:20", "Close",
