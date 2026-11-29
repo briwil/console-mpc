@@ -251,7 +251,7 @@ def close_popups():
 
 def home():
     """The instruments page, with no menu or picker open."""
-    for _ in range(6):
+    for _ in range(10):
         close_popups()
         if get("menu.open") or get("kits.open"):
             press("SAMPLE SELECT")
@@ -259,7 +259,15 @@ def home():
             continue
         if page() == "INSTRUMENTS" and not get("instp.mode"):
             return
-        press("B1")
+        if get("engine.playing"):
+            press("STOP")                                        # (stops it: the next STOP is Back)
+            wait(0.5)
+            continue
+        if get("stage") in ("MIX", "TAPE"):
+            press("B1")                                          # (the other stages: B1 is the way back to MAKE)
+            wait(1.6)
+            continue
+        press("STOP")                                            # Back: out of a page / a picker, one step at a time
         wait(1.4)
     need(page() == "INSTRUMENTS" and not get("instp.mode"), "couldn't get to the instruments page")
 
