@@ -28,6 +28,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.modules.setdefault("player", sys.modules[__name__])      # (scenes.py imports "player": the same module, not a second copy)
 
 INJECT = "/tmp/console-inject"
 FLAG = "/tmp/console-demo"
