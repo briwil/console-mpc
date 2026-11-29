@@ -406,7 +406,7 @@ def main():
             log("saved to", d)
     finally:
         rec_stop()
-        for p in (FLAG,):
+        for p in (FLAG, INJECT):
             try:
                 os.remove(p)
             except OSError:

@@ -665,6 +665,7 @@ static unsigned inj_w, inj_r;                 /* written by the display thread, 
 static long inj_off;
 static char inj_line[256];
 static int inj_len;
+static int inj_started;                       /* the first look has been made */
 
 static int hexval(char c)
 {
@@ -692,8 +693,9 @@ static void inject_line(const char *l, int n)
 static void inject_poll(void)
 {
     int fd = open(INJECT_PATH, 0);
-    if (fd < 0) { inj_off = 0; inj_len = 0; return; }
+    if (fd < 0) { inj_off = 0; inj_len = 0; inj_started = 1; return; }
     long end = lseek(fd, 0, 2);
+    if (!inj_started) { inj_started = 1; inj_off = end; }                  /* a file left from before Console started: not replayed */
     if (end < inj_off) { inj_off = 0; inj_len = 0; }                       /* a new file: from its start */
     if (end > inj_off && lseek(fd, inj_off, 0) == inj_off) {
         char buf[1024];
