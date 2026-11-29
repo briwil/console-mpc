@@ -35,10 +35,11 @@ def setup():
             break
         wheel(-1, 0.2)
     press("PUSH")
-    wait(1.0)
+    until(lambda s: not s["menu"]["open"] or s["menu"]["confirm_new"], 15)       # (a new project takes a moment to load)
     if get("menu.open") and get("menu.confirm_new"):
         press("PUSH")                                            # (an unsaved song: NEW again throws it away)
-        wait(1.0)
+        until(lambda s: not s["menu"]["open"], 15)
+    wait(1.0)
     need(not get("menu.open"), "NEW PROJECT didn't go through")
     set_tempo(100)
     home()
