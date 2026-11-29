@@ -1407,6 +1407,9 @@ class Engine:
             for t in self.dirty:
                 if 0 <= t < TRACKS:
                     if t in self.stereo:
+                        if self.tracks[t + RIGHT] is None:          # (a stereo track that lost its right side: a silent one, not a crash that takes Console down)
+                            self.tracks[t + RIGHT] = np.zeros(self.frames, np.float32)
+                            print("stereo track %d had no right channel: made silent" % (t + 1), flush=True)
                         end = max(self._extent(self.tracks[t]), self._extent(self.tracks[t + RIGHT]))
                         todo[t] = np.stack([self.tracks[t][:end], self.tracks[t + RIGHT][:end]], axis=1)
                     else:

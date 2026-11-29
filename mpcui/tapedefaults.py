@@ -13,6 +13,14 @@ def install(audio):
     audio.default_inputs = default_inputs
     E = audio.Engine
     o_load, o_reset = E.load, E._reset
+    np, RIGHT = audio.np, audio.RIGHT
+
+    def right_sides(self):
+        """Every stereo track needs its right side (silent, costing no memory until it's recorded on): without it the first save
+        of a new song stopped Console (a stereo track with no right channel)."""
+        for t in self.stereo:
+            if self.tracks[t + RIGHT] is None:
+                self.tracks[t + RIGHT] = np.zeros(self.frames, np.float32)
 
     def load(self):
         new = not os.path.exists(os.path.join(self.project_dir, "project.json"))
@@ -20,10 +28,12 @@ def install(audio):
         if new:
             self.stereo = set(range(T))
             self.inputs = default_inputs()
+            right_sides(self)
 
     def _reset(self):
         o_reset(self)
         self.stereo = set(range(T))
         self.inputs = default_inputs()
+        right_sides(self)
 
     E.load, E._reset = load, _reset
