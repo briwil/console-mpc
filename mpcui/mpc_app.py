@@ -274,6 +274,8 @@ try:
     import autoarm
     _handle = autoarm.wrap(_handle)                      # SAMPLE RECORD: record onto the tape from any page (nothing armed: the instrument's own track)
     autoarm.install_board(G["MoveBoard"])
+    import transition as _tr
+    _tr.install_board(G["MoveBoard"])                              # any control cuts the page-change cut scene short
     import printed
     _handle = printed.wrap(_handle)                      # ERASE erases, PAD FX = insert FX (16 LEVELS: the bridge)
     printed.install_board(G["MoveBoard"])

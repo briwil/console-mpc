@@ -1,14 +1,23 @@
-"""Moving between pages: the new page slides in (about 0.15 s), so you see where you went.
+"""Moving between places: a quick cut scene (about half a second) on a map of Console, so you see where you went.
 
-    another stage (MAKE -> MIX -> TAPE: B1 / B2 / B3)   sideways: forward from the right, back from the left
-    deeper in a stage (instruments -> sound -> sequencer, mixer -> send FX, tape -> zoomed track / song)   up; back down
-The stage bar (stagebar.py) is drawn over it after, so it stays still; the side bars too. Pages drawn as the scaled Move
-screen aren't native frames: coming back from one (a gap in the frames) just shows the page, no slide."""
+    the old page shrinks into its box on the map (MAKE / MIX / TAPE across, the pages of each going down),
+    the white frame hops to the box you're going to, and that page grows out of it to fill the screen.
+Any button, knob, pad or the wheel cuts it short. The stage bar (stagebar.py) and the side bars are drawn over it after.
+Pages drawn as the scaled Move screen aren't native frames: coming back from one (a gap in the frames) just shows the page."""
 import time
 
-DUR = 0.15
-STATE = {"key": None, "page": None, "at": 0.0, "from": None, "t0": 0.0, "dir": None}
-ORDER = {"MAKE": 0, "MIX": 1, "TAPE": 2}
+import numpy as np
+
+SHRINK, HOP, GROW = 0.12, 0.16, 0.18
+DUR = SHRINK + HOP + GROW
+STAGES = ["MAKE", "MIX", "TAPE"]
+PAGES = {"MAKE": ["INSTRUMENTS", "SOUND", "SEQUENCER"], "MIX": ["MIXER", "SEND FX"], "TAPE": ["TAPE", "TRACK / SONG"]}
+COL_X, COL_W = (34, 122, 210), 76
+HEAD_Y, HEAD_H = 12, 18
+CELL_Y, CELL_H, CELL_GAP = 34, 66, 4                   # (a box is the page between the side bars, scaled down)
+OX = 24                                                # the side bars' width
+STATE = {"key": None, "page": None, "at": 0.0, "from": None, "fromkey": None, "t0": 0.0}
+_MAP = {"img": None}
 
 
 def where(T):
@@ -24,8 +33,81 @@ def where(T):
     return st, depth
 
 
+def cell(key):
+    st, d = key
+    i = STAGES.index(st) if st in STAGES else 0
+    d = max(0, min(len(PAGES[STAGES[i]]) - 1, d))
+    return COL_X[i], CELL_Y + d * (CELL_H + CELL_GAP), COL_W, CELL_H
+
+
+def cancel():
+    STATE["from"] = None
+
+
+def _map(canvas):
+    if _MAP["img"] is not None:
+        return _MAP["img"]
+    import colour
+    import native
+    import soundpage
+    G = colour.GREENS
+    keep, styled, ox = canvas.px.copy(), canvas.styled, canvas.ox
+    canvas.clear(native.BG)
+    canvas.ox = 0
+    for i, st in enumerate(STAGES):
+        x = COL_X[i]
+        canvas.rect(x, HEAD_Y, COL_W, HEAD_H, (G[5], G[3], G[2])[i])
+        canvas.text_px(x + (COL_W - soundpage.c_w(canvas, 8, st)) // 2, HEAD_Y + 13, st, native.BG, 8)
+        for d, name in enumerate(PAGES[st]):
+            cx, cy, cw, ch = cell((st, d))
+            canvas.rect(cx, cy, cw, 1, G[2])
+            canvas.rect(cx, cy + ch - 1, cw, 1, G[2])
+            canvas.rect(cx, cy, 1, ch, G[2])
+            canvas.rect(cx + cw - 1, cy, 1, ch, G[2])
+            canvas.text_px(cx + (cw - soundpage.c_w(canvas, 8, name)) // 2, cy + ch // 2 + 4, name, G[4], 8)
+    img = canvas.px.copy()
+    canvas.px[:] = keep
+    canvas.styled, canvas.ox = styled, ox
+    _MAP["img"] = img
+    return img
+
+
+def _paste(px, img, x, y, w, h):
+    """img scaled into the box (nearest pixel), clipped to the screen."""
+    Hh, Ww = px.shape[0], px.shape[1]
+    x, y, w, h = int(round(x)), int(round(y)), int(round(w)), int(round(h))
+    if w < 2 or h < 2:
+        return
+    ys = np.arange(h) * img.shape[0] // h
+    xs = np.arange(w) * img.shape[1] // w
+    y0, y1, x0, x1 = max(0, y), min(Hh, y + h), max(0, x), min(Ww, x + w)
+    if y1 <= y0 or x1 <= x0:
+        return
+    px[y0:y1, x0:x1] = img[ys[y0 - y:y1 - y]][:, xs[x0 - x:x1 - x]]
+
+
+def _frame(px, x, y, w, h, c):
+    x, y, w, h = int(round(x)), int(round(y)), int(round(w)), int(round(h))
+    Hh, Ww = px.shape[0], px.shape[1]
+    for k in (2, 4):                                           # a double frame, as the home view marks the picked one
+        a, b, cc, dd = max(0, x - k), max(0, y - k), min(Ww, x + w + k), min(Hh, y + h + k)
+        px[b, a:cc] = c
+        px[dd - 1, a:cc] = c
+        px[b:dd, a] = c
+        px[b:dd, cc - 1] = c
+
+
+def _ease(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def _lerp(a, b, t):
+    return tuple(p + (q - p) * t for p, q in zip(a, b))
+
+
 def apply(canvas, T):
-    """Called with the page just drawn (before the overlays). Changes canvas.px while a slide runs."""
+    """Called with the page just drawn (before the overlays). Draws the cut scene over it while one runs."""
     if T is None:
         return
     now = time.monotonic()
@@ -33,35 +115,50 @@ def apply(canvas, T):
     cur = canvas.px.copy()
     s = STATE
     if s["key"] is not None and key != s["key"] and s["page"] is not None and now - s["at"] < 0.3:
-        (a, da), (b, db) = s["key"], key
-        if a != b:
-            s["dir"] = "left" if ORDER[b] > ORDER[a] else "right"
-        else:
-            s["dir"] = "up" if db > da else "down"
-        s["from"], s["t0"] = s["page"], now
+        s["from"], s["fromkey"], s["t0"] = s["page"], s["key"], now
     s["key"], s["page"], s["at"] = key, cur, now
     if s["from"] is None:
         return
-    t = (now - s["t0"]) / DUR
-    if t >= 1.0:
+    t = now - s["t0"]
+    if t >= DUR:
         s["from"] = None
         return
-    e = 1.0 - (1.0 - max(0.0, t)) ** 3
-    old, px = s["from"], canvas.px
+    px = canvas.px
     Hh, Ww = px.shape[0], px.shape[1]
-    if s["dir"] in ("left", "right"):
-        n = int(round(Ww * e))
-        if s["dir"] == "left":                                         # the new page comes in from the right
-            px[:, :Ww - n] = old[:, n:]
-            px[:, Ww - n:] = cur[:, :n]
-        else:
-            px[:, n:] = old[:, :Ww - n]
-            px[:, :n] = cur[:, Ww - n:]
-    else:
-        n = int(round(Hh * e))
-        if s["dir"] == "up":                                           # deeper: the new page comes up from below
-            px[:Hh - n] = old[n:]
-            px[Hh - n:] = cur[:n]
-        else:
-            px[n:] = old[:Hh - n]
-            px[:n] = cur[Hh - n:]
+    full = (OX, 0, Ww - 2 * OX, Hh)
+    old, new = s["from"][:, OX:Ww - OX], cur[:, OX:Ww - OX]
+    a, b = cell(s["fromkey"]), cell(key)
+    px[:] = _map(canvas)
+    white = (255, 255, 255)
+    if t < SHRINK:                                             # the old page shrinks into its box
+        r = _lerp(full, a, _ease(t / SHRINK))
+        _paste(px, old, *r)
+        _frame(px, *r, white)
+    elif t < SHRINK + HOP:                                     # the frame hops to where you're going
+        _paste(px, old, *a)
+        _frame(px, *_lerp(a, b, _ease((t - SHRINK) / HOP)), white)
+    else:                                                      # and that page grows out of it
+        r = _lerp(b, full, _ease((t - SHRINK - HOP) / GROW))
+        _paste(px, new, *r)
+        _frame(px, *r, white)
+
+
+def install_board(MoveBoard):
+    """Any control cuts the cut scene short (presses only: letting go of the button that moved you doesn't)."""
+    o_cc, o_note, o_pad = MoveBoard.cc, MoveBoard.note, MoveBoard.pad
+
+    def cc(self, num, val):
+        if val and not 101 <= num <= 124:                      # (not the bridge's own messages, like the pads' mode after a page change)
+            cancel()
+        return o_cc(self, num, val)
+
+    def note(self, num, val):
+        if val:
+            cancel()
+        return o_note(self, num, val)
+
+    def pad(self, p, vel):
+        if vel:
+            cancel()
+        return o_pad(self, p, vel)
+    MoveBoard.cc, MoveBoard.note, MoveBoard.pad = cc, note, pad
