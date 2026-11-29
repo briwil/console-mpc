@@ -375,6 +375,12 @@ def publish():
         _write_frame()
         return
     try:
+        import transition
+        transition.apply(canvas, _popT)                  # a new page slides in (sideways: another stage; up / down: deeper)
+    except Exception:
+        import traceback
+        print("transition error:\n" + traceback.format_exc(), flush=True)
+    try:
         _pad_label()
     except Exception:
         import traceback
@@ -640,10 +646,21 @@ def _bottom(T, hint, msg=""):
         c.text_in(4, H - BOTTOM_H, BOTTOM_H, hint, DIM)
 
 
-def draw_inst_list(T):
-    """The instruments list in the sound page's style: see soundpage.py."""
+def sp_width(c, text):
     import soundpage
-    soundpage.draw_inst_list(T, sys.modules[__name__])
+    return soundpage.text_width(c.pxfont(8), text, 0)
+
+
+def draw_inst_list(T):
+    """MAKE's home: the 8 instruments as blocks (homeview.py); the old list if that fails."""
+    try:
+        import homeview
+        homeview.draw(T, sys.modules[__name__])
+    except Exception:
+        import traceback
+        print("home view error:\n" + traceback.format_exc(), flush=True)
+        import soundpage
+        soundpage.draw_inst_list(T, sys.modules[__name__])
 
 
 def on_project_menu(menu):
