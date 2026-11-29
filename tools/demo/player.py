@@ -358,6 +358,8 @@ def main():
                 scenes.setup()
             except Lost as ex:
                 log("  LOST setting up: %s" % ex)
+                st = state()
+                log("  Console shows: page=%r menu=%r instp=%r keys=%r" % (st.get("page"), st.get("menu"), st.get("instp"), sorted(st)))
                 sys.exit(1)
         d = rec_start("demo") if record else None
         wait(1.0)
@@ -377,6 +379,8 @@ def main():
                     sc["run"]()
                 except Lost as ex:
                     log("  LOST in scene %d: %s (going back to the instruments page)" % (sc["n"], ex))
+                    st = state()
+                    log("  Console shows: page=%r menu.open=%r instp=%r" % (st.get("page"), (st.get("menu") or {}).get("open"), st.get("instp")))
                     try:
                         home()
                     except Lost:
