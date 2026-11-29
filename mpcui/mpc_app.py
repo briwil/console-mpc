@@ -152,6 +152,12 @@ except Exception:
     print("preset name scan is off:\n" + traceback.format_exc(), flush=True)
 # run app.py as a module (not __main__: its main() is called below), put the wrapper in where main() looks for handle
 G = runpy.run_path(APP_PY, run_name="console_app")
+try:
+    import audio as _audio, tapedefaults
+    tapedefaults.install(_audio)                         # a new song: every track stereo, input = the instrument with its number
+except Exception:
+    import traceback
+    print("tape defaults are off:\n" + traceback.format_exc(), flush=True)
 if _STRESS:
     G["main"].__globals__["STRESS_MINUTES"] = _STRESS      # (where main() looks it up)
 main = G["main"]
