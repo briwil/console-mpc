@@ -24,6 +24,10 @@ def scene(n, at, title, *caption):
 def setup():
     """A new, empty project at 100 BPM, on the instruments page."""
     play_off()
+    if get("kits.open"):
+        press("SAMPLE SELECT")                                   # (a drum kit menu left open)
+        wait(0.4)
+    home()                                                       # (on a drum page this button opens the kit menu, not the project menu)
     press("SAMPLE SELECT")
     need(until(lambda s: s["menu"]["open"], 2), "the project menu didn't open")
     for _ in range(6):

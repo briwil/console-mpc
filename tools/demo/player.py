@@ -241,7 +241,7 @@ def goto(name, button=None, tries=8):
 def home():
     """The instruments page, with no menu or picker open."""
     for _ in range(6):
-        if get("menu.open"):
+        if get("menu.open") or get("kits.open"):
             press("SAMPLE SELECT")
             wait(0.4)
             continue
