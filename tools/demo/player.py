@@ -65,6 +65,30 @@ def wait(s):
     time.sleep(s)
 
 
+# ---------------------------------------------------------------- the on-screen text
+CAPS = []
+_cap = {"until": 0.0, "n": 0, "title": ""}
+
+
+def say(text):
+    """Put a line of text on the video at this moment (the converter makes it a text layer in After Effects). It stays long enough to read
+    (about 0.3 s a word and a second over): the next say() waits for that before it shows, and what the runner does meanwhile
+    carries on. Write it as someone talking to the viewer; do what it says right after."""
+    now = time.monotonic()
+    if now < _cap["until"]:
+        time.sleep(_cap["until"] - now)
+    dwell = max(2.4, 1.0 + 0.3 * len(text.split()))
+    CAPS.append({"n": _cap["n"], "title": _cap["title"], "text": text, "t_ns": time.monotonic_ns(), "dwell": round(dwell, 2)})
+    _cap["until"] = time.monotonic() + dwell
+    log("   > " + text)
+
+
+def finish_reading():
+    now = time.monotonic()
+    if now < _cap["until"]:
+        time.sleep(_cap["until"] - now)
+
+
 # ---------------------------------------------------------------- controls
 def down(name):
     send(0x90, BUTTONS[name], 0x7F)
@@ -367,7 +391,6 @@ def main():
     ap.add_argument("--upto", type=int, default=None)
     ap.add_argument("--no-rec", action="store_true")
     ap.add_argument("--dump", action="store_true")
-    ap.add_argument("--fast", action="store_true", help="don't wait for each scene's planned start")
     a = ap.parse_args()
     open(FLAG, "w").close()
     try:
@@ -396,17 +419,12 @@ def main():
                 sys.exit(1)
         d = rec_start("demo") if record else None
         wait(1.0)
-        marks, caps = [], []
-        t_start = time.monotonic()
-        base = todo[0]["at"] if todo else 0
+        marks = []
         try:
             for i, sc in enumerate(todo):
-                due = t_start + (sc["at"] - base)
-                if not a.fast and time.monotonic() < due:
-                    wait(due - time.monotonic())
                 t = time.monotonic_ns()
                 marks.append("%d %d %s" % (t, sc["n"], sc["title"]))
-                caps.append({"n": sc["n"], "title": sc["title"], "lines": sc["caption"], "t_ns": t})
+                _cap["n"], _cap["title"] = sc["n"], sc["title"]
                 log("scene %d  %s" % (sc["n"], sc["title"]))
                 try:
                     sc["run"]()
@@ -424,10 +442,7 @@ def main():
                         log("  ... and couldn't get back either")
                 except Exception as ex:                                  # noqa: BLE001
                     log("  ERROR in scene %d: %r" % (sc["n"], ex))
-                if i + 1 < len(todo):
-                    late = time.monotonic() - (t_start + todo[i + 1]["at"] - base)
-                    if late > 0:
-                        log("  (scene %d ran %.1f s over its time)" % (sc["n"], late))
+            finish_reading()
         except KeyboardInterrupt:
             log("stopped (Ctrl+C): the recording so far is kept")
         end_ns = time.monotonic_ns()
@@ -437,7 +452,7 @@ def main():
             with open(os.path.join(d, "scenes.txt"), "w") as f:
                 f.write("\n".join(marks) + "\n%d END\n" % end_ns)
             with open(os.path.join(d, "captions.json"), "w") as f:
-                json.dump({"scenes": caps, "end_ns": end_ns}, f, indent=1)
+                json.dump({"captions": CAPS, "scenes": [{"n": int(m.split()[1]), "title": m.split(" ", 2)[2], "t_ns": int(m.split()[0])} for m in marks], "end_ns": end_ns}, f, indent=1)
             with open(os.path.join(d, "demo-log.txt"), "w") as f:
                 f.write("\n".join(LOG) + "\n")
             log("saved to", d)

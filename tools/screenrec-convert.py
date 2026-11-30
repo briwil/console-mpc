@@ -276,67 +276,83 @@ JSX = r"""// Console screen recording -> After Effects. Made by screenrec-conver
 
 CAPTIONS_JSX = r"""// Console demo captions -> After Effects. Made by screenrec-convert.py from the demo runner's captions.json.
 // Open the comp with the recording in it (time 0 = the recording's first frame, as for controls-for-ae.jsx), then
-// File > Scripts > Run Script File... and pick this file. One text layer per caption line, from when its scene starts to
-// when the next one does, stacked at the bottom, fading in and out. Change the look here first, or restyle the layers after.
+// File > Scripts > Run Script File... and pick this file. One text layer per caption (a sentence or two), centred at the bottom,
+// on screen from when the runner said it for as long as it takes to read, fading in and out. Change the look here first, or restyle the layers after.
 (function () {
     var FONT = "Helvetica-Bold";      // a font's PostScript name
     var SIZE = 44;                    // pixels
     var COLOR = [1, 1, 1];            // white
-    var BOTTOM = 90;                  // pixels from the bottom of the comp to the last line
-    var GAP = 1.35;                   // line spacing, in font sizes
-    var FADE = 0.25;                  // seconds
+    var BOTTOM = 90;                  // pixels from the bottom of the comp to the last line of text
+    var WIDTH = 0.82;                 // how wide the text may be, as a fraction of the comp
+    var GAP = 1.25;                   // line spacing, in font sizes
+    var FADE = 0.2;                   // seconds
     var DATA = __DATA__;
     var comp = app.project.activeItem;
     if (!(comp && comp instanceof CompItem)) { alert("Open (click into) a composition first."); return; }
     app.beginUndoGroup("Console captions");
     var made = 0;
-    for (var i = DATA.scenes.length - 1; i >= 0; i--) {
-        var sc = DATA.scenes[i];
-        var t1 = sc.start, t2 = sc.end;
-        for (var j = 0; j < sc.lines.length; j++) {
-            var L = comp.layers.addText(sc.lines[j]);
-            L.name = (sc.n < 10 ? "0" : "") + sc.n + " " + sc.title.toUpperCase() + " " + (j + 1);
-            var tp = L.property("ADBE Text Properties").property("ADBE Text Document");
-            var doc = tp.value;
-            try { doc.font = FONT; } catch (e) {}
-            doc.fontSize = SIZE;
-            doc.fillColor = COLOR;
-            doc.applyFill = true;
-            doc.applyStroke = false;
-            doc.justification = ParagraphJustification.CENTER_JUSTIFY;
-            tp.setValue(doc);
-            var up = (sc.lines.length - 1 - j) * SIZE * GAP;
-            L.property("ADBE Transform Group").property("ADBE Position").setValue([comp.width / 2, comp.height - BOTTOM - up]);
-            L.inPoint = t1;
-            L.outPoint = Math.min(t2, comp.duration);
-            var op = L.property("ADBE Transform Group").property("ADBE Opacity");
-            var f = Math.min(FADE, (t2 - t1) / 3);
-            op.setValuesAtTimes([t1, t1 + f, t2 - f, t2], [0, 100, 100, 0]);
-            made++;
-        }
+    var boxW = comp.width * WIDTH;
+    var perLine = Math.floor(boxW / (SIZE * 0.55));      // about how many letters fit on a line
+    for (var i = DATA.captions.length - 1; i >= 0; i--) {
+        var c = DATA.captions[i];
+        var t1 = c.start, t2 = Math.min(c.end, comp.duration);
+        if (t1 >= comp.duration) { continue; }
+        var lines = Math.max(1, Math.ceil(c.text.length / perLine));
+        var boxH = SIZE * GAP * lines + 10;
+        var L = comp.layers.addBoxText([boxW, boxH], c.text);
+        L.name = (c.n < 10 ? "0" : "") + c.n + " " + c.title.toUpperCase() + " " + (i + 1);
+        var tp = L.property("ADBE Text Properties").property("ADBE Text Document");
+        var doc = tp.value;
+        try { doc.font = FONT; } catch (e) {}
+        doc.fontSize = SIZE;
+        doc.fillColor = COLOR;
+        doc.applyFill = true;
+        doc.applyStroke = false;
+        doc.leading = SIZE * GAP;
+        doc.justification = ParagraphJustification.CENTER_JUSTIFY;
+        tp.setValue(doc);
+        L.property("ADBE Transform Group").property("ADBE Position").setValue([(comp.width - boxW) / 2, comp.height - BOTTOM - boxH + SIZE]);
+        L.inPoint = t1;
+        L.outPoint = t2;
+        var op = L.property("ADBE Transform Group").property("ADBE Opacity");
+        var f = Math.min(FADE, (t2 - t1) / 3);
+        op.setValuesAtTimes([t1, t1 + f, t2 - f, t2], [0, 100, 100, 0]);
+        made++;
     }
     app.endUndoGroup();
-    alert("Added " + made + " caption layers for " + DATA.scenes.length + " scenes.");
+    alert("Added " + made + " caption layers.");
 })();
 """
 
 
 def captions(src, t0, end):
-    """captions.json (written by the demo runner, tools/demo) -> the scenes' times from the recording's first frame."""
+    """captions.json (written by the demo runner, tools/demo) -> each caption's start and end, in seconds from the recording's first frame.
+    A caption stays up for as long as it takes to read (what the runner worked out), and a couple of seconds more if nothing
+    follows it soon; the next one replaces it when it comes."""
     path = os.path.join(src, "captions.json")
     if not os.path.exists(path):
         return None
     d = json.load(open(path))
-    sc = sorted(d.get("scenes", []), key=lambda x: x["t_ns"])
-    stop = d.get("end_ns") or end
+    stop = (d.get("end_ns") or end)
+    items = []
+    if d.get("captions"):
+        for c in sorted(d["captions"], key=lambda x: x["t_ns"]):
+            items.append((c["t_ns"], c["n"], c["title"], c["text"], c.get("dwell", 3.0)))
+    else:                                                       # an older recording: a scene's lines shared out over the scene
+        sc = sorted(d.get("scenes", []), key=lambda x: x["t_ns"])
+        for i, s_ in enumerate(sc):
+            nxt = sc[i + 1]["t_ns"] if i + 1 < len(sc) else stop
+            lines = s_.get("lines") or []
+            for j, line in enumerate(lines):
+                t = s_["t_ns"] + (nxt - s_["t_ns"]) * j / max(1, len(lines))
+                items.append((int(t), s_["n"], s_["title"], line, 3.0))
     out = []
-    for i, s in enumerate(sc):
-        a = max(0, s["t_ns"] - t0) / 1e9
-        b = (sc[i + 1]["t_ns"] if i + 1 < len(sc) else stop)
-        b = max(a + 0.5, (b - t0) / 1e9)
-        if s.get("lines"):
-            out.append({"n": s["n"], "title": s["title"], "lines": s["lines"], "start": round(a, 3), "end": round(b, 3)})
-    return {"scenes": out}
+    for i, (t_ns, n, title, text, dwell) in enumerate(items):
+        a = max(0, t_ns - t0) / 1e9
+        nxt = (items[i + 1][0] if i + 1 < len(items) else stop)
+        b = min(max(a + 0.5, (nxt - t0) / 1e9), a + dwell + 2.0)
+        out.append({"n": n, "title": title, "text": text, "start": round(a, 3), "end": round(b, 3)})
+    return {"captions": out}
 
 
 def pressure_keys(events, t0, fps):
@@ -464,7 +480,7 @@ def main():
     if cap:
         with open(os.path.join(out, "captions.jsx"), "w") as f:
             f.write(CAPTIONS_JSX.replace("__DATA__", json.dumps(cap)))
-        print("captions: %d scenes -> captions.jsx" % len(cap["scenes"]))
+        print("captions: %d captions -> captions.jsx" % len(cap["captions"]))
 
     if shutil.which("ffmpeg"):
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(a.fps), "-i", os.path.join(out, "frames", "%06d.png")]
