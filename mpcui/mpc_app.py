@@ -31,6 +31,9 @@ try:
     import metronome
     metronome.load()
     metronome.install_menu(_menu)        # SETTINGS gets a METRONOME row (its volume)
+    import transition as _trs
+    _trs.load()
+    _trs.install_menu(_menu)             # SETTINGS gets a NO ANIMATION row (ON: no cut scene between MAKE, MIX and TAPE)
 except Exception:
     import traceback
     print("metronome is off:\n" + traceback.format_exc(), flush=True)

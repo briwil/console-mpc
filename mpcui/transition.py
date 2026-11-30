@@ -4,6 +4,8 @@
     the white frame hops to the box you're going to, and that page grows out of it to fill the screen.
 Any button, knob, pad or the wheel cuts it short. The stage bar (stagebar.py) and the side bars are drawn over it after.
 Pages drawn as the scaled Move screen aren't native frames: coming back from one (a gap in the frames) just shows the page."""
+import json
+import os
 import time
 
 import numpy as np
@@ -123,9 +125,68 @@ def _lerp(a, b, t):
     return tuple(p + (q - p) * t for p, q in zip(a, b))
 
 
+SAVE = os.path.join(os.environ.get("CONSOLE_HOME", "/data/UserData/console"), "animations.json")
+OFF = {"on": False}                                              # SETTINGS > NO ANIM: ON = no cut scene between the stages
+
+
+def load():
+    try:
+        OFF["on"] = bool(json.load(open(SAVE)).get("off", False))
+    except (OSError, ValueError):
+        pass
+
+
+def save():
+    try:
+        json.dump({"off": OFF["on"]}, open(SAVE + ".tmp", "w"))
+        os.replace(SAVE + ".tmp", SAVE)
+    except OSError:
+        pass
+
+
+ROW = "NOANIM"
+
+
+def install_menu(menu_mod):
+    """A NO ANIM row in SETTINGS (before UPDATE): the wheel, the arrows or a push switch it. OFF (the usual): the cut scene plays."""
+    if ROW in menu_mod.SETTINGS:
+        return
+    menu_mod.SETTINGS.insert(menu_mod.SETTINGS.index("UPDATE") if "UPDATE" in menu_mod.SETTINGS else len(menu_mod.SETTINGS), ROW)
+    menu_mod.LABELS[ROW] = "NO ANIMATION"
+    M = menu_mod.Menu
+    o_change, o_text, o_key = M.change, M.setting_text, M.settings_key
+
+    def flip():
+        OFF["on"] = not OFF["on"]
+        save()
+
+    def change(self, delta, fine=False):
+        if menu_mod.SETTINGS[self.row] == ROW:
+            flip()
+            self.msg = ""
+            return
+        o_change(self, delta, fine)
+
+    def setting_text(self, what):
+        if what == ROW:
+            return "ON  (NO CUT SCENE BETWEEN MAKE, MIX AND TAPE)" if OFF["on"] else "OFF  (THE CUT SCENE PLAYS BETWEEN MAKE, MIX AND TAPE)"
+        return o_text(self, what)
+
+    def settings_key(self, name):
+        if name in menu_mod.CONFIRM and menu_mod.SETTINGS[self.row] == ROW:
+            flip()
+            return
+        o_key(self, name)
+
+    M.change, M.setting_text, M.settings_key = change, setting_text, settings_key
+
+
 def apply(canvas, T):
     """Called with the page just drawn (before the overlays). Draws the cut scene over it while one runs."""
     if T is None:
+        return
+    if OFF["on"]:
+        STATE.update({"key": None, "page": None, "from": None})
         return
     now = time.monotonic()
     key = where(T)
