@@ -1,3 +1,15 @@
+## 0.0.31
+
+- Home view: the 8 instruments as green blocks (volume fill, playing, mute, STEP / ENDLESS, the picked one framed), instruments 1-4 on top and 5-8 below. Pages slide in.
+- Stage bar along the top: MAKE, MIX and TAPE (the stage lit), then the page's name, the pad mode or a message; on the tape it shows what is recording, bar.beat and LOOP. Console opens straight on its first page (no welcome screen).
+- Page changes play a short cut scene on a map of Console (B1 / B2 / B3 move between MAKE, MIX and TAPE); any control cuts it short. New SETTINGS > NO ANIMATION turns it off (off by default).
+- ENDLESS: an OP-1 Endless-style sequencer for each instrument (synths and drum machines), picked in ARP 2 / PADS. Saved with the project. KNOB FX works on its page.
+- SAMPLE RECORD records onto the tape from any page; SEQ RECORD still records into the pattern.
+- A new song's tape starts with every track stereo, each taking the instrument with the same number (changeable as before).
+- Buttons as printed: ERASE on the tape erases (Shift: cut), PAD FX opens the instrument's insert FX (Shift: PADS), 16 LEVELS = velocity pads (Shift: undo).
+- Fix: saving a new song's tape stopped Console (the stereo tracks had no right side). They get one now, and saving no longer fails on a missing one.
+- Video demo runner (tools/demo) and an After Effects captions script in tools/screenrec-convert.py, for making overview videos from the screen recorder.
+
 ## 0.0.30
 
 - Fix: 0.0.29 didn't start (Console went back to the MPC OS after the start-up animation): the sound bridge was built in a way the Sample couldn't load.
