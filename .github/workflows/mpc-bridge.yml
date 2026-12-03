@@ -7,7 +7,7 @@ name: Build MPC bridge
 on:
   push:
     branches: [main]
-    paths: ["bridge/**", "launcher/**", "mpcui/**", "console/pi-app/schwung/vst2fx/**", "console/pi-app/core/core.c", "console/pi-app/schwung/host.c", "console/pi-app/schwung/*.h"]
+    paths: ["bridge/**", "launcher/**", "mpcui/**", "console/pi-app/drums/cyc/**", "console/pi-app/schwung/vst2fx/**", "console/pi-app/core/core.c", "console/pi-app/schwung/host.c", "console/pi-app/schwung/*.h"]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         run: |
           # (the package server is sometimes unreachable: give up after 4 minutes and use the binaries committed in bridge/prebuilt)
           timeout 240 bash -c '
-            sudo apt-get -o Acquire::Retries=2 update && sudo apt-get -o Acquire::Retries=2 install -y clang lld llvm gcc-aarch64-linux-gnu || exit 1
+            sudo apt-get -o Acquire::Retries=2 update && sudo apt-get -o Acquire::Retries=2 install -y clang lld llvm gcc-aarch64-linux-gnu g++-aarch64-linux-gnu || exit 1
             for t in nm strip; do sudo ln -sf "$(ls /usr/bin/llvm-$t-* | head -n 1)" /usr/local/bin/llvm-$t; done
             command -v ld.lld >/dev/null || sudo ln -sf "$(ls /usr/bin/ld.lld-* | head -n 1)" /usr/local/bin/ld.lld
           '
@@ -48,6 +48,14 @@ jobs:
             ls -l bridge/libconsolecore.so bridge/libschwunghost.so bridge/libsampler.so
           else
             echo "no aarch64 compiler: the card keeps the sound core and module host from the libs release (no GUITAR input)"
+          fi
+      - name: CYC drum engines (aarch64, C++17; the C++ runtime is built in, the Sample may not have it)
+        run: |
+          if command -v aarch64-linux-gnu-g++ >/dev/null; then
+            (cd console/pi-app/drums/cyc && aarch64-linux-gnu-g++ -std=c++17 -O2 -mtune=cortex-a55 -shared -fPIC -w -I. -static-libstdc++ -static-libgcc -o ../../../../bridge/libcyc.so glue_cyc.cpp)
+            ls -l bridge/libcyc.so
+          else
+            echo "no aarch64 C++ compiler: the card has no CYC"
           fi
       - name: Screen text in C (aarch64)
         run: |
@@ -75,6 +83,7 @@ jobs:
           cp bridge/libconsolecore.so bridge/libschwunghost.so pack/mpc/ 2>/dev/null || true
           cp bridge/libdrawtext.so pack/mpc/ 2>/dev/null || true
           cp bridge/libsampler.so pack/mpc/ 2>/dev/null || true
+          cp bridge/libcyc.so pack/mpc/ 2>/dev/null || true
           mkdir -p pack/mpc/fonts && cp mpcui/fonts/* pack/mpc/fonts/
           cp mpcui/*.json pack/mpc/ 2>/dev/null || true
           chmod +x pack/mpc/*

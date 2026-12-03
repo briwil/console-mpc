@@ -5,6 +5,7 @@ Console is released under the GNU General Public License v3.0 (see [LICENSE](LIC
 ## Trademarks and hardware
 
 - "Erica Synths", "LXR" and "LXR-02" are trademarks of Erica Synths. Console is not affiliated with or approved by Erica Synths. Truthful compatibility statements are fine; official branding is not allowed. The LXR hardware design is not licensed to anyone and is not part of this repository.
+- "Elektron", "Model:Cycles" and "Syntakt" are trademarks of Elektron Music Machines. The Cyc engines are named after machines that inspired them; they contain no Elektron code or data, and Console is not affiliated with or approved by Elektron.
 - Ableton and Move are trademarks of Ableton AG. Console is not affiliated with Ableton.
 
 ## Drum engines and effects
@@ -16,6 +17,7 @@ Console is released under the GNU General Public License v3.0 (see [LICENSE](LIC
 | OP-XY MNMD drums | `pi-app/drums/md/` | MIT |
 | 606 drum engine | `pi-app/drums/schwung/606/` | GPL-3.0 and MIT |
 | 808 drum engine | `pi-app/drums/schwung/808/` | GPL-3.0 |
+| Cyc drum engines (thisisbribery, from the BRIBELUGE Deluge firmware mod), copied unchanged and wrapped for Console | `pi-app/drums/cyc/` | GPL-3.0-or-later (`LICENSE-BRIBELUGE`) |
 | Reverb ported from Mutable Instruments Elements/Rings (Emilie Gillet) | `pi-app/fx/` | MIT |
 | Schwung host (Charles Vestal) | `pi-app/schwung/` | MIT (`LICENSE-SCHWUNG`) |
 

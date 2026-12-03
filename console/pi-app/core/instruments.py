@@ -123,7 +123,7 @@ class Slot:
         if self.kind == "lxr":
             return {v: v for v in range(min(voices, 8))}
         if self.kind == "engine":
-            if isinstance(m, drums.Machinedrum):
+            if isinstance(m, (drums.Machinedrum, drums.Cyc)):
                 return {v: v % m.channels for v in range(voices)}
             out = {}
             for lane, v in enumerate(m.lane_voice):

@@ -198,6 +198,30 @@ def oxzygen(name="OXZYGEN"):
     return p
 
 
+def cyc(name="CYC"):
+    """CYC: a box with the name, four macro knobs, the swept sine of a kick and a 4 x 4 grid of pads."""
+    p = Pic()
+    p.rect(2, 2, 125, 61)
+    p.heading(6, 4, name)
+    for i in range(4):                                       # the four macro knobs
+        p.knob(52 + i * 17, 11, 5, (1, 7, 3, 8)[i] / 10)
+    p.rect(6, 22, 70, 41)                                    # the screen: a kick's sine, sweeping down and dying away
+    prev = None
+    for x in range(7, 70):
+        t = (x - 7) / 62.0
+        ph = 2 * math.pi * (3.5 * t + 24 * (1 - math.exp(-t * 7)) / 7)
+        y = round(31 + 8.5 * math.exp(-t * 2.2) * math.sin(ph))
+        if prev is not None:
+            p.line(x - 1, prev, x, y)
+        prev = y
+    for i in range(16):                                      # the 16 pads
+        gx, gy = i % 4, i // 4
+        p.rect(80 + gx * 11, 22 + gy * 9, 87 + gx * 11, 28 + gy * 9, fill=(i in (0, 2, 5, 10, 12)))
+    for i in range(8):                                       # the eight engines, one tick each
+        p.rect(6 + i * 8, 46, 11 + i * 8, 56, fill=(i in (0, 2, 3, 6)))
+    return p
+
+
 def vhs(name="VHS VIBES"):
     p = Pic()
     p.rect(2, 2, 125, 61)
@@ -294,7 +318,7 @@ OP1_INSTRUMENTS = {"op1-cluster": "CLUSTER", "op1-dbox": "DBOX", "op1-digital": 
 OP1_FX = {"op1-cwo": "CWO", "op1-delay": "DELAY", "op1-grid": "GRID", "op1-nitro": "NITRO", "op1-phone": "PHONE", "op1-punch": "PUNCH",
           "op1-spring": "SPRING"}
 OTHERS = {"instimg": {"profit5": profit5, "jn106": jn106, "sturm": sturm, "monomodule": monomodule, "clementine": clementine,
-                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar},
+                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc},
           "fximg": {"vhs-vibes": vhs, "boris": boris, "monomodule-fx": lambda: monomodule("MONOMODULE FX")}}
 
 
