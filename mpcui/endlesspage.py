@@ -436,5 +436,8 @@ def draw(T, nat):
     items = [(a, b, 1.0) for a, b in v[:3]] + [("", "", 0.0)] + [(a, b, 1.0) for a, b in v[3:]] + [("", "", 0.0)]
     act = STATE.get("active")
     active = (act[0] if act[0] < 3 else act[0] + 1) if act and now - act[1] < 1.0 else None
+    held = nat._touched[-1] if nat._touched else None                  # a KNOB FX pad held: its setting grows at once, before it is turned (as on the other pages)
+    if held in KNOB_SETTING:
+        active = held                                                  # (pads 1-3 and 5-7 are the items in the same places)
     items, active = sp.by_pad_rows(items, active)
     sp.grid(nat, ("endless", e.slot, seq.current), "", "", items, active, now, None, head=head, under=under)
