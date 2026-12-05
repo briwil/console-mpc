@@ -280,6 +280,45 @@ private:
     }
 };
 
+/* An engine that renders in small blocks at its own sample rate: turns them into 44.1 kHz (cubic Hermite).
+ *   nm::Resample<16> rs;  rs.run(32000.f, l, r, n, [&](float *a, float *b) { engine.Process(..., a, b, 16); });  */
+template <int BLK>
+struct Resample {
+    float a[BLK] = {}, b[BLK] = {};
+    float hl[4] = {0, 0, 0, 0}, hr[4] = {0, 0, 0, 0};
+    float pos = 1.f;
+    int avail = 0;
+
+    static float hermite(const float *y, float t)
+    {
+        float c0 = y[1], c1 = 0.5f * (y[2] - y[0]);
+        float c2 = y[0] - 2.5f * y[1] + 2.f * y[2] - 0.5f * y[3];
+        float c3 = 0.5f * (y[3] - y[0]) + 1.5f * (y[1] - y[2]);
+        return ((c3 * t + c2) * t + c1) * t + c0;
+    }
+    template <class F>
+    void run(float rate, float *l, float *r, int n, F refill)
+    {
+        const float step = rate / Synth::RATE;
+        for (int i = 0; i < n; ++i) {
+            while (pos >= 1.f) {
+                pos -= 1.f;
+                if (avail == 0) {
+                    refill(a, b);
+                    avail = BLK;
+                }
+                for (int k = 0; k < 3; ++k) { hl[k] = hl[k + 1]; hr[k] = hr[k + 1]; }
+                hl[3] = a[BLK - avail];
+                hr[3] = b[BLK - avail];
+                --avail;
+            }
+            l[i] = hermite(hl, pos);
+            r[i] = hermite(hr, pos);
+            pos += step;
+        }
+    }
+};
+
 }  // namespace nm
 
 /* the plugin API v2 entry point for a module class */

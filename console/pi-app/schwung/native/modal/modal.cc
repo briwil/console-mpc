@@ -77,44 +77,22 @@ public:
 
     void render(float *l, float *r, int n) override
     {
-        const float step = 32000.f / RATE;
         const float lvl = v("level") * 0.7f;
-        for (int i = 0; i < n; ++i) {
-            while (pos_ >= 1.f) {                                  // slide the window one source sample
-                pos_ -= 1.f;
-                if (avail_ == 0) refill();
-                for (int k = 0; k < 3; ++k) { ml_[k] = ml_[k + 1]; mr_[k] = mr_[k + 1]; }
-                ml_[3] = main_[16 - avail_];
-                mr_[3] = aux_[16 - avail_];
-                --avail_;
-            }
-            l[i] = hermite(ml_, pos_) * lvl;
-            r[i] = hermite(mr_, pos_) * lvl;
-            pos_ += step;
-        }
+        rs_.run(32000.f, l, r, n, [&](float *a, float *b) { refill(a, b); });
+        for (int i = 0; i < n; ++i) { l[i] *= lvl; r[i] *= lvl; }
     }
 
 private:
     elements::Part part_;
     uint16_t reverb_[32768];
-    float zero_[16], main_[16], aux_[16];
-    float ml_[4] = {0, 0, 0, 0}, mr_[4] = {0, 0, 0, 0};
-    float pos_ = 1.f;
-    int avail_ = 0;
+    float zero_[16];
+    nm::Resample<16> rs_;
     uint8_t held_[16];
     int n_ = 0;
     bool gate_ = false, retrigger_ = false;
     float pitch_ = 69.f, strength_ = 0.8f, bend_ = 0.f;
 
-    static float hermite(const float *y, float t)
-    {
-        float c0 = y[1], c1 = 0.5f * (y[2] - y[0]);
-        float c2 = y[0] - 2.5f * y[1] + 2.f * y[2] - 0.5f * y[3];
-        float c3 = 0.5f * (y[3] - y[0]) + 1.5f * (y[1] - y[2]);
-        return ((c3 * t + c2) * t + c1) * t + c0;
-    }
-
-    void refill()
+    void refill(float *main_, float *aux_)
     {
         elements::PerformanceState s;
         s.gate = gate_ && !retrigger_;                             // drop the gate for one block to restrike
@@ -123,7 +101,6 @@ private:
         s.strength = strength_;
         retrigger_ = false;
         part_.Process(s, zero_, zero_, main_, aux_, 16);
-        avail_ = 16;
     }
 
     void push()
