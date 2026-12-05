@@ -1,0 +1,7 @@
+{
+  "id": "modal",
+  "name": "Modal",
+  "description": "A struck, bowed or blown resonating object: strings, bars, bells, tubes, glass (Elements' modal engine)",
+  "dsp": "dsp.so",
+  "component_type": "sound_generator"
+}

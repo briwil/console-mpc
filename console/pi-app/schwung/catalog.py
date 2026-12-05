@@ -395,6 +395,19 @@ def _add_guitar():
     BY_ID["guitar"] = MODULES[-1]
 
 
+def _add_native():
+    """Console's own sound generators (native/: MODAL, RESO, CHIPFM). Cross-built with the MPC bridge; listed once their dsp.so is here."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for mid, title, licence in (("modal", "MODAL", "MIT (Elements)"), ("reso", "RESO", "MIT (Rings)"),
+                                ("chipfm", "CHIPFM", "BSD-3 (ymfm)")):
+        folder = os.path.join(here, "modules", mid)
+        if mid in BY_ID or not (os.path.exists(os.path.join(folder, "dsp.so")) and os.path.exists(os.path.join(folder, "module.json"))):
+            continue
+        MODULES.append({"id": mid, "title": title, "kind": "synth", "license": licence, "repo": "", "commit": "included",
+                        "json": "module.json", "build": [], "prebuilt": True})
+        BY_ID[mid] = MODULES[-1]
+
+
 def _add_plugin_synth(mid, title, plugin_file, list_as="synth"):
     """A VST2 instrument plug-in (put its .so in ConsoleData/plugins) played through vst2fx.so as a synth."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -411,6 +424,7 @@ def _add_plugin_synth(mid, title, plugin_file, list_as="synth"):
 
 
 _add_guitar()
+_add_native()
 _add_plugin_synth("model72", "MODEL-72", "model72.so")
 _add_plugin_synth("profit5", "PROFIT-5", "profit_5.so")
 _add_plugin_synth("jn106", "JN-106", "kr106.so")

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Builds Console's own synth modules (modal, reso, chipfm) into <outdir>/lib<id>.so.
+# Usage: native/build.sh <c++ compiler> <outdir> [extra flags]      (CI: aarch64-linux-gnu-g++, with -static-libstdc++ -static-libgcc)
+set -e
+CXX=${1:?compiler}; OUT=${2:?outdir}; shift 2
+cd "$(dirname "$0")"
+M=mutable
+FLAGS="-std=c++17 -O2 -w -DTEST -I$M -shared -fPIC -fvisibility=hidden $*"
+STM="$M/stmlib/dsp/*.cc $M/stmlib/utils/*.cc"
+mkdir -p "$OUT"
+$CXX $FLAGS modal/modal.cc $STM $M/elements/resources.cc $M/elements/dsp/*.cc -o "$OUT/libmodal.so"
