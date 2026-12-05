@@ -1,3 +1,11 @@
+## 0.0.32
+
+- New drum machines: CYC (16 pads on the Cyc engines: kick, snare, metal, perc, tone, chord, vintage snare, clap, two pads each) and SNAP (16 pads on Peaks' drum voices). Both have picker pictures.
+- New synths: MODAL (modal engine of Mutable Instruments Elements), RESO (resonator engine of Rings) and CHIPFM (Genesis YM2612 and AdLib OPL3 FM, on ymfm). Mutable code is MIT, ymfm is BSD-3 (see THIRD-PARTY-NOTICES).
+- ENDLESS: its settings (rate, direction, swing, style, hold, gate) are per pattern (older projects give every pattern the old settings). RATE steps slowest to fastest. STYLE stops at OFF and STUTTER instead of looping. PLUS / MINUS change the pads' octave (outside note entry). While entering, the wheel moves a cursor along the line and steps go in at it.
+- ENDLESS KNOB FX: holding a pad makes its setting grow at once, as on the other pages; only its six pads light (pads 4 and 8 stay dark).
+- Headphones: after they were unplugged the built-in speaker could stay silent, and plugging them back in could play both. Console now watches the jack: unplugged turns the speaker switch off and on again, plugged in turns the speaker off (log: console/speaker-fix.txt).
+
 ## 0.0.31
 
 - Home view: the 8 instruments as green blocks (volume fill, playing, mute, STEP / ENDLESS, the picked one framed), instruments 1-4 on top and 5-8 below. Pages slide in.
