@@ -222,6 +222,96 @@ def cyc(name="CYC"):
     return p
 
 
+def modal(name="MODAL"):
+    """MODAL: a struck bar with its ringing, four knobs and the decaying wave."""
+    p = Pic()
+    p.rect(2, 2, 125, 61)
+    p.heading(6, 4, name)
+    for i in range(4):
+        p.knob(52 + i * 17, 11, 5, (3, 6, 2, 8)[i] / 10)
+    p.rect(6, 24, 70, 56)                                    # the screen: a note that rings and dies away
+    prev = None
+    for x in range(7, 70):
+        t = (x - 7) / 62.0
+        y = round(40 + 14 * math.exp(-t * 3.2) * math.sin(2 * math.pi * 9 * t) * (1 - math.exp(-t * 60)))
+        if prev is not None:
+            p.line(x - 1, prev, x, y)
+        prev = y
+    for i in range(5):                                       # a row of bars, one of them struck
+        h = 30 - i * 4
+        p.rect(80 + i * 8, 56 - h, 85 + i * 8, 56, fill=(i == 1))
+    p.line(78, 58, 122, 58)
+    return p
+
+
+def reso(name="RESO"):
+    """RESO: strings with a plucked one, four knobs."""
+    p = Pic()
+    p.rect(2, 2, 125, 61)
+    p.heading(6, 4, name)
+    for i in range(4):
+        p.knob(52 + i * 17, 11, 5, (5, 4, 7, 3)[i] / 10)
+    for i in range(6):                                       # the strings; the third is plucked
+        y = 26 + i * 6
+        if i == 2:
+            prev = None
+            for x in range(8, 118):
+                yy = round(y + 4 * math.sin((x - 8) / 110.0 * math.pi) * math.cos((x - 8) * 0.9))
+                if prev is not None:
+                    p.line(x - 1, prev, x, yy)
+                prev = yy
+        else:
+            p.line(8, y, 117, y)
+    p.rect(4, 22, 7, 56, fill=True)
+    p.rect(118, 22, 121, 56, fill=True)
+    return p
+
+
+def chipfm(name="CHIPFM"):
+    """CHIPFM: a chip with its legs, and a modulated wave."""
+    p = Pic()
+    p.rect(2, 2, 125, 61)
+    p.heading(6, 4, name)
+    p.rect(8, 20, 60, 56)                                    # the chip
+    p.circle(14, 26, 2)
+    for i in range(7):
+        x = 14 + i * 7
+        p.line(x, 16, x, 20)
+        p.line(x, 56, x, 60)
+    p.text(24, 34, "OPN")
+    p.text(24, 43, "OPL")
+    prev = None
+    for x in range(68, 121):                                 # an FM wave
+        t = (x - 68) / 52.0
+        y = round(38 + 14 * math.sin(2 * math.pi * 3 * t + 2.2 * math.sin(2 * math.pi * 6 * t)))
+        if prev is not None:
+            p.line(x - 1, prev, x, y)
+        prev = y
+    p.rect(66, 22, 123, 54)
+    return p
+
+
+def snap(name="SNAP"):
+    """SNAP: sixteen pads and a drum's burst of noise."""
+    p = Pic()
+    p.rect(2, 2, 125, 61)
+    p.heading(6, 4, name)
+    for i in range(16):
+        gx, gy = i % 4, i // 4
+        p.rect(8 + gx * 11, 22 + gy * 9, 15 + gx * 11, 28 + gy * 9, fill=(i in (0, 6, 9, 14)))
+    p.rect(58, 22, 122, 56)
+    import random
+    rnd = random.Random(5)
+    prev = None
+    for x in range(59, 122):
+        t = (x - 59) / 62.0
+        y = round(39 + 15 * math.exp(-t * 4.5) * rnd.uniform(-1, 1))
+        if prev is not None:
+            p.line(x - 1, prev, x, y)
+        prev = y
+    return p
+
+
 def vhs(name="VHS VIBES"):
     p = Pic()
     p.rect(2, 2, 125, 61)
@@ -318,7 +408,7 @@ OP1_INSTRUMENTS = {"op1-cluster": "CLUSTER", "op1-dbox": "DBOX", "op1-digital": 
 OP1_FX = {"op1-cwo": "CWO", "op1-delay": "DELAY", "op1-grid": "GRID", "op1-nitro": "NITRO", "op1-phone": "PHONE", "op1-punch": "PUNCH",
           "op1-spring": "SPRING"}
 OTHERS = {"instimg": {"profit5": profit5, "jn106": jn106, "sturm": sturm, "monomodule": monomodule, "clementine": clementine,
-                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc},
+                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc, "modal": modal, "reso": reso, "chipfm": chipfm, "snap": snap},
           "fximg": {"vhs-vibes": vhs, "boris": boris, "monomodule-fx": lambda: monomodule("MONOMODULE FX")}}
 
 
