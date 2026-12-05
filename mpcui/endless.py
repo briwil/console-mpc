@@ -31,27 +31,45 @@ DIRECTIONS = ["FWD", "REV", "PING-PONG", "RANDOM"]
 DEFAULT_VEL = 100
 
 
+PER_PATTERN = {"rate": 0, "direction": 0, "swing": 50, "style": 0, "hold": 0, "gate": 90}
+
+
+def _setting(name):
+    def get(self):
+        return self.cfg[self._pat()][name]
+
+    def put(self, value):
+        self.cfg[self._pat()][name] = value
+    return property(get, put)
+
+
 class Endless:
     """The ENDLESS settings and lines of one instrument (kept on its sequencer as .endless)."""
 
     def __init__(self):
         self.kind = "STEP"
         self.lines = [[] for _ in range(sequencer.PATTERNS)]     # tokens: ["n", note or drum, velocity] / ["r"] / ["t"]
-        self.rate = 0                                            # an index into sequencer.RATES (1/16)
-        self.direction = 0
-        self.swing = 50                                          # 50 = straight, up to 75
-        self.style = 0                                           # an index into arp.STYLES (0: OFF)
-        self.hold = 0
-        self.gate = 90                                           # % of the note's steps
+        self._seq = None                                         # the sequencer this belongs to: its current pattern picks the settings below
+        self.cfg = [dict(PER_PATTERN) for _ in range(sequencer.PATTERNS)]   # rate (an index into sequencer.RATES), direction, swing (50 straight, up to 75), style (arp.STYLES, 0 off), hold, gate (% of the note's steps): one set a pattern
         self.transpose = 0                                       # (not saved) semitones, from the pads while it plays
         self.entry = False                                       # (not saved) the wheel's push on its page
         self.held = []                                           # (not saved) pads held for transposing, oldest first
         self.seed = random.randrange(1 << 30)
 
+    rate, direction, swing, style, hold, gate = (_setting(n) for n in ("rate", "direction", "swing", "style", "hold", "gate"))
+
+    def _pat(self):
+        try:
+            return max(0, min(len(self.cfg) - 1, int(self._seq.current)))
+        except (AttributeError, TypeError, ValueError):
+            return 0
+
     # ------------------------------------------------------------ saving
     def to_json(self):
-        return {"kind": self.kind, "lines": [[list(t) for t in ln] for ln in self.lines], "rate": self.rate,
-                "direction": self.direction, "swing": self.swing, "style": self.style, "hold": self.hold, "gate": self.gate}
+        first = self.cfg[0]                                      # (the top-level settings are pattern 1's: older versions read those)
+        return {"kind": self.kind, "lines": [[list(t) for t in ln] for ln in self.lines], "rate": first["rate"],
+                "direction": first["direction"], "swing": first["swing"], "style": first["style"], "hold": first["hold"],
+                "gate": first["gate"], "cfg": [dict(c) for c in self.cfg]}
 
     def from_json(self, d):
         if not isinstance(d, dict):
@@ -68,12 +86,20 @@ class Endless:
                         out.append([t[0]])
                 lines.append(out)
             self.lines = lines + [[] for _ in range(sequencer.PATTERNS - len(lines))]
-            self.rate = max(0, min(len(sequencer.RATES) - 1, int(d.get("rate", 0))))
-            self.direction = max(0, min(len(DIRECTIONS) - 1, int(d.get("direction", 0))))
-            self.swing = max(50, min(75, int(d.get("swing", 50))))
-            self.style = max(0, min(len(arp.STYLES) - 1, int(d.get("style", 0))))
-            self.hold = 1 if d.get("hold") else 0
-            self.gate = max(10, min(200, int(d.get("gate", 90))))
+            def clean(c):
+                return {"rate": max(0, min(len(sequencer.RATES) - 1, int(c.get("rate", 0)))),
+                        "direction": max(0, min(len(DIRECTIONS) - 1, int(c.get("direction", 0)))),
+                        "swing": max(50, min(75, int(c.get("swing", 50)))),
+                        "style": max(0, min(len(arp.STYLES) - 1, int(c.get("style", 0)))),
+                        "hold": 1 if c.get("hold") else 0,
+                        "gate": max(10, min(200, int(c.get("gate", 90))))}
+            saved = d.get("cfg")
+            if isinstance(saved, list):                          # one set a pattern
+                cfg = [clean(c) for c in saved[:sequencer.PATTERNS] if isinstance(c, dict)]
+                cfg += [clean({}) for _ in range(sequencer.PATTERNS - len(cfg))]
+            else:                                                # an older project: its one set, for every pattern
+                cfg = [clean(d) for _ in range(sequencer.PATTERNS)]
+            self.cfg = cfg
         except (TypeError, ValueError, AttributeError) as e:
             print("endless: couldn't read the saved line:", e, flush=True)
 
@@ -150,6 +176,7 @@ class Endless:
     def events(self, seq, start, frames, fpb, synth):
         """As the sequencers' events(): [(offset, note / drum, velocity, locks)]; a synth's notes carry "gate" (frames)."""
         out = []
+        self._seq = seq
         with seq.lock:
             if seq.silent and seq.queued is None:
                 return out
@@ -213,6 +240,7 @@ def of(seq):
             seq.endless = en
         except AttributeError:
             pass
+    en._seq = seq
     return en
 
 
@@ -249,6 +277,7 @@ def install_engine():
             en = of(self)
             fresh = Endless()
             fresh.seed = en.seed
+            fresh._seq = self
             self.endless = fresh
             if isinstance(data, dict):
                 fresh.from_json(data.get("endless"))
