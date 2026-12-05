@@ -427,6 +427,7 @@ def publish():
 
 MODE_PATH = os.environ.get("CONSOLE_PAGEMODE", "/tmp/console-pagemode")
 _mode = None
+_pad_mask = None              # which pads are knobs when they are not the first few (a page with gaps: ENDLESS pads 1-3 and 5-7 = 0x77); set by the page like _pad_n
 _pad_n = None                 # how many settings the page just drawn has (set by the page, used by set_mode)
 _synth = False            # the instrument shown is a synth (set every frame by the draw wrapper)
 
@@ -442,7 +443,11 @@ def set_mode(ch):
     global _pad_n
     if ch[0] in "QRNOST" and isinstance(_pad_n, int) and 0 <= _pad_n < 8:
         ch += "n%d" % _pad_n                 # n<k>: only k pads are knobs in KNOB FX (the page has k settings); the others stay dark
+    global _pad_mask
+    if ch[0] in "QRNOST" and isinstance(_pad_mask, int) and 0 <= _pad_mask < 255:
+        ch += "m%02x" % _pad_mask            # m<hex>: exactly these pads are knobs (bit 0 = pad 1)
     _pad_n = None
+    _pad_mask = None
     if ch == _mode:
         return
     _mode = ch

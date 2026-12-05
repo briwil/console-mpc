@@ -81,7 +81,7 @@ def set_by_pot(T, n, val):
     shift = bool(getattr(T, "shift_held", lambda: False)())
     k = n - 1 + (3 if shift else 0)
     if k == 0:
-        en.rate = pots.zone(val, len(sequencer.RATES))
+        en.rate = sequencer.RATE_ORDER[pots.zone(val, len(sequencer.RATE_ORDER))]      # slowest to fastest
     elif k == 1:
         en.direction = pots.zone(val, len(endless.DIRECTIONS))
     elif k == 2:
@@ -114,7 +114,7 @@ def turn(T, knob, way):
             return
         way = 1 if way > 0 else -1
     if k == 0:
-        en.rate = max(0, min(len(sequencer.RATES) - 1, en.rate + way))
+        en.rate = sequencer.next_rate(en.rate, way)                     # slowest to fastest
     elif k == 1:
         en.direction = (en.direction + way) % len(endless.DIRECTIONS)
     elif k == 2:
@@ -440,4 +440,5 @@ def draw(T, nat):
     if held in KNOB_SETTING:
         active = held                                                  # (pads 1-3 and 5-7 are the items in the same places)
     items, active = sp.by_pad_rows(items, active)
+    nat._pad_mask = 0x77                                               # (KNOB FX: pads 1-3 and 5-7 are its six settings; 4 and 8 stay dark)
     sp.grid(nat, ("endless", e.slot, seq.current), "", "", items, active, now, None, head=head, under=under)
