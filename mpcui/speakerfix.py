@@ -1,6 +1,6 @@
 """The Sample's built-in speaker stays silent after headphones are unplugged (its speaker switch gets stuck). Turning that
 switch off and on again frees it, so this watches the 'Headphones Jack' (sound card 2) and does exactly that each time the
-headphones come out. Plugging them in is left alone. What happened goes to console/speaker-fix.txt."""
+headphones come out. Plugging them in turns the speaker switch off, so only the headphones play. What happened goes to console/speaker-fix.txt."""
 import ctypes
 import os
 import threading
@@ -75,6 +75,8 @@ def _watch():
             _log("cannot read the headphone jack: speaker fix is off")
             return
         _log("watching the headphone jack (now %s)" % ("in" if last else "out"))
+        if last:
+            _put(A, ctl, "Builtin Speaker Switch", False)           # started with headphones in
         while True:
             time.sleep(0.4)
             now = _get(A, ctl, 0, "Headphones Jack")
@@ -86,8 +88,8 @@ def _watch():
                 time.sleep(1.5)
                 b = _put(A, ctl, "Builtin Speaker Switch", True)
                 _log("headphones out: speaker switch off %s, on %s" % (a, b))
-            elif now and not last:
-                _log("headphones in")
+            elif now and not last:                                # headphones just went in: the speaker goes quiet
+                _log("headphones in: speaker switch off %s" % _put(A, ctl, "Builtin Speaker Switch", False))
             last = now
     except Exception as e:
         _log("speaker fix stopped: %r" % (e,))
