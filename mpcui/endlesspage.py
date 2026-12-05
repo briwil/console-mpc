@@ -163,6 +163,12 @@ def key(T, board, num, val):
             en.entry = not en.entry
             say(T, "ENTRY ON: THE PADS ADD NOTES" if en.entry else "ENTRY OFF")
         return True
+    if num in (RIGHT, PLUS, LEFT, MINUS) and not en.entry and not shift:       # + / - outside entry: the pads' octave (as on the other synth pages)
+        if val:
+            way = 1 if num in (RIGHT, PLUS) else -1
+            T.octave = max(-4, min(4, getattr(T, "octave", 0) + way))
+            say(T, "OCTAVE %s" % ("%+d" % T.octave if T.octave else "0"))
+        return True
     if num in (RIGHT, PLUS):
         if val:
             if num == PLUS or shift:
