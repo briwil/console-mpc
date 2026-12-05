@@ -880,29 +880,43 @@ CYC_LEVEL, CYC_REV, CYC_DLY = 8, 9, 10
 _cyc_building = threading.Lock()
 
 
-def _cyc_build():
-    """drums/cyc/libcyc.so, built with g++ if it's missing or older than its code."""
+def _native_build(dir_, libname, glue, extra_sources=(), extra_flags=()):
+    """<dir_>/<libname>, built with g++ if it's missing or older than its code (on the MPC, GitHub builds it)."""
     with _cyc_building:
-        lib = os.path.join(CYC_DIR, "libcyc.so")
-        srcs = glob.glob(os.path.join(CYC_DIR, "*.cpp")) + glob.glob(os.path.join(CYC_DIR, "dsp", "drum_synth", "*"))
-        newest = max((os.path.getmtime(f) for f in srcs), default=0)
+        lib = os.path.join(dir_, libname)
+        srcs = glob.glob(os.path.join(dir_, "*.cpp")) + glob.glob(os.path.join(dir_, "dsp", "drum_synth", "*")) + list(extra_sources)
+        newest = max((os.path.getmtime(f) for f in srcs if os.path.exists(f)), default=0)
         if os.path.exists(lib) and os.path.getmtime(lib) >= newest:
             return lib
         if not shutil.which("g++"):
             return lib if os.path.exists(lib) else None      # the MPC: GitHub builds it (an update brings it)
         try:
-            r = subprocess.run(["g++", "-std=c++17", "-O2", "-shared", "-fPIC", "-w", "-I" + CYC_DIR, "-o", lib + ".tmp",
-                                os.path.join(CYC_DIR, "glue_cyc.cpp")], capture_output=True, text=True, timeout=600)
+            r = subprocess.run(["g++", "-std=c++17", "-O2", "-shared", "-fPIC", "-w", "-I" + dir_, *extra_flags, "-o", lib + ".tmp",
+                                os.path.join(dir_, glue), *extra_sources], capture_output=True, text=True, timeout=900)
             if r.returncode == 0:
                 os.replace(lib + ".tmp", lib)
             else:
-                print("Drums: couldn't build CYC (%s)" % r.stderr.strip()[-400:])
+                print("Drums: couldn't build %s (%s)" % (libname, r.stderr.strip()[-400:]))
         except (OSError, subprocess.SubprocessError) as e:
-            print("Drums: couldn't build CYC (%s)" % e)
+            print("Drums: couldn't build %s (%s)" % (libname, e))
         return lib if os.path.exists(lib) else None
 
 
-def _cyc_load(path):
+def _cyc_build():
+    return _native_build(CYC_DIR, "libcyc.so", "glue_cyc.cpp")
+
+
+SNAP_DIR = os.path.join(DIR, "snap")
+_MUTABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schwung", "native", "mutable")
+
+
+def _snap_build():
+    srcs = (glob.glob(os.path.join(_MUTABLE, "stmlib", "dsp", "*.cc")) + glob.glob(os.path.join(_MUTABLE, "stmlib", "utils", "*.cc"))
+            + [os.path.join(_MUTABLE, "peaks", "resources.cc")] + glob.glob(os.path.join(_MUTABLE, "peaks", "drums", "*.cc")))
+    return _native_build(SNAP_DIR, "libsnap.so", "glue_snap.cpp", srcs, ("-DTEST", "-I" + _MUTABLE))
+
+
+def _cyc_load(path, prefix="cyc_"):
     try:
         lib = ctypes.CDLL(path)
     except OSError as e:
@@ -910,9 +924,9 @@ def _cyc_load(path):
         return None
     i, v, s = ctypes.c_int, None, ctypes.c_char_p
     for name, args, res in [("sw_init", [ctypes.c_float], i), ("sw_voices", [], i), ("sw_trigger", [i, i], v),
-                            ("sw_render", [ctypes.POINTER(ctypes.c_float), i], v), ("cyc_set", [i, i, i], v),
-                            ("cyc_name", [i], s), ("cyc_short", [i], s), ("cyc_label", [i, i], s),
-                            ("cyc_default", [i, i], i)]:
+                            ("sw_render", [ctypes.POINTER(ctypes.c_float), i], v), (prefix + "set", [i, i, i], v),
+                            (prefix + "name", [i], s), (prefix + "short", [i], s), (prefix + "label", [i, i], s),
+                            (prefix + "default", [i, i], i)]:
         fn = getattr(lib, name)
         fn.argtypes, fn.restype = args, res
     return lib
@@ -926,11 +940,17 @@ class Cyc(Schwung):
     DRIVE, PUNCH, TUNE (64 = the pad's note, a step is 0.375 of a semitone), LEVEL, REVERB and DELAY. Everything
     else (hits, locks, the two engines) is as the 606/808."""
 
+    ID, TITLE, PREFIX = "cyc", "CYC", "cyc_"
+
+    @staticmethod
+    def _build():
+        return _cyc_build()
+
     def __init__(self):
-        self.id, self.title = "cyc", "CYC"
+        self.id, self.title = self.ID, self.TITLE
         self.available = False
-        lib = _cyc_build()
-        self._lib = _cyc_load(lib) if lib else None
+        lib = self._build()
+        self._lib = _cyc_load(lib, self.PREFIX) if lib else None
         live_path = lib[:-3] + "_live.so" if lib else None
         if self._lib and live_path:
             try:
@@ -938,7 +958,7 @@ class Cyc(Schwung):
                     make_copy(lib, live_path)
             except OSError:
                 live_path = None
-        self._live = (_cyc_load(live_path) if live_path else None) or self._lib
+        self._live = (_cyc_load(live_path, self.PREFIX) if live_path else None) or self._lib
         if not self._lib:
             return
         L = self._lib
@@ -946,19 +966,21 @@ class Cyc(Schwung):
         if self._live is not L:
             self._live.sw_init(44100.0)
         self.available = self.voices == 16
-        self.names = [L.cyc_name(v).decode() for v in range(self.voices)]
-        self.short = [L.cyc_short(v).decode() for v in range(self.voices)]
+        px = self.PREFIX
+        f_name, f_short, f_label, f_default = (getattr(L, px + n) for n in ("name", "short", "label", "default"))
+        self.names = [f_name(v).decode() for v in range(self.voices)]
+        self.short = [f_short(v).decode() for v in range(self.voices)]
         self.params = []
         for lane in range(self.voices):
             for s in range(4):
-                self.params.append({"key": "m%d" % s, "label": L.cyc_label(lane, s).decode(), "voice": lane,
-                                    "kind": "num", "options": [], "default": L.cyc_default(lane, s)})
+                self.params.append({"key": "m%d" % s, "label": f_label(lane, s).decode(), "voice": lane,
+                                    "kind": "num", "options": [], "default": f_default(lane, s)})
             for what, key, label in ((4, "decay", "DECAY"), (5, "drive", "DRIVE"), (6, "punch", "PUNCH"),
                                      (7, "tune", "TUNE"), (8, "level", "LEVEL")):
                 self.params.append({"key": key, "label": label, "voice": lane,
                                     "kind": "menu" if key == "punch" else "num",
                                     "options": ["OFF", "ON"] if key == "punch" else [],
-                                    "default": L.cyc_default(lane, what)})
+                                    "default": f_default(lane, what)})
             for key, label in (("rev", "REVERB"), ("dly", "DELAY")):
                 self.params.append({"key": key, "label": label, "voice": lane, "kind": "num", "options": [],
                                     "default": 0})
@@ -982,11 +1004,21 @@ class Cyc(Schwung):
     def _set(self, lib, index, value):
         lane, k = divmod(index, CYC_PER_PAD)
         if k <= CYC_LEVEL:
-            lib.cyc_set(lane, k, int(value))
+            getattr(lib, self.PREFIX + "set")(lane, k, int(value))
         # REVERB and DELAY are Console's sends, read by sends()
 
 
-MACHINES = [("lxr", "LXR-02"), ("606", "TR-606"), ("808", "TR-808"), ("md", "MACHINEDRUM"), ("cyc", "CYC")]
+class Snap(Cyc):
+    """SNAP: sixteen drum pads on the drum voices of Mutable Instruments Peaks (MIT, drums/snap): bass drums, snares,
+    hats and FM drums. Settings and pages as CYC's."""
+    ID, TITLE, PREFIX = "snap", "SNAP", "snap_"
+
+    @staticmethod
+    def _build():
+        return _snap_build()
+
+
+MACHINES = [("lxr", "LXR-02"), ("606", "TR-606"), ("808", "TR-808"), ("md", "MACHINEDRUM"), ("cyc", "CYC"), ("snap", "SNAP")]
 
 
 def _prebuild():
@@ -996,6 +1028,7 @@ def _prebuild():
         _sw_build(mid)
     _md_build()
     _cyc_build()
+    _snap_build()
     if schwung_modules:
         schwung_modules.build_missing()      # the Schwung modules (fetched from GitHub the first time)
 
@@ -1034,7 +1067,7 @@ class Drums:
                     ms[machine] = schwung_modules.make(machine)       # a Schwung module (schwung/)
                 else:
                     ms[machine] = (LXR() if machine == "lxr" else Machinedrum() if machine == "md"
-                                   else Cyc() if machine == "cyc" else _sampler() if machine == "sampler" else Schwung(machine))
+                                   else Cyc() if machine == "cyc" else Snap() if machine == "snap" else _sampler() if machine == "sampler" else Schwung(machine))
             except Exception as e:
                 print("Drums: the %s isn't available: %s" % (machine, e))
                 return None
@@ -1113,6 +1146,8 @@ def available_machines():
         out.append(("md", "MACHINEDRUM"))
     if os.path.exists(os.path.join(CYC_DIR, "libcyc.so")) or (shutil.which("g++") and os.path.exists(os.path.join(CYC_DIR, "glue_cyc.cpp"))):
         out.append(("cyc", "CYC"))
+    if os.path.exists(os.path.join(SNAP_DIR, "libsnap.so")) or (shutil.which("g++") and os.path.exists(os.path.join(SNAP_DIR, "glue_snap.cpp"))):
+        out.append(("snap", "SNAP"))
     if schwung_modules:                      # Schwung modules built by schwung/build.py
         out += [(mid, schwung_modules.catalog.BY_ID[mid]["title"]) for mid in schwung_modules.built_ids()]
     return out
