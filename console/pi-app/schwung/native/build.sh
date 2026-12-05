@@ -10,3 +10,5 @@ STM="$M/stmlib/dsp/*.cc $M/stmlib/utils/*.cc"
 mkdir -p "$OUT"
 $CXX $FLAGS modal/modal.cc $STM $M/elements/resources.cc $M/elements/dsp/*.cc -o "$OUT/libmodal.so"
 $CXX $FLAGS reso/reso.cc $STM $M/rings/resources.cc $M/rings/dsp/*.cc -o "$OUT/libreso.so"
+Y=ymfm
+$CXX -std=c++17 -O2 -w -I$Y -shared -fPIC -fvisibility=hidden "$@" chipfm/chipfm.cc $Y/ymfm_opn.cpp $Y/ymfm_opl.cpp $Y/ymfm_adpcm.cpp $Y/ymfm_ssg.cpp $Y/ymfm_pcm.cpp -o "$OUT/libchipfm.so"

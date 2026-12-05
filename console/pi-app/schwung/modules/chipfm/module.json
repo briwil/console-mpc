@@ -1,0 +1,7 @@
+{
+  "id": "chipfm",
+  "name": "ChipFM",
+  "description": "The FM chips of the Sega Genesis (YM2612) and the AdLib (OPL3), emulated by ymfm",
+  "dsp": "dsp.so",
+  "component_type": "sound_generator"
+}

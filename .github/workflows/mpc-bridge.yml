@@ -61,7 +61,7 @@ jobs:
         run: |
           if command -v aarch64-linux-gnu-g++ >/dev/null; then
             sh console/pi-app/schwung/native/build.sh aarch64-linux-gnu-g++ "$PWD/bridge" -mtune=cortex-a55 -static-libstdc++ -static-libgcc
-            ls -l bridge/libmodal.so bridge/libreso.so
+            ls -l bridge/libmodal.so bridge/libreso.so bridge/libchipfm.so
           else
             echo "no aarch64 C++ compiler: the card has no MODAL, RESO or CHIPFM"
           fi
