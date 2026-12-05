@@ -120,7 +120,7 @@ def turn(T, knob, way):
     elif k == 2:
         en.swing = max(50, min(75, en.swing + way))
     elif k == 3:
-        en.style = (en.style + way) % len(arp.STYLES)
+        en.style = max(0, min(len(arp.STYLES) - 1, en.style + way))      # (OFF is first, STUTTER last: it does not go round)
     elif k == 4:
         en.hold = 1 - en.hold
         if not en.hold and not en.held:
@@ -161,6 +161,7 @@ def key(T, board, num, val):
     if num == PUSH:                                                    # the wheel's push: entry on / off
         if val:
             en.entry = not en.entry
+            en.cursor = None
             say(T, "ENTRY ON: THE PADS ADD NOTES" if en.entry else "ENTRY OFF")
         return True
     if num in (RIGHT, PLUS, LEFT, MINUS) and not en.entry and not shift:       # + / - outside entry: the pads' octave (as on the other synth pages)
@@ -203,6 +204,12 @@ def key(T, board, num, val):
                 turn(T, num - 71, 1 if val < 64 else -1)
         return True
     if num == WHEEL:
+        if en.entry and val and not shift:                             # entering: the wheel moves the cursor along the line (it makes no steps)
+            step = val - 128 if val > 63 else val
+            if step and en.move_cursor(seq, step):
+                at = en.pos(seq)
+                n = len(en.line(seq))
+                say(T, "STEP %d / %d" % (at + 1, n + 1) if at < n else "AT THE END")
         return True                                                    # (not the step sequencer's underneath)
     return False
 
@@ -402,7 +409,8 @@ def draw(T, nat):
             return
         cell = max(4, min(24, w // max(1, n)))
         show = w // cell                                               # steps that fit; scroll to keep the playing one (or the end) in view
-        focus = at if at is not None else n - 1
+        cur = en.pos(seq)
+        focus = cur if en.entry else at if at is not None else n - 1
         first = 0 if n <= show else max(0, min(n - show, focus - show // 2))
         vals = [t[1] for t in ln if t[0] == "n"] or [0]
         lo, hi = min(vals), max(vals)
@@ -433,8 +441,8 @@ def draw(T, nat):
             c.rect(x + (0 if t[0] == "t" else 1), y, cell - (1 if t[0] == "t" else 2), bh, colr)
             if i == at:
                 c.frame(x - 1, y - 3, cell + 1, bh + 6, sp.WHITE)
-        if en.entry and n < endless.MAX and n - first < show:
-            x = x0 + (n - first) * cell
+        if en.entry and (n < endless.MAX or cur < n) and 0 <= cur - first <= show - (1 if cur >= n else 0):
+            x = x0 + (cur - first) * cell
             if int(now * 3) % 2 == 0:
                 c.rect(x + 1, y0 + 4, 2, h - 8, nat.ACC)
 

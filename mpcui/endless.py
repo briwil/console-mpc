@@ -53,6 +53,7 @@ class Endless:
         self.cfg = [dict(PER_PATTERN) for _ in range(sequencer.PATTERNS)]   # rate (an index into sequencer.RATES), direction, swing (50 straight, up to 75), style (arp.STYLES, 0 off), hold, gate (% of the note's steps): one set a pattern
         self.transpose = 0                                       # (not saved) semitones, from the pads while it plays
         self.entry = False                                       # (not saved) the wheel's push on its page
+        self.cursor = None                                       # (not saved) while entering: where the next step goes (None: at the end); the wheel moves it
         self.held = []                                           # (not saved) pads held for transposing, oldest first
         self.seed = random.randrange(1 << 30)
 
@@ -144,27 +145,50 @@ class Endless:
     def line(self, seq):
         return self.lines[seq.current]
 
+    def pos(self, seq):
+        """Where the cursor is: 0 .. the line's length (the end when it was never moved)."""
+        n = len(self.line(seq))
+        return n if self.cursor is None else max(0, min(n, self.cursor))
+
+    def move_cursor(self, seq, way):
+        """The wheel: one step back or forward, as far as the line goes (it makes nothing). True if it moved."""
+        n = len(self.line(seq))
+        at = self.pos(seq)
+        to = max(0, min(n, at + (1 if way > 0 else -1)))
+        self.cursor = None if to >= n else to
+        return to != at
+
     def add(self, seq, token):
         with seq.lock:
             ln = self.line(seq)
             if len(ln) >= MAX:
                 return False
-            if token[0] == "t" and not ln:
+            at = self.pos(seq)
+            if token[0] == "t" and not (at > 0 and any(t[0] == "n" for t in ln[:at])):
                 return False                                     # (a tie needs a note before it)
-            ln.append(token)
+            if at >= len(ln):
+                ln.append(token)
+                self.cursor = None
+            else:
+                ln.insert(at, token)
+                self.cursor = at + 1
             return True
 
     def drop_last(self, seq):
+        """Takes off the step before the cursor (the last one, when the cursor is at the end)."""
         with seq.lock:
             ln = self.line(seq)
-            if ln:
-                ln.pop()
+            at = self.pos(seq)
+            if ln and at > 0:
+                ln.pop(at - 1)
+                self.cursor = None if at - 1 >= len(ln) else at - 1
                 return True
             return False
 
     def clear(self, seq):
         with seq.lock:
             self.lines[seq.current] = []
+            self.cursor = None
 
     def first_note(self, seq):
         for t in self.line(seq):
