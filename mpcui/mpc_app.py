@@ -97,6 +97,12 @@ except Exception:
     import traceback
     print("redo is off:\n" + traceback.format_exc(), flush=True)
 try:
+    import speakerfix
+    speakerfix.install()                                          # headphones out -> the speaker switch off and on (it stays silent otherwise)
+except Exception:
+    import traceback
+    print("speaker fix is off:\n" + traceback.format_exc(), flush=True)
+try:
     import sf2link
     sf2link.sync()                    # soundfonts on the SD card (sf2 folder) or in the samples: SF2 SYNTH sees them
 except Exception:
