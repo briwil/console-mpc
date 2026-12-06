@@ -1030,6 +1030,21 @@ class Catch(Module):
     def recording(self):
         return self._rec
 
+    # ------------------------------------------------------------ the right-hand pads: the picked pad's sample, in the SCALE
+    def _scale(self):
+        import notes
+        i = self.index.get("scale")
+        n = int(self.values[i]) if i is not None else len(notes.SCALES) - 1
+        return notes.SCALES[max(0, min(len(notes.SCALES) - 1, n))][1]
+
+    def pad_semis(self, k):
+        """Semitones above the sample's own pitch for right-hand pad k (0-15): each pad a step of the scale (CHROMATIC: a semitone)."""
+        steps = self._scale()
+        return 12 * (k // len(steps)) + steps[k % len(steps)]
+
+    def pad_is_root(self, k):
+        return k % len(self._scale()) == 0
+
 
 def make(mid):
     """The instrument for a module id: a drum machine or a synth."""

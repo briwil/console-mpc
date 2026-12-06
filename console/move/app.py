@@ -330,7 +330,8 @@ class MoveBoard:
             return
         if vel:                                            # right 4 x 4: the picked drum, a semitone a pad
             lane = min(T.seqp.lane, d.lanes - 1)
-            semis = r * 4 + (c - 4) + 12 * getattr(T, "octave", 0)
+            k = r * 4 + (c - 4)
+            semis = (d.pad_semis(k) if hasattr(d, "pad_semis") else k) + 12 * getattr(T, "octave", 0)     # (CATCH: the pads follow its SCALE)
             if T.seq_page and ms.active():
                 ms.chrom[p] = semis                        # (hold it and tap steps: they get this note)
             locks = ms.pitch_locks(lane, {}, semis)
@@ -532,7 +533,8 @@ class Lights:
                                 out[p] = 20 if lane != picked else WHITE
                     else:                                      # the chromatic pads: another set (pastels), roots white
                         k = r * 4 + c - 4
-                        out[p] = WHITE if k % 12 == 0 else NOTE_COLOURS[k]
+                        root = e.drums.pad_is_root(k) if hasattr(e.drums, "pad_is_root") else k % 12 == 0
+                        out[p] = WHITE if root else NOTE_COLOURS[k]
         if not HELLO.get("done"):
             h = hello_frame(time.monotonic())                # start-up: HELLO slides down the pads first
             if h is None:

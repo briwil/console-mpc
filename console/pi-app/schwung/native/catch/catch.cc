@@ -37,6 +37,8 @@ public:
     Catch()
     {
         menu("input", "INPUT", {"REAR", "MIC", "USB"});
+        menu("scale", "SCALE", {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "LOCRIAN", "HARM MINOR", "MEL MINOR",
+                                "MAJ PENTA", "MIN PENTA", "BLUES", "CHROMATIC"}, 12);        // the right-hand pads (notes.SCALES, in its order)
         for (int p = 0; p < PADS; ++p) {
             char k[24];
             snprintf(k, sizeof k, "pad%d_start", p + 1);  knob(k, "START", 0.f);
@@ -47,7 +49,7 @@ public:
             snprintf(k, sizeof k, "pad%d_level", p + 1);  knob(k, "LEVEL", 0.8f);
             snprintf(k, sizeof k, "pad%d_pitch", p + 1);  whole(k, "PITCH", 0, -96, 96);      // half semitones (a chromatic pad is 2 clicks)
         }
-        page("INPUT", {"input"});
+        page("INPUT", {"input", "scale"});
         for (int p = 0; p < PADS; ++p)
             for (int k = 0; k < PER; ++k) {
                 static const char *names[PER] = {"start", "end", "mode", "attack", "release", "level", "pitch"};
