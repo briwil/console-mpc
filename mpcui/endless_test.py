@@ -67,7 +67,7 @@ check(en.transpose == 0, "let go: back (HOLD off)")
 en.hold = 1; ep.pad_event(T, board, 7, 100); ep.pad_event(T, board, 7, 0)
 check(en.transpose != 0, "HOLD: it stays")
 # draw
-nat = types.SimpleNamespace(canvas=native.Canvas(), time=time, ACC=native.ACC, _pad_n=0)
+nat = types.SimpleNamespace(canvas=native.Canvas(), time=time, ACC=native.ACC, _pad_n=0, _touched=[])
 eng._heard_frame = lambda: 6000
 ep.draw(T, nat)
 from PIL import Image
