@@ -48,7 +48,7 @@ ep.key(T, board, ep.DELETE, 127)
 check(len(en.line(seq)) == 4, "ERASE once: not yet")
 # pots
 pots.target(T, 1)(127); pots.target(T, 2)(64)
-check(en.rate == len(sequencer.RATES) - 1 and en.direction == 2, "K1 / K2 by position")
+check(en.rate == sequencer.RATE_ORDER[-1] and en.direction == 2, "K1 / K2 by position")
 en.rate = 0; en.direction = 0
 # KNOB FX: pad 3 held + the wheel = SWING; pad 6 = HOLD
 sw = en.swing
