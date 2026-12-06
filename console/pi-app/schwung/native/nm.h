@@ -32,6 +32,8 @@
 
 namespace nm {
 
+static const host_api_v1_t *g_host = nullptr;                 // what Console's module host gave at start-up (the audio input block lives in its mapped memory)
+
 enum Kind { FLOAT, INT, ENUM };
 
 struct Param {
@@ -62,6 +64,9 @@ public:
     virtual void render(float *l, float *r, int n) = 0;
     virtual void changed(int /*index*/) {}                    // setting `index` now has value val[index]
     virtual void bend(float /*semitones*/) {}
+    /* settings that are not knobs (the host's own commands, keys starting "ui_"): set(key, text) / get(key) for a key not declared */
+    virtual void extra_set(const char * /*key*/, const char * /*text*/) {}
+    virtual int extra_get(const char * /*key*/, char * /*buf*/, int /*len*/) { return -1; }
 
     std::string error;
 
@@ -112,7 +117,7 @@ public:
     void set(const char *key, const char *text)
     {
         int i = find(key);
-        if (i < 0) return;
+        if (i < 0) { extra_set(key, text); return; }
         const Param &p = params_[i];
         float x = 0.f;
         if (p.kind == ENUM) {
@@ -138,7 +143,7 @@ public:
         if (!strcmp(key, "chain_params")) return copy(chain_json(), buf, len);
         if (!strcmp(key, "ui_hierarchy")) return copy(ui_json(), buf, len);
         int i = find(key);
-        if (i < 0) return -1;
+        if (i < 0) return extra_get(key, buf, len);
         const Param &p = params_[i];
         char t[64];
         if (p.kind == ENUM) return copy(p.opts[(size_t)val_[i]], buf, len);
@@ -341,7 +346,8 @@ struct Resample {
     static void nm_render(void *i, int16_t *o, int f) { static_cast<nm::Synth *>(i)->block(o, f); }            \
     static plugin_api_v2_t nm_api = {MOVE_PLUGIN_API_VERSION_2, nm_create, nm_destroy, nm_midi,                \
                                      nm_set,                    nm_get,    nm_error,   nm_render};             \
-    extern "C" __attribute__((visibility("default"))) plugin_api_v2_t *move_plugin_init_v2(const host_api_v1_t *) \
+    extern "C" __attribute__((visibility("default"))) plugin_api_v2_t *move_plugin_init_v2(const host_api_v1_t *h) \
     {                                                                                                          \
+        nm::g_host = h;                                                                                        \
         return &nm_api;                                                                                        \
     }

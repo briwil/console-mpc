@@ -242,7 +242,7 @@ class MoveBoard:
             if vel:
                 self.keys.put(("PUNCHPAT", p))             # the PUNCH FX page: Shift + pad picks a punch pattern
             return
-        if self.shift and p < 16:                          # Shift + pad: the instrument's pattern 1-16 (GUITAR has no patterns)
+        if self.shift and p < 16 and not hasattr(e.drums, "pad_down"):   # Shift + pad: the instrument's pattern 1-16 (GUITAR has no patterns; CATCH: Shift + pad records over)
             if vel and not T.guitar_shown():
                 self.keys.put(("PATTERN", p))
             return
@@ -297,6 +297,17 @@ class MoveBoard:
         if c < 4:                                          # left 4 x 4: the drums, bottom left first
             lane = r * 4 + c
             if lane >= d.lanes:
+                return
+            if hasattr(d, "pad_down"):                    # CATCH: hold an empty pad to record it, ERASE + pad clears, Shift + pad records over
+                if vel:
+                    say = d.pad_down(lane, vel, shift=self.shift, erase=bool(getattr(T, "_erase_only", False)))
+                    if say:
+                        T.say("%s PAD %d" % (say, lane + 1), 2)
+                    if say != "CLEARED":
+                        T.drum_voice = d.lane_voice[lane] if lane < len(d.lane_voice) else 0
+                        self.keys.put(("PICK_LANE", lane))
+                else:
+                    d.pad_up(lane)
                 return
             if vel:
                 if movesynth.live_on(T, e) and (T.seq_page or T.drum_page):
@@ -514,6 +525,11 @@ class Lights:
                     if c < 4:                                  # the drums: each its own colour, the picked one white
                         lane = r * 4 + c
                         out[p] = WHITE if lane == picked else DRUM_COLOURS[lane] if lane < lanes else 0
+                        if hasattr(e.drums, "full") and lane < lanes:         # CATCH: an empty pad is dim, a pad being recorded blinks red
+                            if e.drums.recording() == lane:
+                                out[p] = RED if int(time.monotonic() * 4) % 2 else 0
+                            elif not e.drums.full(lane):
+                                out[p] = 20 if lane != picked else WHITE
                     else:                                      # the chromatic pads: another set (pastels), roots white
                         k = r * 4 + c - 4
                         out[p] = WHITE if k % 12 == 0 else NOTE_COLOURS[k]

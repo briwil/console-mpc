@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import threading
+import time
 
 import numpy as np
 
@@ -892,7 +893,146 @@ class SynthModule(Module):
         r, d = self.fx_sends
         return np.full(2, r / 127, np.float32), np.full(2, d / 127, np.float32)
 
+CATCH = {"engine": None}            # the audio Engine (mpcui/catchlink.py sets it): its project folder is where CATCH keeps its takes
+
+
+class Catch(Module):
+    """CATCH: sixteen pads that sample (native/catch/catch.cc). Hold an empty pad and it records the audio input; let go and the pad
+    plays what it caught. Shift + a pad records over it, ERASE + a pad clears it. The takes are wav files in the project's folder
+    (catch/pad01.wav ...), so they travel with the project. Its INPUT setting is SETTINGS > INPUT."""
+    wake_input = True               # it reads the audio input to record it, so the core feeds it and never lets it sleep (but it is no GUITAR)
+    no_fast = True                  # the pads are held, not tapped: the core's own fast hits (which let go at once) are not used
+    FILES = "catch"
+
+    def __init__(self, mid):
+        super().__init__(mid)
+        self._dir = None
+        self._rec = None            # the lane being recorded
+        self._full = [False] * 16
+        self._input_i = self.index.get("input")
+
+    # ------------------------------------------------------------ the project's folder
+    def _folder(self):
+        eng = CATCH["engine"]
+        if eng is None:
+            return None
+        try:
+            return os.path.join(eng.project_dir, self.FILES)
+        except Exception:               # noqa: BLE001
+            return None
+
+    def _bind(self):
+        d = self._folder()
+        if d and d != self._dir:
+            self._dir = d
+            self._seq.set("ui_dir", d)
+        return d
+
+    def kit(self):
+        if self._bind():
+            self._seq.set("ui_save", "1")           # (a thread writes the takes that aren't on disk yet; ui_busy says when it is done)
+        return super().kit()
+
+    def load_kit(self, values):
+        values = list(values)
+        super().load_kit(values)
+        if self._input_i is not None:
+            self.values[self._input_i] = self._input_value()    # (INPUT is the SETTINGS one, not the song's)
+        if self._bind():
+            self._seq.set("ui_load", "1")
+            self.refresh_full()
+
+    def wait_saved(self, seconds=15.0):
+        """Wait for the takes' files to be written (before the project's folder moves)."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and (self._seq.get("ui_busy") or "0") != "0":
+            time.sleep(0.02)
+
+    # ------------------------------------------------------------ INPUT is SETTINGS > INPUT
+    @staticmethod
+    def _input_value():
+        try:
+            import inputsrc                             # (mpcui/inputsrc.py: the Sample's; elsewhere there is only REAR)
+            return inputsrc.CHOICES.index(inputsrc.STATE["src"])
+        except Exception:                               # noqa: BLE001
+            return 0
+
+    def get_param(self, index):
+        if index == self._input_i:
+            try:
+                return self._input_value()
+            except Exception:       # noqa: BLE001
+                pass
+        return super().get_param(index)
+
+    def set_param(self, index, value):
+        if index == self._input_i:
+            try:
+                import inputsrc
+                inputsrc.STATE["src"] = inputsrc.CHOICES[max(0, min(2, int(value)))]
+                inputsrc.save()
+                inputsrc.apply()
+            except Exception as ex:     # noqa: BLE001
+                print("CATCH input:", ex, flush=True)
+        super().set_param(index, value)
+
+    # ------------------------------------------------------------ the pads
+    def refresh_full(self):
+        s = self._seq.get("ui_full") or ""
+        self._full = [c == "1" for c in s.ljust(16, "0")[:16]]
+        return self._full
+
+    def full(self, lane):
+        return self._full[lane] if 0 <= lane < 16 else False
+
+    def _cmd(self, key, value):
+        with self._lock:
+            self._pending.append(("raw", key, value))
+
+    def _changed(self):
+        eng = CATCH["engine"]
+        if eng is not None:
+            try:
+                with eng.lock:
+                    eng.dirty.add(-1)       # the project has something new to save (its takes)
+            except Exception:           # noqa: BLE001
+                pass
+
+    def pad_down(self, lane, vel, shift=False, erase=False):
+        """A pad pressed. Returns what happened, for the screen: "CLEARED", "RECORDING", or None (it played)."""
+        if not 0 <= lane < 16:
+            return None
+        self.refresh_full()
+        if erase:
+            self._cmd("ui_erase", lane + 1)
+            self._full[lane] = False
+            self._changed()
+            return "CLEARED"
+        if shift or not self._full[lane]:
+            self._rec = lane
+            self._cmd("ui_recstart", lane + 1)
+            return "RECORDING"
+        with self._lock:
+            self._pending.append(("on", FIRST_PAD + lane, max(1, min(127, int(vel)))))
+        return None
+
+    def pad_up(self, lane):
+        if self._rec == lane:
+            self._rec = None
+            self._cmd("ui_recstop", lane + 1)
+            self._full[lane] = True
+            self._changed()
+            threading.Timer(1.5, self._changed).start()       # (again once the module has finished the take)
+            return
+        with self._lock:
+            self._pending.append(("off", FIRST_PAD + lane))
+
+    def recording(self):
+        return self._rec
+
 
 def make(mid):
     """The instrument for a module id: a drum machine or a synth."""
+    if mid == "catch":
+        return Catch(mid)
     return SynthModule(mid) if catalog.BY_ID[mid]["kind"] == "synth" else Module(mid)

@@ -312,6 +312,27 @@ def snap(name="SNAP"):
     return p
 
 
+def catch(name="CATCH"):
+    """CATCH: sixteen pads, one of them held down and recording (the dot), and a captured wave."""
+    p = Pic()
+    p.rect(2, 2, 125, 61)
+    p.heading(6, 4, name)
+    for i in range(16):
+        gx, gy = i % 4, i // 4
+        p.rect(8 + gx * 11, 22 + gy * 9, 15 + gx * 11, 28 + gy * 9, fill=(i in (1, 4, 5, 10, 15)))
+    p.circle(78, 29, 4, fill=True)                           # recording
+    p.text(86, 26, "REC")
+    prev = None
+    for x in range(58, 122):                                 # what it caught
+        t = (x - 58) / 63.0
+        y = round(48 + 8 * math.sin(2 * math.pi * 9 * t) * (1 - t) * (0.4 + 0.6 * math.sin(math.pi * min(1.0, t * 6))))
+        if prev is not None:
+            p.line(x - 1, prev, x, y)
+        prev = y
+    p.rect(56, 38, 123, 58)
+    return p
+
+
 def vhs(name="VHS VIBES"):
     p = Pic()
     p.rect(2, 2, 125, 61)
@@ -408,7 +429,7 @@ OP1_INSTRUMENTS = {"op1-cluster": "CLUSTER", "op1-dbox": "DBOX", "op1-digital": 
 OP1_FX = {"op1-cwo": "CWO", "op1-delay": "DELAY", "op1-grid": "GRID", "op1-nitro": "NITRO", "op1-phone": "PHONE", "op1-punch": "PUNCH",
           "op1-spring": "SPRING"}
 OTHERS = {"instimg": {"profit5": profit5, "jn106": jn106, "sturm": sturm, "monomodule": monomodule, "clementine": clementine,
-                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc, "modal": modal, "reso": reso, "chipfm": chipfm, "snap": snap},
+                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc, "modal": modal, "reso": reso, "chipfm": chipfm, "snap": snap, "catch": catch},
           "fximg": {"vhs-vibes": vhs, "boris": boris, "monomodule-fx": lambda: monomodule("MONOMODULE FX")}}
 
 

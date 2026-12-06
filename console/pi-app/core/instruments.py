@@ -77,7 +77,7 @@ class Slot:
             h = sw_modules.host()
             self.seq = core.add_module(h.sh_render, h.sh_midi, m._seq.ptr)
             self.live = core.add_module(h.sh_render, h.sh_midi, m._live.ptr) if m._live is not m._seq else self.seq
-            if getattr(m, "live_input", False):          # GUITAR: it plays the audio input, so it never sleeps
+            if getattr(m, "live_input", False) or getattr(m, "wake_input", False):          # GUITAR plays the audio input, CATCH records it: neither sleeps
                 core.set_input_fn(h.sh_set_input)
                 core.wake(self.live)
         self.arp = arplib.Arp()              # a synth's arpeggiator: the pads you hold (live source) ...
@@ -107,8 +107,8 @@ class Slot:
     def fast_spec(self, lane):
         """What drum pad `lane` plays by itself in the core (kind, source, voice or note), as flush() would: None if it plays nothing."""
         m = self.m
-        if lane >= getattr(m, "lanes", 0):
-            return None
+        if lane >= getattr(m, "lanes", 0) or getattr(m, "no_fast", False):
+            return None                                 # (CATCH: its pads are held, so the app tells it when they go down and up)
         if self.kind == "lxr":
             return (1, self.live, lane)
         if self.kind == "engine":

@@ -97,6 +97,12 @@ except Exception:
     import traceback
     print("redo is off:\n" + traceback.format_exc(), flush=True)
 try:
+    import catchlink
+    catchlink.install(audio)                                      # CATCH keeps its takes in the project folder
+except Exception:
+    import traceback
+    print("CATCH link is off:\n" + traceback.format_exc(), flush=True)
+try:
     import speakerfix
     speakerfix.install()                                          # headphones out -> the speaker switch off and on (it stays silent otherwise)
 except Exception:
