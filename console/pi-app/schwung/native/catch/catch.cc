@@ -16,7 +16,7 @@ using nm::Synth;
 constexpr int PADS = 16;
 constexpr int FIRST = 36;                         // pad 1 is note 36 (a Move drum rack), as in modules.py
 constexpr int MAXFR = 44100 * 20;                 // 20 seconds a pad
-constexpr int MINREC = 441;                       // a take shorter than 10 ms is a stray tap, not a take
+constexpr int MINREC = 11025;                     // a take shorter than a quarter of a second is a quick tap, not a take (the pad stays as it was)
 
 struct Take {
     std::vector<int16_t> d;                       // interleaved stereo

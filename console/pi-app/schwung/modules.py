@@ -898,6 +898,7 @@ class SynthModule(Module):
         r, d = self.fx_sends
         return np.full(2, r / 127, np.float32), np.full(2, d / 127, np.float32)
 
+MIN_TAKE = 0.25                     # seconds: CATCH keeps no take shorter than this (native/catch/catch.cc MINREC)
 CATCH = {"engine": None}            # the audio Engine (mpcui/catchlink.py sets it): its project folder is where CATCH keeps its takes
 
 
@@ -1080,6 +1081,7 @@ class Catch(Module):
             return "CLEARED"
         if shift or not self._full[lane]:
             self._rec = lane
+            self._rec_t = time.monotonic()
             self._cmd("ui_recstart", lane + 1)
             self._backing_start()
             return "RECORDING"
@@ -1092,6 +1094,8 @@ class Catch(Module):
             self._rec = None
             self._backing_stop()
             self._cmd("ui_recstop", lane + 1)
+            if time.monotonic() - getattr(self, "_rec_t", 0.0) < MIN_TAKE:
+                return "TOO SHORT"                       # (a quick tap: the module keeps nothing, the pad is still empty)
             self._full[lane] = True
             self._changed()
             threading.Timer(1.5, self._changed).start()       # (again once the module has finished the take)

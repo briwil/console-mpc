@@ -307,7 +307,8 @@ class MoveBoard:
                         T.drum_voice = d.lane_voice[lane] if lane < len(d.lane_voice) else 0
                         self.keys.put(("PICK_LANE", lane))
                 else:
-                    d.pad_up(lane)
+                    if d.pad_up(lane) == "TOO SHORT":
+                        T.say("TOO SHORT: HOLD PAD %d TO RECORD" % (lane + 1), 2)
                 return
             if vel:
                 if movesynth.live_on(T, e) and (T.seq_page or T.drum_page):
