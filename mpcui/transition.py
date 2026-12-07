@@ -1,4 +1,4 @@
-"""Moving between places: a cut scene (just over a second) on a map of Console, so you see where you went.
+"""Moving between places: a cut scene (about half a second) on a map of Console, so you see where you went.
 
     the old page shrinks into its box on the map (MAKE / MIX / TAPE across, the pages of each going down),
     the white frame hops to the box you're going to, and that page grows out of it to fill the screen.
@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-SHRINK, LOOK, HOP, LAND, GROW = 0.2, 0.3, 0.3, 0.15, 0.2     # seconds: shrink, the map held, the hop, held on the new box, grow
+SHRINK, LOOK, HOP, LAND, GROW = 0.1, 0.15, 0.15, 0.075, 0.1     # seconds, twice as fast as before: shrink, the map held, the hop, held on the new box, grow
 DUR = SHRINK + LOOK + HOP + LAND + GROW
 STAGES = ["MAKE", "MIX", "TAPE"]                               # the columns: B1, B2, B3
 PAGES = {"MAKE": ["INSTRUMENTS", "SOUND", "SEQUENCER", "AUTOMATION", "PUNCH FX", "SONG"],         # B1, in the order it goes round
