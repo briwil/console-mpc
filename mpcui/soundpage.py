@@ -242,7 +242,7 @@ def _small_wave(d, voice):
     return under
 
 
-CATCH_BOX = (8, 62, 276, 76)                                        # CATCH: the pad's take, its trim and its envelope (above the settings)
+CATCH_BOX = (8, 70, 276, 76)                                        # CATCH: the pad's take, its trim and its envelope (above the settings)
 
 
 def _catch_view(d, voice):
