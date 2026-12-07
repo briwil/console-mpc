@@ -313,11 +313,9 @@ def _catch_head(d, T, nat, now, top, title, msg):
         for k, (_key, label, value) in enumerate(names):
             col = WHITE if live.get(k) else colour.mix(DARK, WHITE, 0.75)
             txt = ("%s %s" % (label, value)).upper()
-            px = 16
-            if live.get(k) and text_width(c.pxfont(24), txt, 0) <= 132:
-                px = 24                                             # (bigger while it is touched or turned, if it fits)
+            px = 8                                                  # (small: it is two settings in the corner)
             x = max(150, 282 - text_width(c.pxfont(px), txt, 0))
-            c.text_px(x, 19 + k * 24, txt, col, px, 0)
+            c.text_px(x, 14 + k * 14, txt, col, px, 0)
     return head
 
 

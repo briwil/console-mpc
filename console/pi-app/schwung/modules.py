@@ -946,6 +946,15 @@ class Catch(Module):
                 self._seq.set("ui_load", "1")
             self.refresh_full()
 
+    def init_kit(self):
+        """A new, empty project: the pads have nothing in them (the last project's takes stay in its own folder)."""
+        super().init_kit()
+        self._seq.set("ui_clear", "1")
+        self._full = [False] * 16
+        self._waves = {}
+        self._dir = None                                  # (bound again to the new project's folder at its first save)
+        print("CATCH init_kit: takes cleared", flush=True)
+
     def wait_saved(self, seconds=15.0):
         """Wait for the takes' files to be written (before the project's folder moves)."""
         end = time.monotonic() + seconds

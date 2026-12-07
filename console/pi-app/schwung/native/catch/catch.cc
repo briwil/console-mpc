@@ -159,6 +159,12 @@ public:
             if (!strcmp(key, "ui_recstart") && p >= 0 && p < PADS) { rec_ = p; rec_buf_.clear(); rec_buf_.reserve(44100 * 4 * 2); }
         }
         else if (!strcmp(key, "ui_load")) load();
+        else if (!strcmp(key, "ui_clear")) {                       // a new, empty project: no takes at all (their files stay where they are)
+            std::lock_guard<std::mutex> g(mu_);
+            rec_ = -1; rec_buf_.clear();
+            for (int p = 0; p < PADS; ++p) { v_[p] = Voice(); take_[p] = Take(); }
+            ++rev_;
+        }
         else if (!strcmp(key, "ui_erase")) {
             int p = atoi(text) - 1;
             if (p < 0 || p >= PADS) return;
