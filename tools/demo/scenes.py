@@ -484,11 +484,19 @@ def s22():
 
 @scene(23, "MIX")
 def s23():
-    say("Time to mix. B2 is the mixer: the knobs set volumes, and Shift plus a knob sets pan.")
+    say("Time to mix. B2 is the mixer, one strip for each instrument.")
     goto("MIXER")
-    knob("K1", 100, 0.8)
-    knob("K2", 80, 0.8)
-    knob("K3", 70, 0.8)
+    say("KNOB FX plus an instrument's pad plus the wheel sets its volume. Add Shift, and the wheel sets its pan.")
+    knob_fx(1, 4)                                                # the drums up
+    knob_fx(2, -3)                                               # the synth down a little
+    press("KNOB FX")
+    pad_down(3, 90)                                              # BRAIDS: panned
+    wait(0.2)
+    with held("SHIFT"):
+        wheel(6, 0.12)
+    pad_up(3)
+    wait(0.2)
+    press("KNOB FX")
     say("The pads mute and unmute instruments, and Shift plus a pad solos one.")
     press("SEQ")
     pad(1, 100, 0.15, 2.0)
