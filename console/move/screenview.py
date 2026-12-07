@@ -328,9 +328,10 @@ def _extra_pages(T, out, base):
         feel = [{"label": "OCTAVE", "options": ["%+d" % o if o else "0" for o in range(-4, 5)], "at": oc + 4},
                 {"label": "VELOCITY", "text": vals["VELOCITY"]},
                 {"label": "CURVE", "options": ["SOFT", "NORMAL", "HARD"], "at": curve}]
-        rows = ([{"label": "KEY", "options": list(notes_mod.NAMES), "at": seq.root},
-                 {"label": "SCALE", "options": [n for n, _ in notes_mod.SCALES], "at": seq.scale}]
-                if ml.has_arp() else []) + feel                 # (a drum machine: no key or scale)
+        root, scale = ml.key_scale() if ml.has_keyscale() else (0, 0)
+        rows = ([{"label": "KEY", "options": list(notes_mod.NAMES), "at": root},
+                 {"label": "SCALE", "options": [n for n, _ in notes_mod.SCALES], "at": scale}]
+                if ml.has_keyscale() else []) + feel                 # (a drum machine: no key or scale)
         for i, r in enumerate(rows):
             r["n"] = i + 1
         out["panel"] = {"title": "PADS", "rows": rows}

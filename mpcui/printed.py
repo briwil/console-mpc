@@ -14,6 +14,7 @@ def install_board(MoveBoard):
     def cc(self, num, val):
         if num == ERASING:
             self.T._erase_only = bool(val)
+            self.T._erase_held = bool(val)                      # (stays while ERASE is down, whatever Delete did meanwhile: CATCH's ERASE + pad)
             return None
         if num == INSERT:
             if val:

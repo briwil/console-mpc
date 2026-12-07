@@ -242,6 +242,55 @@ def _small_wave(d, voice):
     return under
 
 
+CATCH_BOX = (8, 62, 276, 84)                                        # CATCH: the pad's take, its trim and its envelope (above the settings)
+
+
+def _catch_view(d, voice):
+    """A drawing function for CATCH's pad: the waveform with the trimmed part bright, the start and end marked, and the envelope
+    (attack, and the release the gate / loop modes fade out with) as a line over it. None for a pad that has nothing."""
+    try:
+        v = d.pad_view(voice)
+    except Exception:                                               # noqa: BLE001
+        return None
+    x0, y0, w, h = CATCH_BOX
+
+    def under(c):
+        if v is None:
+            c.text_px(x0 + 2, y0 + 44, "EMPTY: HOLD THE PAD", colour.mix(DARK, WHITE, 0.6), 16, 0)
+            return
+        if "rec" in v:
+            c.text_px(x0 + 2, y0 + 44, "RECORDING  %.1f S" % v["rec"], colour.GREENS[4], 24, 0)
+            return
+        peaks = np.asarray(v["peaks"], dtype=float)
+        big = max(float(peaks.max()), 0.02)
+        p = np.interp(np.linspace(0, len(peaks) - 1, w), np.arange(len(peaks)), peaks) / big
+        half = h / 2.0 - 2
+        amp = np.maximum(1, np.round(p * half)).astype(int)
+        rows = np.arange(h)[:, None]
+        mask = np.abs(rows - h / 2.0 + 0.5) <= amp[None, :]
+        s0 = int(round(v["start"] * (w - 1)))
+        s1 = max(s0 + 2, int(round(v["end"] * (w - 1))))
+        cols = np.arange(w)
+        inside = ((cols >= s0) & (cols <= s1))[None, :]
+        area = c.px[y0:y0 + h, x0:x0 + w]
+        area[mask & ~inside] = colour.GREENS[1]
+        area[mask & inside] = colour.GREENS[4]
+        for x in (s0, min(w - 1, s1)):                              # the trim marks
+            area[:, x] = WHITE
+        n = s1 - s0 + 1
+        dur = max(0.01, (v["end"] - v["start"]) * v["secs"])
+        t = np.linspace(0.0, dur, n)
+        env = np.minimum(1.0, t / max(0.002, v["attack"]))
+        env = np.minimum(env, np.clip((dur - t) / (max(0.005, v["release"]) if v["mode"] else 0.01), 0.0, 1.0))
+        ys = np.clip(np.round((1.0 - env) * (h - 3)), 0, h - 1).astype(int) + 1
+        prev = ys[0]
+        for i in range(n):
+            lo, hi = sorted((prev, ys[i]))
+            area[lo:hi + 1, s0 + i] = (255, 200, 60)
+            prev = ys[i]
+    return under
+
+
 def _sample_wave(d, si):
     """A drawing function for the one-sample instrument's loaded sample, or None."""
     try:
@@ -301,6 +350,8 @@ def draw(T, nat):
     nat._pad_n = len(params)                                       # (KNOB FX: only this many pads are knobs)
     items, active = by_pad_rows(items, active)
     under = _sample_wave(d, si) if (si is not None and T.drum_tab == 0) else None      # the sample's shape on the first page
+    if hasattr(d, "pad_view") and T.drum_tab == 0:
+        under = _catch_view(d, voice)                              # CATCH: the take, its trim and its envelope, while you turn them
     if under is None and hasattr(d, "wave_path") and T.drum_tab == 0 and active is None:
         under = _small_wave(d, voice)                              # the Sampler: a small one above the settings (not while one is being turned)
     grid(nat, (id(d), voice, page_name, len(params)), top, vname.upper(), items, active, now, msg, under=under)

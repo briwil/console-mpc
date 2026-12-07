@@ -322,6 +322,7 @@ static void mpc_button_event(int note, int down)
         return;
     }
     if (note == MPC_ENC_PUSH) { send3(0xBF, 3, down ? 127 : 0); return; }
+    if (note == 0x09 && !page_tapeonly) send3(0xBF, 123, down ? 127 : 0);   /* ERASE held: Console knows (CATCH: ERASE + a pad clears it); the tape page says it below */
     if (page_tapeonly && note != MPC_SHIFT) {                         /* the tape page has its own layout */
         static uint8_t alt[128];                                       /* a button pressed with Shift is released as that, whatever Shift does by then */
         if (down) alt[note] = shift_held;

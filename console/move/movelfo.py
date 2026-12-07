@@ -30,6 +30,26 @@ class MoveLFO:
         """A synth has an arpeggiator page, the last one."""
         return bool(self.T.synth_shown())
 
+    def _catch(self):
+        """CATCH (16 pads that sample) keeps its KEY and SCALE itself: it has no sequencer scale, but its right-hand pads follow these."""
+        try:
+            d = self.T.engine.drums
+            return d if hasattr(d, "pad_semis") else None
+        except Exception:                                  # noqa: BLE001
+            return None
+
+    def has_keyscale(self):
+        """The PADS page has KEY and SCALE: a synth's, and CATCH's."""
+        return self.has_arp() or self._catch() is not None
+
+    def key_scale(self):
+        """(root, scale) as the PADS page shows them."""
+        c = self._catch()
+        if c is not None and not self.has_arp():
+            return c.key(), c.scale_index()
+        seq = self.T.engine.seq
+        return seq.root, seq.scale
+
     def sends_tab(self):
         return lfo.COUNT + self._inserts()
 
@@ -72,15 +92,16 @@ class MoveLFO:
         v = getattr(self.T, "pad_vel", 0)
         feel = [("OCTAVE", "%+d" % oc if oc else "0"), ("VELOCITY", str(v) if v else "TOUCH"),
                 ("CURVE", ("SOFT", "NORMAL", "HARD")[getattr(self.T, "pad_curve", 1)])]
-        if not self.has_arp():
+        if not self.has_keyscale():
             return feel
-        return [("KEY", notes_mod.NAMES[seq.root]), ("SCALE", notes_mod.SCALES[seq.scale][0]),
+        root, scale = self.key_scale()
+        return [("KEY", notes_mod.NAMES[root]), ("SCALE", notes_mod.SCALES[scale][0]),
                 ("OCTAVE", "%+d" % oc if oc else "0"), ("VELOCITY", str(v) if v else "TOUCH"),
                 ("CURVE", ("SOFT", "NORMAL", "HARD")[getattr(self.T, "pad_curve", 1)])]
 
     def pads_knob(self, number, delta, shift):
         T = self.T
-        if not self.has_arp():                       # a drum machine: knobs 1-3 are a synth's 3-5
+        if not self.has_keyscale():                  # a drum machine: knobs 1-3 are a synth's 3-5
             if number > 3:
                 return
             number += 2
@@ -93,10 +114,17 @@ class MoveLFO:
             one = 1 if way > 0 else -1
         if not way:
             return
+        c = self._catch() if not self.has_arp() else None
         if number == 1:
-            seq.set_scale(root=seq.root + one)
+            if c is not None:
+                c.step_key(one)
+            else:
+                seq.set_scale(root=seq.root + one)
         elif number == 2:
-            seq.set_scale(scale=seq.scale + one)
+            if c is not None:
+                c.step_scale(one)
+            else:
+                seq.set_scale(scale=seq.scale + one)
         elif number == 3:
             T.octave = max(-4, min(4, getattr(T, "octave", 0) + one))
         elif number == 4:                                # TOUCH (as you hit them) or a fixed velocity
@@ -110,7 +138,7 @@ class MoveLFO:
         else:
             return
         T.engine.seq_changed()
-        T.say("%s  %s" % self.pads_values()[number - (1 if self.has_arp() else 3)], 2)
+        T.say("%s  %s" % self.pads_values()[number - (1 if self.has_keyscale() else 3)], 2)
 
     def arp_on_page(self):
         """True on the ARP page."""

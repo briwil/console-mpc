@@ -898,7 +898,7 @@ CATCH = {"engine": None}            # the audio Engine (mpcui/catchlink.py sets 
 
 class Catch(Module):
     """CATCH: sixteen pads that sample (native/catch/catch.cc). Hold an empty pad and it records the audio input; let go and the pad
-    plays what it caught. Shift + a pad records over it, ERASE + a pad clears it. The takes are wav files in the project's folder
+    plays what it caught. ERASE + a pad (or Shift + a pad) clears it; hold the empty pad again to record. The takes are wav files in the project's folder
     (catch/pad01.wav ...), so they travel with the project. Its INPUT setting is SETTINGS > INPUT."""
     wake_input = True               # it reads the audio input to record it, so the core feeds it and never lets it sleep (but it is no GUITAR)
     no_fast = True                  # the pads are held, not tapped: the core's own fast hits (which let go at once) are not used
@@ -909,6 +909,7 @@ class Catch(Module):
         self._dir = None
         self._rec = None            # the lane being recorded
         self._full = [False] * 16
+        self._waves = {}
         self._input_i = self.index.get("input")
 
     # ------------------------------------------------------------ the project's folder
@@ -1039,7 +1040,7 @@ class Catch(Module):
         if not 0 <= lane < 16:
             return None
         self.refresh_full()
-        if erase:
+        if erase or shift:                           # ERASE + pad, or Shift + pad: clears it (and only that: hold the pad again to record)
             self._cmd("ui_erase", lane + 1)
             self._full[lane] = False
             self._changed()
@@ -1068,6 +1069,39 @@ class Catch(Module):
     def recording(self):
         return self._rec
 
+    def pad_view(self, lane):
+        """What the screen draws for a pad: its peaks, length, trim, envelope and mode (None: empty); {"rec": seconds} while it records."""
+        if not 0 <= lane < 16:
+            return None
+        if self._rec == lane:
+            try:
+                return {"rec": float(self._seq.get("ui_secs%d" % (lane + 1)) or 0)}
+            except ValueError:
+                return {"rec": 0.0}
+        peaks = self.wave(lane)
+        if not peaks:
+            return None
+
+        def val(name):
+            return self.get_param(self.index["pad%d_%s" % (lane + 1, name)])
+        try:
+            secs = float(self._seq.get("ui_secs%d" % (lane + 1)) or 0)
+        except ValueError:
+            secs = 0.0
+        return {"peaks": peaks, "secs": secs, "start": val("start") / 127.0, "end": val("end") / 127.0,
+                "attack": (val("attack") / 127.0) ** 2 * 2.0, "release": (val("release") / 127.0) ** 2 * 4.0,
+                "mode": int(round(self.values[self.index["pad%d_mode" % (lane + 1)]]))}
+
+    def wave(self, lane):
+        """The pad's take as 96 peaks (0.0-1.0), or None when it is empty. Kept until the module's take changes."""
+        rev = self._seq.get("ui_rev")
+        w = self._waves.get(lane)
+        if w is None or w[0] != rev:
+            txt = self._seq.get("ui_wave%d" % (lane + 1)) or ""
+            vals = [int(txt[i:i + 2], 16) / 255.0 for i in range(0, len(txt) - 1, 2)] if self.full(lane) else None
+            w = self._waves[lane] = (rev, vals)
+        return w[1]
+
     # ------------------------------------------------------------ the right-hand pads: the picked pad's sample, in the SCALE
     def _scale(self):
         import notes
@@ -1075,10 +1109,29 @@ class Catch(Module):
         n = int(self.values[i]) if i is not None else len(notes.SCALES) - 1
         return notes.SCALES[max(0, min(len(notes.SCALES) - 1, n))][1]
 
+    def key(self):
+        i = self.index.get("key")
+        return int(self.values[i]) % 12 if i is not None else 0
+
     def pad_semis(self, k):
-        """Semitones above the sample's own pitch for right-hand pad k (0-15): each pad a step of the scale (CHROMATIC: a semitone)."""
+        """Semitones above the sample's own pitch for right-hand pad k (0-15): each pad a step of the scale (CHROMATIC: a semitone);
+        KEY moves the scale's root up from the sample's pitch."""
         steps = self._scale()
-        return 12 * (k // len(steps)) + steps[k % len(steps)]
+        return self.key() + 12 * (k // len(steps)) + steps[k % len(steps)]
+
+    def scale_index(self):
+        i = self.index.get("scale")
+        return max(0, min(12, int(self.values[i]))) if i is not None else 12
+
+    def step_key(self, one):
+        i = self.index.get("key")
+        if i is not None:
+            self.set_param(i, (self.key() + one) % 12)
+
+    def step_scale(self, one):
+        i = self.index.get("scale")
+        if i is not None:
+            self.set_param(i, max(0, min(12, self.scale_index() + one)))
 
     def pad_is_root(self, k):
         return k % len(self._scale()) == 0

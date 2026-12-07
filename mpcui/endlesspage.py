@@ -314,7 +314,7 @@ def install_pickers(movelfo, pots):
         return v
 
     def pads_knob(self, number, delta, shift):
-        if not self.has_arp() and number == 4:
+        if not self.has_arp() and number == len(o_pv(self)) + 1:        # (the row after the base ones: CATCH has KEY and SCALE first)
             way = knobgate.gate(("endless-kind",), delta, shift)
             if way:
                 _pick(self.T, 1 if way > 0 else -1)

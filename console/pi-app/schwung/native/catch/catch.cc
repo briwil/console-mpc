@@ -37,6 +37,7 @@ public:
     Catch()
     {
         menu("input", "INPUT", {"REAR", "MIC", "USB"});
+        menu("key", "KEY", {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"});    // KEY and SCALE are the PADS page's (Console shows them there)
         menu("scale", "SCALE", {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "LOCRIAN", "HARM MINOR", "MEL MINOR",
                                 "MAJ PENTA", "MIN PENTA", "BLUES", "CHROMATIC"}, 12);        // the right-hand pads (notes.SCALES, in its order)
         for (int p = 0; p < PADS; ++p) {
@@ -50,7 +51,7 @@ public:
             snprintf(k, sizeof k, "pad%d_pitch", p + 1);  whole(k, "PITCH", 0, -96, 96);      // half semitones (a chromatic pad is 2 clicks)
         }
         menu("backing", "BACKING", {"SILENT", "METRONOME", "PATTERNS"});                    // what plays while a pad records (Console does it)
-        page("INPUT", {"input", "scale", "backing"});
+        page("INPUT", {"input", "backing"});
         for (int p = 0; p < PADS; ++p)
             for (int k = 0; k < PER; ++k) {
                 static const char *names[PER] = {"start", "end", "mode", "attack", "release", "level", "pitch"};
@@ -127,7 +128,7 @@ public:
                 int i1 = std::min(i0 + 1, len - 1);
                 float sl = (t.d[2 * i0] * (1.f - f) + t.d[2 * i1] * f) * (1.f / 32768.f);
                 float sr = (t.d[2 * i0 + 1] * (1.f - f) + t.d[2 * i1 + 1] * f) * (1.f / 32768.f);
-                if (vo.env < 1.f) vo.env = std::min(1.f, vo.env + up);
+                if (!vo.rel && vo.env < 1.f) vo.env = std::min(1.f, vo.env + up);       // (a release only falls)
                 float e = vo.env;
                 if (vo.rel) {
                     vo.env -= down;
@@ -173,6 +174,21 @@ public:
         else if (!strcmp(key, "ui_busy")) s = std::to_string(busy_.load());
         else if (!strcmp(key, "ui_full")) { for (auto &t : take_) s += t.frames() ? '1' : '0'; }
         else if (!strcmp(key, "ui_dirty")) { for (auto &t : take_) s += (t.dirty || t.gone) ? '1' : '0'; }
+        else if (!strncmp(key, "ui_wave", 7)) {                                         // ui_wave<n>: pad n's take as 96 peaks, two hex digits each (00-ff)
+            int p = atoi(key + 7) - 1;
+            const std::vector<int16_t> *d = nullptr;
+            std::vector<int16_t> snap;
+            if (p >= 0 && p < PADS) d = &take_[p].d;
+            int fr = d ? (int)(d->size() / 2) : 0;
+            static const char *hx = "0123456789abcdef";
+            for (int c = 0; c < 96; ++c) {
+                int a = (int)((long long)fr * c / 96), b = std::max(a + 1, (int)((long long)fr * (c + 1) / 96));
+                int pk = 0;
+                for (int i = a; i < b && i < fr; i += std::max(1, (b - a) / 64)) pk = std::max(pk, std::max(abs((*d)[2 * i]), abs((*d)[2 * i + 1])));
+                int q = std::min(255, pk >> 7);
+                s += hx[q >> 4]; s += hx[q & 15];
+            }
+        }
         else if (!strncmp(key, "ui_secs", 7)) {                                         // ui_secs<n>: seconds of pad n's take (and of the recording)
             int p = atoi(key + 7) - 1;
             double fr = p == rec_ ? rec_buf_.size() / 2 : (p >= 0 && p < PADS ? take_[p].frames() : 0);

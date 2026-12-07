@@ -300,7 +300,7 @@ class MoveBoard:
                 return
             if hasattr(d, "pad_down"):                    # CATCH: hold an empty pad to record it, ERASE + pad clears, Shift + pad records over
                 if vel:
-                    say = d.pad_down(lane, vel, shift=self.shift, erase=bool(getattr(T, "_erase_only", False)))
+                    say = d.pad_down(lane, vel, shift=self.shift, erase=bool(getattr(T, "_erase_held", False)))
                     if say:
                         T.say("%s PAD %d" % (say, lane + 1), 2)
                     if say != "CLEARED":
