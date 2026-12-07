@@ -519,7 +519,7 @@ static void pagemode_poll(void)
         in_usb = (w == 'u');
     }
     int fd = open("/tmp/console-pagemode", 0);
-    if (fd < 0) { page_tape = 0; page_tapeonly = 0; page_param = 0; page_nostep = 0; page_sound = 0; page_retrig = 0; page_seq = 0; page_song = 0; page_k1 = 0; page_arp = 0; page_padsn = 0; page_popn = 8; page_popmask = 0xFF; page_linear = 0; return; }
+    if (fd < 0) { page_tape = 0; page_tapeonly = 0; page_param = 0; page_nostep = 0; page_sound = 0; page_retrig = 0; page_seq = 0; page_song = 0; page_k1 = 0; page_arp = 0; page_padsn = 0; page_popn = 8; page_popmask = 0xFF; page_linear = 0; page_extra = 0; return; }
     char two[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
     long n = read(fd, two, 8);
     char ch = two[0];
@@ -527,8 +527,10 @@ static void pagemode_poll(void)
     int knobs_mask = 0xFF;                                           /* (m<2 hex digits>: which pads are settings, when they are not the first k) */
     int knobs_n = 8;                                                 /* (8: every pad is a knob, unless the page says fewer) */
     page_linear = 0;
+    page_extra = 0;
     for (int i = 1; i < n; i++) {                                    /* the letters after the page's: y = a synth (the note pads run in order); n<k> = k settings on the page */
         if (two[i] == 'y') page_linear = 1;
+        else if (two[i] == 'c') page_extra = 1;
         else if (two[i] == 'n' && i + 1 < n && two[i + 1] >= '0' && two[i + 1] <= '8') { knobs_n = two[i + 1] - '0'; i++; }
         else if (two[i] == 'm' && i + 2 < n) {
             int hi = two[i + 1] <= '9' ? two[i + 1] - '0' : two[i + 1] - 'a' + 10, lo = two[i + 2] <= '9' ? two[i + 2] - '0' : two[i + 2] - 'a' + 10;

@@ -616,6 +616,15 @@ def install(MoveBoard, pad_velocity=None):
         if num == 103:                                                          # the song page, pad 12 held: the wheel's clicks = PLAYS
             self.keys.put(("PLAYS", 1 if val < 64 else -1))
             return
+        if num in (125, 126):                                                   # CATCH, KNOB FX: pad 15 / 16 held / let go (INPUT / BACKING)
+            T.catch_touch = getattr(T, "catch_touch", {})
+            T.catch_touch_t = getattr(T, "catch_touch_t", {})
+            T.catch_touch[num - 125] = bool(val)
+            T.catch_touch_t[num - 125] = time.monotonic()
+            return
+        if num in (98, 99):                                                     # ... and the wheel's clicks
+            self.keys.put(("CATCHSET", num - 98, 1 if val < 64 else -1))
+            return
         if num == 120:                                                          # pad 12 held / let go
             T.plays_held = time.monotonic() + 3600 if val else 0.0
             return

@@ -1331,6 +1331,16 @@ def handle(name, T, m, e):
             e.seq_changed()
             T.say("PATTERN %d%s" % (name[1] + 1, "  (NEXT)" if e.playing and q.queued is not None else ""), 2)
         return
+    if isinstance(name, tuple) and name[0] == "CATCHSET":
+        d = e.drums if e else None
+        if d is not None and hasattr(d, "extra_step"):
+            import knobgate
+            way = knobgate.gate(("catch", name[1]), name[2], False)       # (a choice: several clicks each)
+            if way:
+                d.extra_step(name[1], 1 if way > 0 else -1)
+                T.catch_edit_t = getattr(T, "catch_edit_t", {})
+                T.catch_edit_t[name[1]] = time.monotonic()
+        return
     if isinstance(name, tuple) and name[0] == "PUNCHPAT":
         if T.punch.active():
             T.punch.pattern_pad(name[1])

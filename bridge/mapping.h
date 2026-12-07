@@ -69,6 +69,7 @@ static volatile int page_seq;               /* a sequencer page (drum or synth):
 static volatile int page_retrig;            /* a sound page, or steps selected: knob mode re-plays the drum while a knob is turned (not on song, punch FX, automation, LFO, mixer ...) */
 static volatile int page_song_n = 8;        /* on the song page: how many instruments (the page mode's second character): only that many knob pads light up */
 static volatile int page_song;              /* the song page (W): SEQ goes to the instrument's sequencer (CC 101) */
+static volatile int page_extra;             /* CATCH's sound page (page mode letter c): in KNOB FX pads 15 and 16 are two more knobs (INPUT, BACKING): CC 125/126 touch, 98/99 turn */
 static volatile int page_sound;             /* the instrument's sound / parameter page that has a sequencer: SEQ goes to it (as B1 does) */
 static volatile int page_nostep;            /* a page with no steps (the sound page): SEQ does nothing there and step mode / step settings don't apply (written by the screen thread) */
 static volatile int page_param;             /* a step is selected on the sequencer page (written by the screen thread): the pads are its settings, as with param_mode */
@@ -119,6 +120,7 @@ static void refresh_pads(void)
         if (v == 0) { r = 0; g = 6; b = 14; }                       /* idle: a faint blue so the pads can be found */
         if (knob_mode) {                                            /* pads 1-8 = knobs 1-8; the touched one is bright */
             if (i < 8) { if ((page_song && i >= page_song_n) || (i >= page_popn) || !((page_popmask >> i) & 1)) { r = 0; g = 1; b = 2; } else if (pad_knob[i] >= 0) { r = 30; g = 127; b = 110; } else { r = 0; g = 40; b = 48; } }
+            else if (page_extra && i >= 14) { if (pad_knob[i] >= 0) { r = 30; g = 127; b = 110; } else { r = 0; g = 40; b = 48; } }     /* CATCH: pads 15 and 16 are knobs */
             else if (page_arp || page_sound) { r = 100; g = 42; b = 0; }          /* the ARP pop-up and the sound pages: pads 9-16 play */
             else if (page_song && i == 11) { if (pad_knob[11] >= 0) { r = 127; g = 40; b = 0; } else { r = 100; g = 28; b = 0; } }     /* the song page: pad 12 (orange) = PLAYS of the picked row, with the wheel */
             else { r = 0; g = 1; b = 2; }
@@ -224,7 +226,8 @@ static int held_knob(void)
 static void release_knob_pads(void)
 {
     for (int i = 0; i < 16; i++)
-        if (pad_knob[i] >= 0) { send3(0x8F, pad_knob[i], 0); pad_knob[i] = -1; }
+        if (pad_knob[i] >= 8) { send3(0xBF, 125 + (pad_knob[i] - 8), 0); pad_knob[i] = -1; }       /* (the two extra knobs: their own touch CCs) */
+        else if (pad_knob[i] >= 0) { send3(0x8F, pad_knob[i], 0); pad_knob[i] = -1; }
 }
 
 static void mpc_pad_event(int idx, int vel, int on)
@@ -236,6 +239,13 @@ static void mpc_pad_event(int idx, int vel, int on)
            (Not on instrument pages: Shift + pad picks a pattern there, and with SEQ on it selects a step.) */
         int cc = idx == 15 ? 109 : idx == 11 ? 110 : (idx == 13 && page_tapeonly) ? 111 : 0;
         if (cc) { send3(0xBF, cc, 127); send3(0xBF, cc, 0); return; }
+    }
+    if (knob_mode && page_extra && idx >= 14) {                     /* CATCH, KNOB FX: pads 15 and 16 = INPUT and BACKING, with the wheel */
+        int k = 8 + (idx - 14);
+        if (on) { pad_knob[idx] = k; knob_stamp[idx] = ++knob_clock; send3(0xBF, 125 + (idx - 14), 127); }
+        else if (pad_knob[idx] >= 0) { pad_knob[idx] = -1; send3(0xBF, 125 + (idx - 14), 0); }
+        refresh_pads();
+        return;
     }
     if (on && knob_mode && page_song && idx == 11) {                /* the song page, KNOB FX: pad 12 held = the wheel changes PLAYS (knob 8 for Console) */
         pad_knob[11] = 7;
@@ -428,6 +438,7 @@ static void mpc_cc_event(int cc, int val)
 {
     switch (cc) {
     case 0x10: case 0x11: case 0x12:                      /* K1-K3 = Move knobs 1-3 */
+        if (knob_mode && page_sound) { knob_last[cc - 0x10] = val; break; }      /* KNOB FX on a sound page: they do nothing (only their place is kept, so nothing jumps afterwards) */
         knob_clicks(cc - 0x10, val, 71 + (cc - 0x10));
         break;
     case 0x13: volume_knob(val); break;                   /* MAIN VOLUME -> Console's volume, absolute */
@@ -443,7 +454,7 @@ static void mpc_cc_event(int cc, int val)
         if (notches > 8) notches = 8;
         int plays = page_song && pad_knob[11] == 7 && k == 7;         /* the song page's pad 12: its own CC (7 is also pad 8's knob) */
         for (int i = 0; i < notches * (k >= 0 ? KNOB_STEP : 1); i++)   /* the MPC encoder is slow next to a Move knob: several clicks per notch */
-            send3(0xBF, plays ? 103 : k >= 0 ? 71 + k : 14, dir);
+            send3(0xBF, plays ? 103 : k >= 8 ? 98 + (k - 8) : k >= 0 ? 71 + k : 14, dir);
         break;
     }
     }

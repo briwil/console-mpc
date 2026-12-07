@@ -51,7 +51,6 @@ public:
             snprintf(k, sizeof k, "pad%d_pitch", p + 1);  whole(k, "PITCH", 0, -96, 96);      // half semitones (a chromatic pad is 2 clicks)
         }
         menu("backing", "BACKING", {"SILENT", "METRONOME", "PATTERNS"});                    // what plays while a pad records (Console does it)
-        page("INPUT", {"input", "backing"});
         for (int p = 0; p < PADS; ++p)
             for (int k = 0; k < PER; ++k) {
                 static const char *names[PER] = {"start", "end", "mode", "attack", "release", "level", "pitch"};
@@ -147,7 +146,11 @@ public:
     // ------------------------------------------------------------ the host's own commands
     void extra_set(const char *key, const char *text) override
     {
-        if (!strcmp(key, "ui_dir")) { std::lock_guard<std::mutex> g(mu_); dir_ = text; }
+        if (!strcmp(key, "ui_dir")) {
+            std::lock_guard<std::mutex> g(mu_);
+            if (dir_ != text) for (int p = 0; p < PADS; ++p) { take_[p].dirty = false; take_[p].gone = false; }     // (another folder: nothing carries over)
+            dir_ = text;
+        }
         else if (!strcmp(key, "ui_save")) save();
         else if (!strcmp(key, "ui_recstart") || !strcmp(key, "ui_recstop")) {
             std::lock_guard<std::mutex> g(mu_);
@@ -326,6 +329,7 @@ private:
         rec_ = -1;
         for (int p = 0; p < PADS; ++p) {
             v_[p] = Voice();
+            if (take_[p].dirty || take_[p].gone) continue;      // (a take not saved yet, or one just erased, is never swapped for what is on disk)
             take_[p] = Take();
             std::vector<int16_t> d;
             if (!dir_.empty() && read_wav(path(p), d)) take_[p].d.swap(d);

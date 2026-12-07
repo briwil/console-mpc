@@ -939,8 +939,11 @@ class Catch(Module):
         super().load_kit(values)
         if self._input_i is not None:
             self.values[self._input_i] = self._input_value()    # (INPUT is the SETTINGS one, not the song's)
+        fresh = self._folder() != self._dir                     # (only a folder it has not read yet is read: a take in memory is never swapped for an older file)
         if self._bind():
-            self._seq.set("ui_load", "1")
+            print("CATCH load_kit: %s" % ("reading takes from " + str(self._dir) if fresh else "takes kept"), flush=True)     # (app.log: when a pad's sample could change)
+            if fresh:
+                self._seq.set("ui_load", "1")
             self.refresh_full()
 
     def wait_saved(self, seconds=15.0):
@@ -976,6 +979,17 @@ class Catch(Module):
             except Exception as ex:     # noqa: BLE001
                 print("CATCH input:", ex, flush=True)
         super().set_param(index, value)
+
+    def extra_step(self, which, delta):
+        """KNOB FX, pad 15 / 16 + the wheel: INPUT / BACKING one choice along."""
+        i = self.index.get(("input", "backing")[which])
+        if i is None:
+            return
+        cur = int(round(self.get_param(i)))
+        new = max(0, min(2, cur + (1 if delta > 0 else -1)))
+        if new != cur:
+            self.set_param(i, new)
+            self._changed()
 
     # ------------------------------------------------------------ the pads
     def refresh_full(self):
@@ -1043,6 +1057,10 @@ class Catch(Module):
         if erase or shift:                           # ERASE + pad, or Shift + pad: clears it (and only that: hold the pad again to record)
             self._cmd("ui_erase", lane + 1)
             self._full[lane] = False
+            for name in ("start", "end", "mode", "level", "attack", "release", "pitch"):     # (and everything else about the pad goes back to the start)
+                i = self.index.get("pad%d_%s" % (lane + 1, name))
+                if i is not None:
+                    self.set_param(i, self.init_values[i])
             self._changed()
             return "CLEARED"
         if shift or not self._full[lane]:

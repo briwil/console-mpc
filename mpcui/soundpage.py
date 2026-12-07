@@ -135,13 +135,13 @@ def by_pad_rows(items, active):
     return out, active
 
 
-def grid(nat, key, top, title, items, active, now, message=None, head=None, band_dy=0, under=None):
+def grid(nat, key, top, title, items, active, now, message=None, head=None, band_dy=0, under=None, plain=False):
     """One page in this style. items = [(label, value, idle)] for up to 8 settings (two rows of four); idle = how bright (0..1) a
     setting is while none is being turned. active = the index being turned / touched, or None. key: a change of it (another page,
     another instrument) snaps everything to its place instead of easing."""
     c = nat.canvas
     c.clear((0, 0, 0))
-    c.px[:] = bands(band_dy)
+    c.px[:] = 0 if plain else bands(band_dy)                        # (plain: no green bands, CATCH draws its own picture there)
     n = len(items)
     if head is not None:
         head(c)
@@ -242,7 +242,7 @@ def _small_wave(d, voice):
     return under
 
 
-CATCH_BOX = (8, 62, 276, 84)                                        # CATCH: the pad's take, its trim and its envelope (above the settings)
+CATCH_BOX = (8, 62, 276, 76)                                        # CATCH: the pad's take, its trim and its envelope (above the settings)
 
 
 def _catch_view(d, voice):
@@ -289,6 +289,36 @@ def _catch_view(d, voice):
             area[lo:hi + 1, s0 + i] = (255, 200, 60)
             prev = ys[i]
     return under
+
+
+def _catch_head(d, T, nat, now, top, title, msg):
+    """CATCH's top: the pad's name on the left, INPUT and BACKING (pads 15 and 16 in KNOB FX) at the top right."""
+    names = []
+    for key in ("input", "backing"):
+        i = d.index.get(key)
+        if i is not None:
+            names.append((key, d.label(i), d.value_text(i)))
+    live = {}
+    for k in (0, 1):
+        t = max(getattr(T, "catch_touch_t", {}).get(k, 0.0), getattr(T, "catch_edit_t", {}).get(k, 0.0))
+        live[k] = bool(getattr(T, "catch_touch", {}).get(k)) or nat.recent(t, now)
+
+    def head(c):
+        if msg:
+            c.text_px(6, 19, msg[:16], nat.ACC, 16, -1)
+        for px, tr in ((48, -6), (32, -4), (24, -3), (16, -2)):
+            if text_width(c.pxfont(px), title, tr) <= 150 or px == 16:
+                c.text_px(3, 45 + c.pxfont(px).cap_h // 2, title, WHITE, px, tr)
+                break
+        for k, (_key, label, value) in enumerate(names):
+            col = WHITE if live.get(k) else colour.mix(DARK, WHITE, 0.75)
+            txt = ("%s %s" % (label, value)).upper()
+            px = 16
+            if live.get(k) and text_width(c.pxfont(24), txt, 0) <= 132:
+                px = 24                                             # (bigger while it is touched or turned, if it fits)
+            x = max(150, 282 - text_width(c.pxfont(px), txt, 0))
+            c.text_px(x, 19 + k * 24, txt, col, px, 0)
+    return head
 
 
 def _sample_wave(d, si):
@@ -354,6 +384,11 @@ def draw(T, nat):
         under = _catch_view(d, voice)                              # CATCH: the take, its trim and its envelope, while you turn them
     if under is None and hasattr(d, "wave_path") and T.drum_tab == 0 and active is None:
         under = _small_wave(d, voice)                              # the Sampler: a small one above the settings (not while one is being turned)
+    if hasattr(d, "pad_view") and hasattr(d, "extra_step"):
+        nat._pad_extra = True                                      # (the bridge: pads 15 and 16 are INPUT and BACKING knobs in KNOB FX)
+        grid(nat, (id(d), voice, page_name, len(params)), top, vname.upper(), items, active, now, msg, head=_catch_head(d, T, nat, now, top, vname.upper(), msg),
+             under=under, plain=True)
+        return
     grid(nat, (id(d), voice, page_name, len(params)), top, vname.upper(), items, active, now, msg, under=under)
 
 
