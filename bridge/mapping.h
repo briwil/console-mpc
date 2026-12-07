@@ -294,6 +294,7 @@ static void mpc_pad_event(int idx, int vel, int on)
 
 /* While a knob-mode pad is held and the encoder is being turned (and the sequence is not playing), the last drum
    you played sounds again about every 0.4 s, so you can hear the parameter change. Called once per audio period. */
+/* (Not on CATCH's page: a re-played empty pad would record a tenth of a second of the input into it.) */
 #define RETRIG_EVERY 140                     /* ticks: about 0.4 s */
 #define RETRIG_LEN 35                        /* about 0.1 s */
 #define RETRIG_WHILE 230                     /* keeps going this long after the last turn: about 0.7 s */
@@ -313,7 +314,7 @@ static void mapping_tick(void)
     return;
 #endif
     if (retrig_on && tick_n >= retrig_off) { send3(0x8F, retrig_on, 0); retrig_on = 0; }
-    if (!knob_mode || !page_retrig || last_drum < 0 || move_btn[85] || held_knob() < 0 || tick_n - last_turn > RETRIG_WHILE) return;
+    if (!knob_mode || !page_retrig || page_extra || last_drum < 0 || move_btn[85] || held_knob() < 0 || tick_n - last_turn > RETRIG_WHILE) return;
     if (!retrig_on && tick_n >= retrig_at) {
         send3(0x9F, last_drum, 100);
         retrig_on = last_drum; retrig_off = tick_n + RETRIG_LEN; retrig_at = tick_n + RETRIG_EVERY;
