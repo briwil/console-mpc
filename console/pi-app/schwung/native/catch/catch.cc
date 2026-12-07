@@ -49,7 +49,8 @@ public:
             snprintf(k, sizeof k, "pad%d_level", p + 1);  knob(k, "LEVEL", 0.8f);
             snprintf(k, sizeof k, "pad%d_pitch", p + 1);  whole(k, "PITCH", 0, -96, 96);      // half semitones (a chromatic pad is 2 clicks)
         }
-        page("INPUT", {"input", "scale"});
+        menu("backing", "BACKING", {"SILENT", "METRONOME", "PATTERNS"});                    // what plays while a pad records (Console does it)
+        page("INPUT", {"input", "scale", "backing"});
         for (int p = 0; p < PADS; ++p)
             for (int k = 0; k < PER; ++k) {
                 static const char *names[PER] = {"start", "end", "mode", "attack", "release", "level", "pitch"};

@@ -128,6 +128,27 @@ def count_cancel():
     return True
 
 
+CC = {"on": False, "start_ns": 0, "sent": 0.0}      # CATCH's METRONOME backing: clicks on the tempo while a pad records, whatever else is doing
+
+
+def catch_click(on):
+    """CATCH records a pad with the click going (its BACKING setting): the bar starts when the pad went down."""
+    CC["on"] = bool(on)
+    CC["sent"] = 0.0
+    if on:
+        CC["start_ns"] = time.monotonic_ns() + int(LEAD * 1e9)
+    else:
+        _write("0 0 12000 4 0")
+        STATE["was"] = False
+
+
+def _catch_tick(e):
+    now = time.monotonic()
+    if now - CC["sent"] >= 0.2:
+        CC["sent"] = now
+        _send(STATE["vol"], e.bpm, max(1, int(round(e.bar_beats()))), CC["start_ns"])
+
+
 def _patch(Engine):
     """COUNT IN: pressing record while the tape is stopped clicks the chosen number of bars first, then the recording starts."""
     CI["patched"] = True
@@ -182,6 +203,9 @@ def tick(T):
         _patch(type(e))
     if CI["active"]:
         _count_tick(T)
+        return
+    if CC["on"] and e is not None:
+        _catch_tick(e)
         return
     seq = bool(getattr(T, "seq_page", False) and not getattr(T, "fx_page", False))      # a sequencer page: it clicks while the sequence plays too
     guitar = False                                    # GUITAR has no sequencer page: it clicks while it plays

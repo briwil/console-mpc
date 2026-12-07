@@ -998,6 +998,42 @@ class Catch(Module):
             except Exception:           # noqa: BLE001
                 pass
 
+    # ------------------------------------------------------------ BACKING: what plays while a pad records
+    def _backing(self):
+        i = self.index.get("backing")
+        return int(self.values[i]) if i is not None else 0
+
+    def _backing_start(self):
+        eng = CATCH["engine"]
+        self._started = False
+        mode = self._backing()
+        if eng is None or mode == 0:
+            return
+        if mode == 1:
+            try:
+                import metronome                    # (mpcui/metronome.py: the Sample's clicks, made in the bridge)
+                metronome.catch_click(True)
+                self._clicking = True
+            except Exception as ex:                 # noqa: BLE001
+                print("CATCH click:", ex, flush=True)
+        elif mode == 2 and not eng.playing:         # the song from the top (if it is already playing, it carries on and is left alone)
+            eng.sync_start(0.0)
+            self._started = True
+
+    def _backing_stop(self):
+        if getattr(self, "_clicking", False):
+            self._clicking = False
+            try:
+                import metronome
+                metronome.catch_click(False)
+            except Exception:                       # noqa: BLE001
+                pass
+        if getattr(self, "_started", False):
+            self._started = False
+            eng = CATCH["engine"]
+            if eng is not None:
+                eng.sync_stop()
+
     def pad_down(self, lane, vel, shift=False, erase=False):
         """A pad pressed. Returns what happened, for the screen: "CLEARED", "RECORDING", or None (it played)."""
         if not 0 <= lane < 16:
@@ -1011,6 +1047,7 @@ class Catch(Module):
         if shift or not self._full[lane]:
             self._rec = lane
             self._cmd("ui_recstart", lane + 1)
+            self._backing_start()
             return "RECORDING"
         with self._lock:
             self._pending.append(("on", FIRST_PAD + lane, max(1, min(127, int(vel)))))
@@ -1019,6 +1056,7 @@ class Catch(Module):
     def pad_up(self, lane):
         if self._rec == lane:
             self._rec = None
+            self._backing_stop()
             self._cmd("ui_recstop", lane + 1)
             self._full[lane] = True
             self._changed()
