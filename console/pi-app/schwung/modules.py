@@ -110,11 +110,16 @@ class Instance:
         if not self.ptr:
             raise RuntimeError((h.sh_error() or b"couldn't start").decode(errors="replace"))
         self._buf = ctypes.create_string_buffer(1 << 16)
+        self._get_lock = threading.Lock()    # (the screen, the pads and the core all ask: one answer in the shared buffer at a time)
 
     def get(self, key, big=False):
-        buf = ctypes.create_string_buffer(1 << 20) if big else self._buf
-        r = self.h.sh_get(self.ptr, key.encode(), buf, len(buf))
-        return buf.value.decode(errors="replace") if r >= 0 else None
+        if big:
+            buf = ctypes.create_string_buffer(1 << 20)
+            r = self.h.sh_get(self.ptr, key.encode(), buf, len(buf))
+            return buf.value.decode(errors="replace") if r >= 0 else None
+        with self._get_lock:
+            r = self.h.sh_get(self.ptr, key.encode(), self._buf, len(self._buf))
+            return self._buf.value.decode(errors="replace") if r >= 0 else None
 
     def error(self):
         """What the module says is wrong (no ROM...), or ""."""
@@ -1003,7 +1008,8 @@ class Catch(Module):
     # ------------------------------------------------------------ the pads
     def refresh_full(self):
         s = self._seq.get("ui_full") or ""
-        self._full = [c == "1" for c in s.ljust(16, "0")[:16]]
+        if len(s) == 16 and set(s) <= {"0", "1"}:          # (anything else is not an answer: keep what it knew, never take a full pad for an empty one)
+            self._full = [c == "1" for c in s]
         return self._full
 
     def full(self, lane):
