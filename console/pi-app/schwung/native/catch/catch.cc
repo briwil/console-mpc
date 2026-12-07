@@ -198,6 +198,22 @@ public:
                 s += hx[q >> 4]; s += hx[q & 15];
             }
         }
+        else if (!strncmp(key, "ui_zoom", 7)) {                                         // ui_zoom<n>_<a>_<b>: pad n from a to b (100000ths of the take) as 276 peaks, as ui_wave
+            int p = -1, a0 = 0, b0 = 100000;
+            sscanf(key + 7, "%d_%d_%d", &p, &a0, &b0);
+            --p;
+            int fr = (p >= 0 && p < PADS) ? take_[p].frames() : 0;
+            const std::vector<int16_t> &d = take_[p >= 0 && p < PADS ? p : 0].d;
+            static const char *hx = "0123456789abcdef";
+            long long fa = (long long)fr * std::max(0, a0) / 100000, fb = (long long)fr * std::min(100000, b0) / 100000;
+            for (int c = 0; c < 276; ++c) {
+                long long a = fa + (fb - fa) * c / 276, b = std::max(a + 1, fa + (fb - fa) * (c + 1) / 276);
+                int pk = 0;
+                for (long long i = a; i < b && i < fr; i += std::max(1LL, (b - a) / 64)) pk = std::max(pk, std::max(abs(d[2 * i]), abs(d[2 * i + 1])));
+                int q = std::min(255, pk >> 7);
+                s += hx[q >> 4]; s += hx[q & 15];
+            }
+        }
         else if (!strncmp(key, "ui_secs", 7)) {                                         // ui_secs<n>: seconds of pad n's take (and of the recording)
             int p = atoi(key + 7) - 1;
             double fr = p == rec_ ? rec_buf_.size() / 2 : (p >= 0 && p < PADS ? take_[p].frames() : 0);

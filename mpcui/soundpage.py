@@ -245,7 +245,10 @@ def _small_wave(d, voice):
 CATCH_BOX = (8, 70, 276, 76)                                        # CATCH: the pad's take, its trim and its envelope (above the settings)
 
 
-def _catch_view(d, voice):
+ZOOM = 8                                                            # CATCH: while START or END turns, the box shows an eighth of the take around it
+
+
+def _catch_view(d, voice, focus=None):
     """A drawing function for CATCH's pad: the waveform with the trimmed part bright, the start and end marked, and the envelope
     (attack, and the release the gate / loop modes fade out with) as a line over it. None for a pad that has nothing."""
     try:
@@ -263,6 +266,8 @@ def _catch_view(d, voice):
             return
         peaks = np.asarray(v["peaks"], dtype=float)
         big = max(float(peaks.max()), 0.02)
+        if focus in ("start", "end") and _catch_zoom(c, d, voice, v, focus, big):
+            return
         p = np.interp(np.linspace(0, len(peaks) - 1, w), np.arange(len(peaks)), peaks) / big
         half = h / 2.0 - 2
         amp = np.maximum(1, np.round(p * half)).astype(int)
@@ -317,6 +322,36 @@ def _catch_head(d, T, nat, now, top, title, msg):
             x = max(150, 282 - text_width(c.pxfont(px), txt, 0))
             c.text_px(x, 14 + k * 14, txt, col, px, 0)
     return head
+
+
+def _catch_zoom(c, d, voice, v, focus, big):
+    """The take around START (or END) while it is turned: ZOOM times closer, the trimmed part bright, the marks white.
+    False if it can't be drawn (then the whole take is drawn as usual)."""
+    x0, y0, w, h = CATCH_BOX
+    span = 1.0 / ZOOM
+    at = v[focus]
+    f0 = max(0.0, min(1.0 - span, at - span / 2))
+    try:
+        z = d.zoom(voice, f0, f0 + span)
+    except Exception:                                               # noqa: BLE001
+        return False
+    if not z:
+        return False
+    p = np.interp(np.linspace(0, len(z) - 1, w), np.arange(len(z)), np.asarray(z, dtype=float)) / big
+    half = h / 2.0 - 2
+    amp = np.maximum(1, np.round(np.minimum(p, 1.0) * half)).astype(int)
+    rows = np.arange(h)[:, None]
+    mask = np.abs(rows - h / 2.0 + 0.5) <= amp[None, :]
+    frac = f0 + np.arange(w) / float(w - 1) * span                  # each column's place in the take
+    inside = ((frac >= v["start"]) & (frac <= v["end"]))[None, :]
+    area = c.px[y0:y0 + h, x0:x0 + w]
+    area[mask & ~inside] = colour.GREENS[1]
+    area[mask & inside] = colour.GREENS[4]
+    for f in (v["start"], v["end"]):                                # the marks that are in view
+        if f0 <= f <= f0 + span:
+            area[:, int(round((f - f0) / span * (w - 1)))] = WHITE
+    c.text_px(x0 + 3, y0 + 10, "X%d" % ZOOM, colour.mix(DARK, WHITE, 0.6), 8, 0)
+    return True
 
 
 def _sample_wave(d, si):
@@ -376,10 +411,13 @@ def draw(T, nat):
     msg = T.message if (T.message and now < T.message_until and active is None) else None   # (while a setting is turned, its name and value are on screen)
     items = [(d.label(p), d.value_text(p), 1.0) for p in params]
     nat._pad_n = len(params)                                       # (KNOB FX: only this many pads are knobs)
+    focus = None                                                   # CATCH: START or END being turned (before the rows reorder `active`)
+    if hasattr(d, "pad_view") and active is not None and active < len(params):
+        focus = {"START": "start", "END": "end"}.get(str(d.label(params[active])).upper())
     items, active = by_pad_rows(items, active)
     under = _sample_wave(d, si) if (si is not None and T.drum_tab == 0) else None      # the sample's shape on the first page
     if hasattr(d, "pad_view") and T.drum_tab == 0:
-        under = _catch_view(d, voice)                              # CATCH: the take, its trim and its envelope, while you turn them
+        under = _catch_view(d, voice, focus)                       # CATCH: the take, its trim and its envelope; START / END turning: zoomed in on it
     if under is None and hasattr(d, "wave_path") and T.drum_tab == 0 and active is None:
         under = _small_wave(d, voice)                              # the Sampler: a small one above the settings (not while one is being turned)
     if hasattr(d, "pad_view") and hasattr(d, "extra_step"):

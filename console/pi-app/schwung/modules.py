@@ -1129,6 +1129,16 @@ class Catch(Module):
                 "attack": (val("attack") / 127.0) ** 2 * 2.0, "release": (val("release") / 127.0) ** 2 * 4.0,
                 "mode": int(round(self.values[self.index["pad%d_mode" % (lane + 1)]]))}
 
+    def zoom(self, lane, f0, f1):
+        """Pad lane's take from fraction f0 to f1 as 276 peaks (0.0-1.0, the same scale as wave()), or None."""
+        if not (0 <= lane < 16) or not self.full(lane):
+            return None
+        a, b = int(round(max(0.0, f0) * 100000)), int(round(min(1.0, f1) * 100000))
+        txt = self._seq.get("ui_zoom%d_%d_%d" % (lane + 1, a, b)) or ""
+        if len(txt) < 2:
+            return None
+        return [int(txt[i:i + 2], 16) / 255.0 for i in range(0, len(txt) - 1, 2)]
+
     def wave(self, lane):
         """The pad's take as 96 peaks (0.0-1.0), or None when it is empty. Kept until the module's take changes."""
         rev = self._seq.get("ui_rev")
