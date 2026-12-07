@@ -408,7 +408,7 @@ def _add_native():
         BY_ID[mid] = MODULES[-1]
     folder = os.path.join(here, "modules", "catch")                  # CATCH: 16 pads that sample (a drum-style instrument that plays the audio input)
     if "catch" not in BY_ID and os.path.exists(os.path.join(folder, "dsp.so")) and os.path.exists(os.path.join(folder, "module.json")):
-        MODULES.append({"id": "catch", "title": "CATCH", "kind": "drums", "license": "Console", "repo": "", "commit": "included",
+        MODULES.append({"id": "catch", "title": "CATCH", "kind": "drums", "list_as": "synth", "license": "Console", "repo": "", "commit": "included",
                         "json": "module.json", "build": [], "prebuilt": True, "one_copy": True,
                         "hide_on_pages": ["key", "scale"]})
         BY_ID["catch"] = MODULES[-1]

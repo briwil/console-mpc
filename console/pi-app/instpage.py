@@ -37,7 +37,12 @@ def sort_key(c):
 def is_synth(mid):
     import drums
     sm = drums.schwung_modules
-    return bool(sm and mid in sm.catalog.BY_ID and sm.catalog.BY_ID[mid]["kind"] == "synth" and sm.catalog.BY_ID[mid].get("list_as") != "drums")  # (the picker's grouping: 9W9 is listed with the drum machines)
+    if not (sm and mid in sm.catalog.BY_ID):
+        return False
+    c = sm.catalog.BY_ID[mid]
+    if c.get("list_as") == "synth":
+        return True                                     # (the picker's grouping only: CATCH plays like a drum machine but is listed with the synths)
+    return c["kind"] == "synth" and c.get("list_as") != "drums"  # (the picker's grouping: 9W9 is listed with the drum machines)
 
 
 def machines():
