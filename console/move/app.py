@@ -1334,7 +1334,6 @@ def handle(name, T, m, e):
     if isinstance(name, tuple) and name[0] == "CATCHSET":
         d = e.drums if e else None
         if d is not None and hasattr(d, "extra_step"):
-            import knobgate
             way = knobgate.gate(("catch", name[1]), name[2], False)       # (a choice: several clicks each)
             if way:
                 d.extra_step(name[1], 1 if way > 0 else -1)
