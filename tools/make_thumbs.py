@@ -313,23 +313,21 @@ def snap(name="SNAP"):
 
 
 def catch(name="CATCH"):
-    """CATCH: sixteen pads, one of them held down and recording (the dot), and a captured wave."""
+    """CATCH: a caught take with its trim marks and envelope over it (what a pad's page shows)."""
     p = Pic()
     p.rect(2, 2, 125, 61)
     p.heading(6, 4, name)
-    for i in range(16):
-        gx, gy = i % 4, i // 4
-        p.rect(8 + gx * 11, 22 + gy * 9, 15 + gx * 11, 28 + gy * 9, fill=(i in (1, 4, 5, 10, 15)))
-    p.circle(78, 29, 4, fill=True)                           # recording
-    p.text(86, 26, "REC")
-    prev = None
-    for x in range(58, 122):                                 # what it caught
-        t = (x - 58) / 63.0
-        y = round(48 + 8 * math.sin(2 * math.pi * 9 * t) * (1 - t) * (0.4 + 0.6 * math.sin(math.pi * min(1.0, t * 6))))
-        if prev is not None:
-            p.line(x - 1, prev, x, y)
-        prev = y
-    p.rect(56, 38, 123, 58)
+    p.rect(8, 16, 119, 56)
+    for x in range(10, 117):                                 # the wave
+        t = (x - 10) / 107.0
+        a = 14 * (1 - 0.7 * t) * min(1.0, t * 8) * (0.55 + 0.45 * math.sin(2 * math.pi * 3 * t))
+        d = a * math.sin(2 * math.pi * 11 * t)
+        p.line(x, round(36 + d), x, round(36 - d))
+    p.line(34, 16, 34, 56)                                   # the trim marks
+    p.line(100, 16, 100, 56)
+    p.line(34, 55, 44, 19)                                   # the envelope
+    p.line(44, 19, 90, 19)
+    p.line(90, 19, 100, 55)
     return p
 
 
