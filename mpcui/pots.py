@@ -195,10 +195,25 @@ def target(T, n):
     return None
 
 
+def _shift(T):
+    try:
+        return bool(T.shift_held())
+    except Exception:                                      # noqa: BLE001
+        return False
+
+
 def handle(T, num, val):
     """A pot's position (115 / 116 / 117 / 122) or its clicks (71-73, 78). True when used here."""
     if num in POT_KNOB:
-        go = target(T, POT_KNOB[num])
+        n = POT_KNOB[num]
+        if n in (1, 2, 3) and _shift(T):                   # Shift + K1-K3 on a sound page: knobs 5-7 (mpcui/shiftknobs.py), by position too
+            go = _sound(T, n + 4)
+            if go is not None:
+                seen = T.__dict__.setdefault("_pot_abs_at", {})
+                seen[{1: 71, 2: 72, 3: 73}[n]] = time.monotonic()
+                go(val)
+                return True
+        go = target(T, n)
         if go is None:
             return False
         seen = T.__dict__.setdefault("_pot_abs_at", {})

@@ -1073,7 +1073,7 @@ class Catch(Module):
         if erase or shift:                           # ERASE + pad, or Shift + pad: clears it (and only that: hold the pad again to record)
             self._cmd("ui_erase", lane + 1)
             self._full[lane] = False
-            for name in ("start", "end", "mode", "level", "attack", "release", "pitch"):     # (and everything else about the pad goes back to the start)
+            for name in ("start", "end", "mode", "level", "attack", "release", "pitch", "norm"):     # (and everything else about the pad goes back to the start)
                 i = self.index.get("pad%d_%s" % (lane + 1, name))
                 if i is not None:
                     self.set_param(i, self.init_values[i])

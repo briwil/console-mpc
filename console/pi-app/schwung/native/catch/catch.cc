@@ -21,6 +21,8 @@ constexpr int MINREC = 11025;                     // a take shorter than a quart
 struct Take {
     std::vector<int16_t> d;                       // interleaved stereo
     bool dirty = false, gone = false;             // dirty: not on disk yet; gone: erased, its file goes at the next save
+    float norm = 1.f;                             // NORMALIZE ON: the gain that brings its loudest point to full (at most 32 times, 30 dB)
+    void measure() { int pk = 1; for (int16_t x : d) pk = std::max(pk, abs((int)x)); norm = std::min(32.f, 32767.f / (float)pk); }
     int frames() const { return (int)(d.size() / 2); }
 };
 
@@ -30,7 +32,7 @@ struct Voice {
     float env = 0, vel = 1;
 };
 
-enum { START, END, MODE, ATTACK, RELEASE, LEVEL, PITCH, PER };
+enum { START, END, MODE, ATTACK, RELEASE, LEVEL, PITCH, NORM, PER };
 
 class Catch : public Synth {
 public:
@@ -49,11 +51,12 @@ public:
             snprintf(k, sizeof k, "pad%d_attack", p + 1); knob(k, "ATTACK", 0.f);
             snprintf(k, sizeof k, "pad%d_release", p + 1); knob(k, "RELEASE", 0.1f);
             snprintf(k, sizeof k, "pad%d_pitch", p + 1);  whole(k, "PITCH", 0, -96, 96);      // half semitones (a chromatic pad is 2 clicks)
+            snprintf(k, sizeof k, "pad%d_norm", p + 1);   menu(k, "NORM", {"OFF", "ON"});      // ON: played as loud as its loudest point allows (the take itself is not changed)
         }
         menu("backing", "BACKING", {"SILENT", "METRONOME", "PATTERNS"});                    // what plays while a pad records (Console does it)
         for (int p = 0; p < PADS; ++p)
             for (int k = 0; k < PER; ++k) {
-                static const char *names[PER] = {"start", "end", "mode", "attack", "release", "level", "pitch"};
+                static const char *names[PER] = {"start", "end", "mode", "attack", "release", "level", "pitch", "norm"};
                 char key[32];
                 snprintf(key, sizeof key, "pad%d_%s", p + 1, names[k]);
                 at_[p][k] = index(key);
@@ -115,7 +118,7 @@ public:
             double ratio = pow(2.0, (double)(int)v(at_[p][PITCH]) / 24.0);
             int mode = (int)v(at_[p][MODE]);
             float att = std::max(0.002f, sq(v(at_[p][ATTACK])) * 2.f), rel = std::max(0.005f, sq(v(at_[p][RELEASE])) * 4.f);
-            float gain = v(at_[p][LEVEL]) * vo.vel;
+            float gain = v(at_[p][LEVEL]) * vo.vel * ((int)v(at_[p][NORM]) ? take_[p].norm : 1.f);
             float up = 1.f / (att * RATE), down = 1.f / (rel * RATE);
             for (int i = 0; i < n; ++i) {
                 if (vo.pos >= b) {
@@ -246,6 +249,7 @@ private:
         if (p < 0) return;
         if ((int)(rec_buf_.size() / 2) >= MINREC) {
             take_[p].d.swap(rec_buf_);
+            take_[p].measure();
             take_[p].dirty = true;
             take_[p].gone = false;
             val_[at_[p][START]] = 0.f;                      // (a new take is whole: no trim from the one before it)
@@ -354,7 +358,7 @@ private:
             if (take_[p].dirty || take_[p].gone) continue;      // (a take not saved yet, or one just erased, is never swapped for what is on disk)
             take_[p] = Take();
             std::vector<int16_t> d;
-            if (!dir_.empty() && read_wav(path(p), d)) take_[p].d.swap(d);
+            if (!dir_.empty() && read_wav(path(p), d)) { take_[p].d.swap(d); take_[p].measure(); }
         }
         ++rev_;
     }
