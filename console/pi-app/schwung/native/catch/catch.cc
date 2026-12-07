@@ -45,9 +45,9 @@ public:
             snprintf(k, sizeof k, "pad%d_start", p + 1);  knob(k, "START", 0.f);
             snprintf(k, sizeof k, "pad%d_end", p + 1);    knob(k, "END", 1.f);
             snprintf(k, sizeof k, "pad%d_mode", p + 1);   menu(k, "MODE", {"ONE SHOT", "GATE", "LOOP"});
+            snprintf(k, sizeof k, "pad%d_level", p + 1);  knob(k, "LEVEL", 0.8f);                // (the page has four settings a row: START END MODE LEVEL / ATTACK RELEASE PITCH)
             snprintf(k, sizeof k, "pad%d_attack", p + 1); knob(k, "ATTACK", 0.f);
             snprintf(k, sizeof k, "pad%d_release", p + 1); knob(k, "RELEASE", 0.1f);
-            snprintf(k, sizeof k, "pad%d_level", p + 1);  knob(k, "LEVEL", 0.8f);
             snprintf(k, sizeof k, "pad%d_pitch", p + 1);  whole(k, "PITCH", 0, -96, 96);      // half semitones (a chromatic pad is 2 clicks)
         }
         menu("backing", "BACKING", {"SILENT", "METRONOME", "PATTERNS"});                    // what plays while a pad records (Console does it)

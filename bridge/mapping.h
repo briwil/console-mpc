@@ -119,7 +119,7 @@ static void refresh_pads(void)
         if (v == 0) { r = 0; g = 6; b = 14; }                       /* idle: a faint blue so the pads can be found */
         if (knob_mode) {                                            /* pads 1-8 = knobs 1-8; the touched one is bright */
             if (i < 8) { if ((page_song && i >= page_song_n) || (i >= page_popn) || !((page_popmask >> i) & 1)) { r = 0; g = 1; b = 2; } else if (pad_knob[i] >= 0) { r = 30; g = 127; b = 110; } else { r = 0; g = 40; b = 48; } }
-            else if (page_arp) { r = 100; g = 42; b = 0; }          /* the ARP pop-up: pads 9-16 play notes */
+            else if (page_arp || page_sound) { r = 100; g = 42; b = 0; }          /* the ARP pop-up and the sound pages: pads 9-16 play */
             else if (page_song && i == 11) { if (pad_knob[11] >= 0) { r = 127; g = 40; b = 0; } else { r = 100; g = 28; b = 0; } }     /* the song page: pad 12 (orange) = PLAYS of the picked row, with the wheel */
             else { r = 0; g = 1; b = 2; }
         }
@@ -244,7 +244,7 @@ static void mpc_pad_event(int idx, int vel, int on)
         refresh_pads();
         return;
     }
-    if (on && knob_mode && !(page_arp && idx >= 8)) {
+    if (on && knob_mode && !((page_arp || page_sound) && idx >= 8)) {      /* (the sound pages play on pads 9-16 in KNOB FX too, so you hear a setting change: CATCH samples 9-16) */
         if (idx < 8) {
             if (page_song && idx >= page_song_n) return;               /* (no instrument there) */
             if (idx >= page_popn || !((page_popmask >> idx) & 1)) return;               /* (the PADS pop-up: no setting there) */
