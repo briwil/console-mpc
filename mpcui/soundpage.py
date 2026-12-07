@@ -296,6 +296,11 @@ def _catch_view(d, voice, focus=None):
     return under
 
 
+CATCH_HEAD = {"t": 0.0, "g": [0.0, 0.0]}                           # INPUT / BACKING: how far each has grown (pads 15 / 16 in KNOB FX)
+CATCH_CELLS = (196.0, 254.0)                                         # their centres, side by side in the top right
+CATCH_BIG_X = 220.0                                                  # ... and the centre of the one that is being turned, grown
+
+
 def _catch_head(d, T, nat, now, top, title, msg):
     """CATCH's top: the pad's name on the left, INPUT and BACKING (pads 15 and 16 in KNOB FX) at the top right."""
     names = []
@@ -315,12 +320,27 @@ def _catch_head(d, T, nat, now, top, title, msg):
             if text_width(c.pxfont(px), title, tr) <= 150 or px == 16:
                 c.text_px(3, 45 + c.pxfont(px).cap_h // 2, title, WHITE, px, tr)
                 break
+        dt = min(0.12, max(0.0, now - CATCH_HEAD["t"]))
+        CATCH_HEAD["t"] = now
+        g = CATCH_HEAD["g"]
+        for k in (0, 1):                                            # eased 0 (small, side by side) .. 1 (big), as the other settings grow
+            goal = 1.0 if live.get(k) else 0.0
+            g[k] += (goal - g[k]) * (1.0 - math.exp(-dt / (TAU if goal else TAU_BACK)))
+        big = 0 if g[0] >= g[1] else 1
         for k, (_key, label, value) in enumerate(names):
-            col = WHITE if live.get(k) else colour.mix(DARK, WHITE, 0.75)
-            txt = ("%s %s" % (label, value)).upper()
-            px = 8                                                  # (small: it is two settings in the corner)
-            x = max(150, 282 - text_width(c.pxfont(px), txt, 0))
-            c.text_px(x, 14 + k * 14, txt, col, px, 0)
+            label, value = str(label).upper(), str(value).upper()
+            other = g[1 - k] if len(names) > 1 else 0.0
+            if k != big and other > 0.5:
+                continue                                            # (the other one has grown over this corner)
+            e = g[k]
+            cx = CATCH_CELLS[k] + (CATCH_BIG_X - CATCH_CELLS[k]) * e
+            ls = 16 if e >= 0.5 else 8
+            vs = fit_size(c.pxfont, value, [px for px in (24, 16, 8) if px <= 8 + 16 * e + 0.01], 132, lambda px: 0)
+            col = colour.mix(colour.mix(DARK, WHITE, 0.6), WHITE, max(e, 0.0)) if e < 0.99 else WHITE
+            lb = 12 + 6 * e
+            vb = lb + 6 + vs
+            c.text_px(int(round(cx - text_width(c.pxfont(ls), label, 0) / 2.0)), int(round(lb)), label, colour.mix(DARK, WHITE, 0.6), ls, 0)
+            c.text_px(int(round(cx - text_width(c.pxfont(vs), value, 0) / 2.0)), int(round(vb)), value, col, vs, 0)
     return head
 
 
