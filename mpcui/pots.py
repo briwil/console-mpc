@@ -23,6 +23,12 @@ def zone(val, n):
 def param_value(d, key, val):
     """A drum machine / synth setting (drums.*) from a pot position: a mode or switch by zone, a number end to end."""
     top = d.stepped(key, 0, 100000)
+    try:                                                   # (a Schwung module's list steps one name whatever the clicks: its size is in params)
+        p = d.params[key]
+        if isinstance(p, dict) and p.get("kind") == "menu" and int(p.get("steps", 0)) > top:
+            top = int(p["steps"])
+    except Exception:                                      # noqa: BLE001
+        pass
     try:
         import knobgate
         if knobgate.is_choice(d, key):
