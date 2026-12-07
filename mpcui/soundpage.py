@@ -268,8 +268,8 @@ def _catch_view(d, voice):
         amp = np.maximum(1, np.round(p * half)).astype(int)
         rows = np.arange(h)[:, None]
         mask = np.abs(rows - h / 2.0 + 0.5) <= amp[None, :]
-        s0 = int(round(v["start"] * (w - 1)))
-        s1 = max(s0 + 2, int(round(v["end"] * (w - 1))))
+        s0 = min(w - 3, int(round(v["start"] * (w - 1))))                # (START right at the end: still two columns, inside the box)
+        s1 = min(w - 1, max(s0 + 2, int(round(v["end"] * (w - 1)))))
         cols = np.arange(w)
         inside = ((cols >= s0) & (cols <= s1))[None, :]
         area = c.px[y0:y0 + h, x0:x0 + w]
