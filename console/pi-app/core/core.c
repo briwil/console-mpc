@@ -539,7 +539,8 @@ static int process(jack_nframes_t n, void *arg) {
         if (ev.size == 3) {
             uint8_t st = ev.buffer[0] & 0xF0, d1 = ev.buffer[1], d2 = ev.buffer[2];
             if (st == 0xB0 && d1 == 49) fast_shift = d2 > 0;
-            else if (st == 0x90 && d2 > 0 && d1 >= FAST_PAD_FIRST && d1 < FAST_PAD_FIRST + 32 && !fast_shift
+            else if (st == 0x90 && ev.buffer[0] == 0x9F && d2 > 0 && d1 >= FAST_PAD_FIRST    /* (channel 16: the pads; channel 1 is a MIDI keyboard's) */
+                     && d1 >= FAST_PAD_FIRST && d1 < FAST_PAD_FIRST + 32 && !fast_shift
                      && atomic_load(&fast_ok)) {
                 int p = d1 - FAST_PAD_FIRST;
                 if (p % 8 < 4) {                                 /* the left 4 x 4: the drums, bottom left first */

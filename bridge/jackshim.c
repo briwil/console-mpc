@@ -367,6 +367,73 @@ static void dbg(char dir, const uint8_t *b, int n)
 static void dbg(char dir, const uint8_t *b, int n) { (void)dir; (void)b; (void)n; }
 #endif
 
+/* ---- the MIDI IN port (3.5 mm TRS, card "External MIDI"): a keyboard's notes go to Console on channel 1
+   (the panel's are on channel 16), so Console plays them on the instrument you're on (mpcui/extmidi.py). ---- */
+static void to_console(const uint8_t *m, int n);
+static int extfd = -1;
+static long ext_tries;
+static uint8_t ext_st, ext_d[2];
+static int ext_n;
+
+static int ext_card(void)
+{
+#ifdef HOST_TEST
+    return -1;
+#else
+    char path[] = "/proc/asound/card0/midi0";
+    for (int c = 0; c < 8; c++) {
+        path[17] = (char)('0' + c);
+        int fd = open(path, 0);
+        if (fd < 0) continue;
+        char b[32];
+        long n = read(fd, b, sizeof b);
+        close(fd);
+        if (n >= 8 && memcmp(b, "External", 8) == 0) return c;
+    }
+    return -1;
+#endif
+}
+
+static void ext_poll(void)
+{
+#ifndef HOST_TEST
+    if (extfd < 0) {
+        if (ext_tries++ % 700) return;                       /* (about every 2 s until it is there) */
+        int c = ext_card();
+        if (c < 0) return;
+        char dev[] = "/dev/snd/midiC0D0";
+        dev[14] = (char)('0' + c);
+        extfd = open(dev, 0 | O_NONBLOCK_);
+        if (extfd < 0) return;
+        uint64_t p[6];
+        memset(p, 0, sizeof p);
+        ((int *)p)[0] = 1; p[1] = 4096; p[2] = 1;            /* input, plain bytes (no timestamp framing) */
+        ioctl(extfd, 0xC0305710UL, p);
+        { int lf = open("/tmp/console-extmidi.txt", O_WRONLY_ | 0100 | 01000, 0644);
+          if (lf >= 0) { char m[] = "MIDI IN open on card ?\n"; m[21] = dev[14]; write(lf, m, sizeof m - 1); close(lf); } }
+    }
+    uint8_t b[64];
+    long r;
+    while ((r = read(extfd, b, sizeof b)) > 0) {
+        for (long i = 0; i < r; i++) {
+            uint8_t x = b[i];
+            if (x >= 0xF8) continue;                           /* clock, active sensing ... */
+            if (x & 0x80) { ext_st = x >= 0xF0 ? 0 : x; ext_n = 0; continue; }
+            if (!ext_st) continue;
+            ext_d[ext_n++] = x;
+            int need = ((ext_st & 0xF0) == 0xC0 || (ext_st & 0xF0) == 0xD0) ? 1 : 2;
+            if (ext_n < need) continue;
+            ext_n = 0;
+            uint8_t k = ext_st & 0xF0;
+            if (k == 0x90 || k == 0x80) {
+                uint8_t m[3] = { (uint8_t)(k == 0x90 && ext_d[1] ? 0x90 : 0x80), ext_d[0], k == 0x90 ? ext_d[1] : 0 };
+                to_console(m, 3);
+            }
+        }
+    }
+#endif
+}
+
 static int hw_midi_read(uint8_t *b, int max)
 {
 #ifdef HOST_TEST
@@ -828,6 +895,7 @@ static void *audio_main(void *arg)
         }
 #endif
         mapping_tick();
+        ext_poll();
 
         if (il) memset(il->audio, 0, sizeof il->audio);
         if (ir) memset(ir->audio, 0, sizeof ir->audio);

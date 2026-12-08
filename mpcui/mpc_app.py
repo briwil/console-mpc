@@ -178,6 +178,12 @@ if _STRESS:
 main = G["main"]
 _BOARD_BASE = {k: getattr(G["MoveBoard"], k) for k in ("cc", "note", "pad")}   # (before the wrappers below: the leave menu uses these)
 try:
+    import extmidi
+    extmidi.install(G["MoveBoard"], G.get("pad_velocity"))   # MIDI IN: a keyboard plays the instrument you're on
+except Exception:
+    import traceback
+    print("MIDI IN is off:\n" + traceback.format_exc(), flush=True)
+try:
     import padhello
     padhello.install(main.__globals__)                   # start-up on the pads: 2 seconds of random colours (no HELLO letters)
 except Exception:
