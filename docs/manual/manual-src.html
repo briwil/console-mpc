@@ -109,7 +109,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
 
 <main>
 <h1>Console<span>.</span></h1>
-<p class="lede">How to drive <b>Console on the Akai MPC Sample</b>: an 8-track tape with OP-1-style editing, up to 8 instruments (drum machines and synths) and a step sequencer. Controls as of version 0.0.32 (December 2026).</p>
+<p class="lede">How to drive <b>Console on the Akai MPC Sample</b>: an 8-track tape with OP-1-style editing, up to 8 instruments (drum machines and synths) and a step sequencer. Controls as of version 0.0.33 (December 2026).</p>
 <p class="none hide" id="none">Nothing found. Try another word.</p>
 
 <section id="start">
@@ -141,7 +141,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
   <div class="r"><dt>SEQ (latching)</dt><dd>The pads become the 16 step buttons. On the tape page they always are: steps 1-8 are tracks 1-8, and <kbd>Shift</kbd> + step arms a track.</dd></div>
   <div class="r"><dt>Shift + SEQ</dt><dd>The pads become a step's settings (see Step settings). PAD BANK flips between settings 1-16 and 17-32. SEQ again goes back to the steps.</dd></div>
   <div class="r"><dt>K1, K2, K3, FADER</dt><dd>The four knobs. Together they set the first four settings of whatever page you're on, and what those settings are changes from page to page (see Knobs, below). The fader is the fourth.</dd></div>
-  <div class="r"><dt>KNOB FX (latching)</dt><dd>Knob mode: pads 1-8 are knobs 1-8. Hold a pad and turn the encoder. Pads 9-16 are silent. With no pad held, the encoder is the jog wheel again. A page with fewer settings lights only the pads that have one.</dd></div>
+  <div class="r"><dt>KNOB FX (latching)</dt><dd>Knob mode: pads 1-8 are knobs 1-8. Hold a pad and turn the encoder. On an instrument's sound pages pads 9-16 play (so you hear what you turn) and K1-K3 do nothing; elsewhere pads 9-16 are silent. With no pad held, the encoder is the jog wheel again. A page with fewer settings lights only the pads that have one.</dd></div>
   <div class="r"><dt>Encoder turn / push</dt><dd>The jog wheel: turn to pick, push to choose. On the tape: moves the playhead a grid step; push goes back to the start.</dd></div>
   <div class="r"><dt>MAIN VOLUME</dt><dd>Volume. It's absolute: the first time you touch it, Console is synced to the knob.</dd></div>
   <div class="r"><dt>Sample Select</dt><dd>Menu: the project menu (songs, tempo, settings). On a sound page: the instrument menu. <kbd>Shift</kbd> + it: export.</dd></div>
@@ -218,6 +218,26 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
 </dl>
 <h3>The instruments</h3>
 <p class="intro">Drum machines include <b>CYC</b> (16 pads on the Cyc engines: kick, snare, metal, perc, tone, chord, vintage snare and clap, two pads each) and <b>SNAP</b> (16 pads on the drum voices of Mutable Instruments Peaks). Synths include <b>MODAL</b> (the modal engine of Mutable Instruments Elements), <b>RESO</b> (the resonator of Mutable Instruments Rings) and <b>CHIPFM</b> (the FM chips of the Sega Genesis and the AdLib card, on ymfm). Each has its picture in the picker.</p>
+<h3>CATCH</h3>
+<p class="intro">Sixteen pads that sample the audio input (the one chosen in SETTINGS &gt; INPUT). It is listed with the synths and plays like a drum machine.</p>
+<dl class="rows">
+  <div class="r"><dt>Record</dt><dd>Hold an empty pad: it records until you let go (less than a quarter of a second is not kept). Then the pad plays what it caught.</dd></div>
+  <div class="r"><dt>Clear</dt><dd>ERASE + pad, or Shift + pad: the pad is empty again and its settings go back to the start.</dd></div>
+  <div class="r"><dt>A pad's settings</dt><dd>START, END, MODE (ONE SHOT, GATE, LOOP), LEVEL, ATTACK, RELEASE, PITCH and NORM (on: as loud as its loudest point allows). The waveform shows the trim and the envelope, and zooms in while START or END turns.</dd></div>
+  <div class="r"><dt>INPUT and BACKING</dt><dd>At the top right: the input, and what plays while a pad records (SILENT, METRONOME or PATTERNS). In KNOB FX they are pads 15 and 16.</dd></div>
+  <div class="r"><dt>Right-hand pads</dt><dd>The picked pad's sample, pitched in the KEY and SCALE of the PADS page.</dd></div>
+</dl>
+<p class="note">The takes are saved in the project's folder. A new project starts with every pad empty.</p>
+<h3>SCULPT</h3>
+<p class="intro">A sound turned into a cloud of grains and shaped, in the manner of the Torso S-4, on the granular engine of Mutable Instruments Clouds. The pads play it in your key and scale; its sequencer and the arp work as on any synth. One SCULPT per project.</p>
+<dl class="rows">
+  <div class="r"><dt>SOURCE</dt><dd>SAMPLE: push the wheel on its first page to pick one from the library. RECORD: hold a pad to record from the input (ERASE + pad clears it). LIVE: the input as it comes in, always sounding; the pads transpose it. CATCH: a CATCH pad's take (CATCH PAD picks which). The sample and the take are saved with the project.</dd></div>
+  <div class="r"><dt>SAMPLE page</dt><dd>POSITION (where in the sound the grains come from), SIZE, PITCH, DENSITY, TEXTURE, SPREAD, FEEDBACK, MIX. The picture shows the sound and where the grains are taken.</dd></div>
+  <div class="r"><dt>FILTER page</dt><dd>CUTOFF, RESO, TYPE (low, band, high), TUNED (on: resonators on the harmonics of the note you play, so the cloud sings it), then DRIVE, CRUSH, COMP and LEVEL.</dd></div>
+  <div class="r"><dt>SPACE page</dt><dd>REVERB, DECAY, TONE, WIDTH, then the pads' ATTACK and RELEASE, PAN and VOLUME.</dd></div>
+  <div class="r"><dt>MORE page</dt><dd>SOURCE, MODE (GRANULAR, STRETCH, LOOPING; SPECTRAL with LIVE), CATCH PAD, MACRO (one knob that pushes density, texture, size, feedback, drive and reverb up together) and FREEZE (LIVE: holds what is in the buffer).</dd></div>
+  <div class="r"><dt>MOD 1-2, MOD 3-4</dt><dd>Four modulators, each a SHAPE (WAVE, RANDOM, FOLLOW the sound's loudness, ADSR from the pads), RATE, DEPTH (-100 to 100 %) and TARGET (any of 20 settings). They are drawn as moving lines.</dd></div>
+</dl>
 <h3>Sampler</h3>
 <p class="intro">A drum machine of 16 drums. Each drum can load up to five samples. Push the wheel on a drum (on its sound page): SAMPLE 1, SAMPLE 2 and RANDOM; push a sample to browse, or ERASE + push to take it out. The knobs are LEVEL, PITCH, START, DECAY, PAN, REVERB, DELAY (shared by all its samples) and BLEND. A small waveform of the drum's sample sits above them (with BLEND: the first sample; with RANDOM on: the one that played last). BLEND all the way left plays only sample 1, the middle plays both at full volume, all the way right only sample 2. BLEND can be an LFO's target or a step lock, so it can morph between the two. RANDOM turns on samples 3, 4 and 5: each hit plays one of the drum's samples at random (BLEND is off while it's on).</p>
 <h3>MrSample</h3>
@@ -405,7 +425,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
 <h2>Pads and arp</h2>
 <h3>Shift + PAD FX: key, scale and feel</h3>
 <p class="intro">Press <kbd>Shift</kbd> + PAD FX for the PADS pop-up. Press PAD FX again (or BACK) to close it. Knob 1 KEY, knob 2 SCALE (12 scales, or CHROMATIC), knob 3 OCTAVE. The pads then play only notes in that key and scale, and the root notes light white. Knob 4 VELOCITY: TOUCH (the pads play and record how hard you hit them) or a fixed velocity. Knob 5 CURVE: SOFT (easier to play loud), NORMAL or HARD. The synth sequencer's key and scale are the same ones. The 16 pads play 16 notes of the scale in order (pad 5 is the 5th note); PAD BANK gives the next 16.</p>
-<p class="intro">A drum machine has a PADS page too, with no key or scale: knob 1 OCTAVE (the chromatic pads), knob 2 VELOCITY, knob 3 CURVE and knob 4 SEQUENCER (STEP or ENDLESS: see ENDLESS).</p>
+<p class="intro">A drum machine has a PADS page too, with no key or scale: knob 1 OCTAVE (the chromatic pads), knob 2 VELOCITY, knob 3 CURVE and knob 4 SEQUENCER (STEP or ENDLESS: see ENDLESS). CATCH's PADS page also has KEY and SCALE, for its right-hand pads.</p>
 <h3>NOTE REPEAT: the arpeggiator</h3>
 <p class="intro">Press NOTE REPEAT on a synth and the arp pops up over the sound or sequencer page you are on (PLUS: ARP 2). Press it again, or BACK, and it goes away. While it is up only its own controls work: the knobs (or KNOB FX and the wheel), SEQ, PLAY and STOP. SEQ turns the pads into the 16 steps of the arp's rhythm: tap one to go note, accent, rest, so the arp skips that beat. The arp turns the notes you hold, and the chords in the sequencer, into a run of single notes. What you record is the notes you played, not the arp's.</p>
 <dl class="rows">
@@ -445,6 +465,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
   <div class="r"><dt>Settings</dt><dd>Push the wheel on a setting to edit it (the value shows in a white box), turn to change, push again to let go. They include METRONOME (push: on / off, wheel: volume; also Shift + TAP TEMPO on the tape page), COUNT IN (1, 2 or 4 bars of clicks before a recording starts), REC TIMING, TRIPLETS, INPUT and NO ANIMATION.</dd></div>
   <div class="r"><dt>Shift + Sample Select</dt><dd>Export: a stereo mix and one file per track (wav, aiff, flac or m4a, as chosen in the project menu). They go to the SD card, in <code>ConsoleData/exports</code>, in a folder named for the song and the time. Take the card out and open that folder on your computer.</dd></div>
   <div class="r"><dt>SCREEN REC</dt><dd>Hold <kbd>Shift</kbd> on the SETTINGS page to show it. While it's ON it records the screen, the sound and every control you touch, for making videos, into <code>ConsoleRecordings</code> on the SD card (next to <code>ConsoleData</code>). <code>tools/screenrec-convert.py</code> in Console's source turns a recording into pictures, sound and an After Effects script.</dd></div>
+  <div class="r"><dt>MIDI IN</dt><dd>A keyboard on the MIDI IN port (3.5 mm TRS, a TRS-A adapter for a 5-pin cable) plays the instrument you are on: a synth's notes as played (with SEQ RECORD on its sound page they go into the pattern), a drum machine's drums on notes 36-51 (drum 1 to 16).</dd></div>
   <div class="r"><dt>Headphones</dt><dd>Plug them in and the built-in speaker goes quiet; unplug them and the speaker comes back.</dd></div>
   <div class="r"><dt>INPUT</dt><dd>MENU &gt; SETTINGS &gt; INPUT: REAR (the jacks on the back), MIC (the built-in microphone) or USB (what a computer plays to "MPC Sample Audio"). A track's input (zoomed track, knob 2) then offers that input's LEFT and RIGHT. Pick one for a mono track, both for stereo. You hear it while you arm the track. The REC GAIN knob on the back sets the level of REAR and MIC.</dd></div>
 </dl>
