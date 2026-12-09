@@ -374,6 +374,116 @@ def _catch_zoom(c, d, voice, v, focus, big):
     return True
 
 
+SCULPT_HIST = {"id": None, "lanes": [[] for _ in range(4)]}         # the modulators' recent values, for their lines
+
+
+def _sculpt_view(d, T, nat, now, page_name, vname, msg):
+    """SCULPT's look (as in its sketches): the big name on the left, SOURCE and MODE small at the top right, and a picture above
+    the settings: the source with the grains (SAMPLE), the filter's shape (FILTER), the reverb's tail (SPACE), the modulators' lines (MOD)."""
+    src = d.text("source")
+    page = str(page_name).upper()
+    if page == "SAMPLE":
+        title = {"RECORD": "RECORD", "LIVE": "LIVE IN", "CATCH": "CATCH %s" % d.text("catchpad")}.get(src, vname)
+    else:
+        title = page
+    corner = (("SOURCE", src), ("MODE", d.text("mode")))
+    x0, y0, w, h = CATCH_BOX
+    mods = d.mods()
+    if SCULPT_HIST["id"] != id(d):
+        SCULPT_HIST["id"], SCULPT_HIST["lanes"] = id(d), [[] for _ in range(4)]
+    for k in range(4):
+        lane = SCULPT_HIST["lanes"][k]
+        lane.append(mods[k] if k < len(mods) else 0.0)
+        del lane[:-w]
+
+    def head(c):
+        if msg:
+            c.text_px(6, 19, msg[:16], nat.ACC, 16, -1)
+        for px, tr in ((48, -6), (32, -4), (24, -3), (16, -2)):
+            if text_width(c.pxfont(px), title, tr) <= 150 or px == 16:
+                c.text_px(3, 45 + c.pxfont(px).cap_h // 2, title, WHITE, px, tr)
+                break
+        for k, (lab, val) in enumerate(corner):
+            cx = CATCH_CELLS[k]
+            c.text_px(int(cx - text_width(c.pxfont(8), lab, 0) / 2), 12, lab, colour.mix(DARK, WHITE, 0.6), 8, 0)
+            c.text_px(int(cx - text_width(c.pxfont(8), val, 0) / 2), 26, val, WHITE, 8, 0)
+
+    def label(c, text, y=10):
+        c.text_px(x0 + 3, y0 + y, text, colour.mix(DARK, WHITE, 0.6), 8, 0)
+
+    def under(c):
+        area = c.px[y0:y0 + h, x0:x0 + w]
+        rows = np.arange(h)[:, None]
+        if page == "SAMPLE":
+            peaks = d.wave()
+            if src == "LIVE":
+                label(c, "THE INPUT, AS IT COMES IN")
+                lane = SCULPT_HIST["lanes"][0]
+            if not peaks:
+                if src != "LIVE":
+                    label(c, {"RECORD": "HOLD A PAD TO RECORD", "CATCH": "NOTHING ON THAT CATCH PAD"}.get(src, "PUSH THE WHEEL: PICK A SAMPLE"), 44)
+                return
+            p = np.interp(np.linspace(0, len(peaks) - 1, w), np.arange(len(peaks)), np.asarray(peaks, float))
+            p = p / max(float(p.max()), 0.02)
+            amp = np.maximum(1, np.round(p * (h / 2.0 - 2))).astype(int)
+            mask = np.abs(rows - h / 2.0 + 0.5) <= amp[None, :]
+            area[mask] = colour.GREENS[2]
+            pos, size = d.value("position"), d.value("size")
+            cx = int(round(pos * (w - 1)))
+            half = max(2, int(size * w * 0.25))
+            cols = np.zeros(w, bool)
+            cols[max(0, cx - half):min(w, cx + half)] = True        # where the grains come from: brighter
+            area[mask & cols[None, :]] = colour.GREENS[5]
+            area[:, cx] = WHITE
+            label(c, "GRAINS")
+        elif page == "FILTER":
+            x = np.linspace(0.0, 1.0, w)
+            cut, res = d.value("cutoff"), d.value("reso")
+            if d.value("tuned"):
+                resp = np.zeros(w)
+                for hn in range(1, 5):                                  # the resonators: a note's harmonics (C3 on a log scale)
+                    f = 0.35 + np.log2(hn) * 0.1
+                    resp += (0.25 + cut * 0.75) ** (hn - 1) * np.exp(-((x - f) / (0.004 + 0.02 * (1 - res))) ** 2)
+                label(c, "TUNED TO THE NOTE")
+            else:
+                t = int(d.value("ftype"))
+                dist = (x - cut) / 0.08
+                peak = res * np.exp(-dist ** 2)
+                base = 1.0 / (1.0 + np.exp(dist * 1.5))
+                resp = {0: base, 1: np.exp(-(dist / 1.5) ** 2), 2: 1.0 - base}.get(t, base) * 0.6 + peak * 0.5
+            resp = np.clip(resp, 0, 1)
+            ys = (h - 3 - np.round(resp * (h - 6))).astype(int)
+            for i in range(w):
+                area[ys[i]:h, i] = colour.GREENS[1]
+                area[ys[i], i] = (255, 200, 60)
+        elif page == "SPACE":
+            amt, dec = d.value("reverb"), d.value("decay")
+            xs = np.arange(0, w, 2)
+            env = np.exp(-xs / (20.0 + dec * 160.0))
+            rng = np.random.default_rng(5)
+            for k, i in enumerate(xs):
+                a = int(env[k] * (h / 2 - 4) * (0.6 + 0.4 * rng.random()) * (0.3 + 0.7 * amt))
+                area[h // 2 - a:h // 2 + a + 1, i] = WHITE if i < 16 else colour.GREENS[3]
+            label(c, "TAIL")
+        elif page.startswith("MOD"):
+            lit = (0, 1) if "1" in page.split()[-1].split("-")[0] else (2, 3)
+            lh = h // 4
+            for k in range(4):
+                lane = SCULPT_HIST["lanes"][k]
+                if not lane:
+                    continue
+                v = np.clip((np.asarray(lane) + 1.0) * 0.5, 0, 1)
+                ys = (k * lh + lh - 2 - np.round(v * (lh - 4))).astype(int)
+                col = (255, 200, 60) if k in lit else colour.GREENS[3]
+                xs = np.arange(w - len(lane), w)
+                for i in range(len(lane)):
+                    if xs[i] >= 64:
+                        area[ys[i], xs[i]] = col
+                c.text_px(x0 + 3, y0 + k * lh + 12, "%d %s" % (k + 1, d.text("m%dshape" % (k + 1))),
+                          WHITE if k in lit else colour.mix(DARK, WHITE, 0.5), 8, 0)
+    return head, under
+
+
 def _sample_wave(d, si):
     """A drawing function for the one-sample instrument's loaded sample, or None."""
     try:
@@ -440,6 +550,10 @@ def draw(T, nat):
         under = _catch_view(d, voice, focus)                       # CATCH: the take, its trim and its envelope; START / END turning: zoomed in on it
     if under is None and hasattr(d, "wave_path") and T.drum_tab == 0 and active is None:
         under = _small_wave(d, voice)                              # the Sampler: a small one above the settings (not while one is being turned)
+    if hasattr(d, "mods") and hasattr(d, "wave") and hasattr(d, "rec_pad"):   # SCULPT
+        head, under = _sculpt_view(d, T, nat, now, page_name, vname.upper(), msg)
+        grid(nat, (id(d), voice, page_name, len(params)), top, vname.upper(), items, active, now, msg, head=head, under=under, plain=True)
+        return
     if hasattr(d, "pad_view") and hasattr(d, "extra_step"):
         nat._pad_extra = True                                      # (the bridge: pads 15 and 16 are INPUT and BACKING knobs in KNOB FX)
         grid(nat, (id(d), voice, page_name, len(params)), top, vname.upper(), items, active, now, msg, head=_catch_head(d, T, nat, now, top, vname.upper(), msg),

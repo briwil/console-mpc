@@ -171,7 +171,7 @@ public:
             char key[16];
             snprintf(key, sizeof key, "m%dshape", k + 1);  menu(key, "SHAPE", {"WAVE", "RANDOM", "FOLLOW", "ADSR"});
             snprintf(key, sizeof key, "m%drate", k + 1);   knob(key, "RATE", 0.3f);
-            snprintf(key, sizeof key, "m%ddepth", k + 1);  knob(key, "DEPTH", 0.f, -1.f, 1.f);
+            snprintf(key, sizeof key, "m%ddepth", k + 1);  whole(key, "DEPTH", 0, -100, 100);      // %
             snprintf(key, sizeof key, "m%dtarget", k + 1);
             menu(key, "TARGET", {"POSITION", "SIZE", "PITCH", "DENSITY", "TEXTURE", "SPREAD", "FEEDBACK", "MIX", "CUTOFF", "RESO",
                                  "DRIVE", "CRUSH", "COMP", "REVERB", "DECAY", "TONE", "WIDTH", "PAN", "VOLUME", "MACRO"}, deftarget[k]);   // (TARGETS, in order)
@@ -257,6 +257,21 @@ public:
             char t[32];
             if (!strcmp(key, "sample")) s = sample_;
             else if (!strcmp(key, "ui_secs")) { snprintf(t, sizeof t, "%.2f", cur_ ? cur_->l.size() / CLOUDS_RATE : 0.f); s = t; }
+            else if (!strcmp(key, "ui_rev")) { snprintf(t, sizeof t, "%d", rev_); s = t; }
+            else if (!strcmp(key, "ui_wave")) {                    // the source as 96 peaks (two hex digits each), "" when there is none
+                static const char *hx = "0123456789abcdef";
+                if (cur_) {
+                    size_t n = cur_->l.size();
+                    for (int c = 0; c < 96; ++c) {
+                        size_t a = n * c / 96, b = std::max(a + 1, n * (c + 1) / 96);
+                        float pk = 0.f;
+                        for (size_t i = a; i < b && i < n; i += std::max((size_t)1, (b - a) / 64))
+                            pk = std::max(pk, std::max(fabsf(cur_->l[i]), fabsf(cur_->r[i])));
+                        int q = std::min(255, (int)(pk * 255.f));
+                        s += hx[q >> 4]; s += hx[q & 15];
+                    }
+                }
+            }
             else if (!strcmp(key, "ui_mods")) { snprintf(t, sizeof t, "%.3f,%.3f,%.3f,%.3f", mod_[0], mod_[1], mod_[2], mod_[3]); s = t; }
             else if (!strcmp(key, "ui_full")) s = (cur_ || ready_ || busy_) ? "1" : "0";
             else if (!strcmp(key, "ui_rec")) { snprintf(t, sizeof t, "%.2f", recording_ ? rec_.size() / 2 / 44100.f : -1.f); s = t; }
@@ -318,7 +333,7 @@ private:
     int fifo_n_ = 0;
     double fifo_pos_ = 0.0;
     uint8_t held_[16];
-    int n_ = 0, source_i_ = 0;
+    int n_ = 0, source_i_ = 0, rev_ = 0;
     bool gate_ = false;
     float note_ = 60.f, vel_ = 0.8f, bend_ = 0.f, env_ = 0.f;
 
@@ -423,10 +438,12 @@ private:
             clear_ = false;
             was_live_ = live;
             cur_.reset();
+            ++rev_;
             init_processor(default_big_, sizeof default_big_, default_small_, sizeof default_small_, live);
         }
         if (!ready_ || live) return;
         cur_ = std::move(ready_);
+        ++rev_;
         init_processor(cur_->big.data(), cur_->big.size(), cur_->small.data(), cur_->small.size(), false);
         p_.LoadSample(cur_->l.data(), cur_->r.data(), (int32_t)cur_->l.size());
     }
@@ -455,7 +472,7 @@ private:
             char key[16];
             snprintf(key, sizeof key, "m%dshape", k + 1);  int shape = (int)v(key);
             snprintf(key, sizeof key, "m%drate", k + 1);   float r = v(key);
-            snprintf(key, sizeof key, "m%ddepth", k + 1);  float d = v(key);
+            snprintf(key, sizeof key, "m%ddepth", k + 1);  float d = v(key) / 100.f;
             snprintf(key, sizeof key, "m%dtarget", k + 1); int t = std::max(0, std::min(NT - 1, (int)v(key)));
             float hz = 0.05f * powf(2.f, r * 9.f);          // 0.05 Hz (20 s) up to 25 Hz
             float &ph = phase_[k], val = 0.f;

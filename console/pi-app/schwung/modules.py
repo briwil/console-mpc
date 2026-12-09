@@ -1302,6 +1302,36 @@ class Sculpt(SynthModule):
     def recording(self):
         return self._recording
 
+    # ------------------------------------------------------------ for the screen (mpcui/soundpage.py)
+    def wave(self):
+        """The source as 96 peaks (0.0-1.0), or None. Kept until the module's source changes."""
+        rev = self._seq.get("ui_rev")
+        w = getattr(self, "_wave", None)
+        if w is None or w[0] != rev:
+            txt = self._seq.get("ui_wave") or ""
+            vals = [int(txt[i:i + 2], 16) / 255.0 for i in range(0, len(txt) - 1, 2)] or None
+            w = self._wave = (rev, vals)
+        return w[1]
+
+    def mods(self):
+        """The four modulators now (-1.0 .. 1.0)."""
+        try:
+            return [float(x) for x in (self._seq.get("ui_mods") or "").split(",")][:4]
+        except ValueError:
+            return [0.0] * 4
+
+    def value(self, key):
+        """A setting's knob position as 0.0-1.0 (menus: the choice's number)."""
+        i = self.index.get(key)
+        if i is None:
+            return 0.0
+        p = self.params[i]
+        return self.values[i] if p["kind"] == "menu" else self.values[i] / float(max(1, p["steps"]))
+
+    def text(self, key):
+        i = self.index.get(key)
+        return self.value_text(i) if i is not None else ""
+
 
 def make(mid):
     """The instrument for a module id: a drum machine or a synth."""
