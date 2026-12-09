@@ -1,3 +1,15 @@
+## 0.0.33
+
+- New instrument CATCH: sixteen pads that sample the audio input (listed with the synths). Hold an empty pad to record (under a quarter of a second is not kept); let go and it plays. ERASE + pad (or Shift + pad) clears a pad and its settings. Each pad has START, END, MODE (ONE SHOT, GATE, LOOP), LEVEL, ATTACK, RELEASE, PITCH and NORM (as loud as its loudest point allows); the waveform shows the trim and the envelope, and zooms in while START or END turns. INPUT and BACKING (SILENT, METRONOME or PATTERNS while a pad records) are at the top right: pads 15 and 16 in KNOB FX. The right-hand pads play the picked pad in the PADS page's KEY and SCALE. The takes are saved in the project's folder.
+- New instrument SCULPT: an S-4-style sound sculptor on Mutable Instruments Clouds (MIT). SOURCE: a SAMPLE from the library (push the wheel), RECORD (hold a pad: the input is caught), LIVE (the input as it comes in) or a CATCH pad. Pages: SAMPLE (position, size, pitch, density, texture, spread, feedback, mix; MODE granular, stretch, looping or spectral), FILTER (cutoff, resonance, TUNED resonators on the note, type; drive, crush, comp), SPACE (reverb, decay, tone, width; attack, release, pan, volume), MACRO and FREEZE, and four modulators (wave, random, follow, ADSR) that can move any of 20 settings, drawn as moving lines. One SCULPT per project.
+- MIDI IN: a keyboard on the Sample's MIDI IN (TRS) plays the instrument you're on: a synth's notes as played (recorded from the sound page with SEQ RECORD), a drum machine's drums on notes 36-51.
+- KNOB FX on a sound page: pads 9-16 play (CATCH: pads 15 and 16 are INPUT and BACKING), and K1-K3 do nothing.
+- Shift + K1-K3 on a sound page set knobs 5-7 again (the pots' position went to knobs 1-3). K1-K3 on a list with three or more choices reach every choice.
+- Every synth's REVERB and DELAY sends are kept when a project is opened (they came back at 0).
+- The cut scene between MAKE, MIX and TAPE is twice as fast. No message after starting an unnamed new project.
+- Fix: settings of the Schwung instruments could be read wrongly when the screen asked at the same moment (one shared answer buffer).
+- Updating from a Mac no longer needs Console quit first: it saves and closes, and starts again afterwards. A speed test for developers (tools/bench).
+
 ## 0.0.32
 
 - New drum machines: CYC (16 pads on the Cyc engines: kick, snare, metal, perc, tone, chord, vintage snare, clap, two pads each) and SNAP (16 pads on Peaks' drum voices). Both have picker pictures.
