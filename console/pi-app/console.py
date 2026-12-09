@@ -361,6 +361,12 @@ class Transport:
                 self.link.request_play(True)     # everyone starts, on the next bar
                 self.say("STARTING ON THE NEXT BAR (LINK)", 2)
             else:
+                e = self.engine
+                try:                                      # at the end of the tape: play from the start (it would stop at once)
+                    if e is not None and getattr(e, "tape_beats", 0) and self.tape.pos >= e.tape_beats - 0.05:
+                        self.set_pos(0.0)
+                except Exception:                         # noqa: BLE001
+                    pass
                 self.playing = True
         elif name == "RECORD":
             self.record_key()
