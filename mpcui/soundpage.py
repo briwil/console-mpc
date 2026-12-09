@@ -465,6 +465,18 @@ def _sculpt_view(d, T, nat, now, page_name, vname, msg):
                 a = int(env[k] * (h / 2 - 4) * (0.6 + 0.4 * rng.random()) * (0.3 + 0.7 * amt))
                 area[h // 2 - a:h // 2 + a + 1, i] = WHITE if i < 16 else colour.GREENS[3]
             label(c, "TAIL")
+            att = 0.001 + d.value("attack") ** 2 * 2.0                  # the pads' envelope over it (as sculpt.cc: seconds),
+            rel = 0.01 + d.value("release") ** 2 * 4.0                  # a pad held for half a second
+            hold = 0.5
+            total = att + hold + rel
+            t = np.linspace(0.0, total, w)
+            env = np.where(t < att, t / att, np.where(t < att + hold, 1.0, np.exp(-(t - att - hold) / max(0.002, rel / 4.0))))
+            ys = np.clip(np.round((1.0 - env) * (h - 3)), 0, h - 1).astype(int) + 1
+            prev = ys[0]
+            for i in range(w):
+                lo, hi = sorted((prev, ys[i]))
+                area[lo:min(h, hi + 1), i] = (255, 200, 60)
+                prev = ys[i]
         elif page.startswith("MOD"):
             lit = (0, 1) if "1" in page.split()[-1].split("-")[0] else (2, 3)
             lh = h // 4
