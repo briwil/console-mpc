@@ -109,7 +109,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
 
 <main>
 <h1>Console<span>.</span></h1>
-<p class="lede">How to drive <b>Console on the Akai MPC Sample</b>: an 8-track tape with OP-1-style editing, up to 8 instruments (drum machines and synths) and a step sequencer. Controls as of version 0.0.33 (December 2026).</p>
+<p class="lede">How to drive <b>Console on the Akai MPC Sample</b>: an 8-track tape with OP-1-style editing, up to 8 instruments (drum machines and synths) and a step sequencer. Controls as of version 0.0.34 (December 2026).</p>
 <p class="none hide" id="none">Nothing found. Try another word.</p>
 
 <section id="start">
@@ -175,7 +175,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
 
 <section id="tape">
 <h2>The tape</h2>
-<p class="intro">Eight tracks. Record on a track, then edit it the way you would on a tape machine. B3 opens the tape.</p>
+<p class="intro">Eight tracks. Record on a track, then edit it the way you would on a tape machine. B3 opens the tape. The tape is 5 minutes long. Everything plays along with it, so when playing reaches the end it carries on from the start (the instruments never stop); a recording stops at the end.</p>
 <div class="shots">{{img:tape|The tape page: four tracks at a time}}{{img:zoom|One track zoomed}}</div>
 <dl class="rows">
   <div class="r"><dt>Pads 1-8</dt><dd>On the tape page the pads are always the step buttons. They select a track. Press the selected track's pad again to zoom in on it. Selecting doesn't arm it.</dd></div>
@@ -234,7 +234,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
   <div class="r"><dt>SOURCE</dt><dd>SAMPLE: push the wheel on its first page to pick one from the library. RECORD: hold a pad to record from the input (ERASE + pad clears it). LIVE: the input as it comes in, always sounding; the pads transpose it. CATCH: a CATCH pad's take (CATCH PAD picks which). The sample and the take are saved with the project.</dd></div>
   <div class="r"><dt>SAMPLE page</dt><dd>POSITION (where in the sound the grains come from), SIZE, PITCH, DENSITY, TEXTURE, SPREAD, FEEDBACK, MIX. The picture shows the sound and where the grains are taken.</dd></div>
   <div class="r"><dt>FILTER page</dt><dd>CUTOFF, RESO, TYPE (low, band, high), TUNED (on: resonators on the harmonics of the note you play, so the cloud sings it), then DRIVE, CRUSH, COMP and LEVEL.</dd></div>
-  <div class="r"><dt>SPACE page</dt><dd>REVERB, DECAY, TONE, WIDTH, then the pads' ATTACK and RELEASE, PAN and VOLUME.</dd></div>
+  <div class="r"><dt>SPACE page</dt><dd>REVERB, DECAY, TONE, WIDTH, then the pads' ATTACK and RELEASE, PAN and VOLUME. The picture shows the reverb's tail with the pads' envelope over it.</dd></div>
   <div class="r"><dt>MORE page</dt><dd>SOURCE, MODE (GRANULAR, STRETCH, LOOPING; SPECTRAL with LIVE), CATCH PAD, MACRO (one knob that pushes density, texture, size, feedback, drive and reverb up together) and FREEZE (LIVE: holds what is in the buffer).</dd></div>
   <div class="r"><dt>MOD 1-2, MOD 3-4</dt><dd>Four modulators, each a SHAPE (WAVE, RANDOM, FOLLOW the sound's loudness, ADSR from the pads), RATE, DEPTH (-100 to 100 %) and TARGET (any of 20 settings). They are drawn as moving lines.</dd></div>
 </dl>

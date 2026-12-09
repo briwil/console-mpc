@@ -1,3 +1,8 @@
+## 0.0.34
+
+- The tape goes round: playing on past the end of the tape (5 minutes) starts again from the beginning, so the instruments never stop. Recording still stops at the end. PLAY at the very end of the tape plays from the start.
+- SCULPT: the SPACE page draws the pads' envelope (ATTACK, a held pad, RELEASE) over the reverb's tail.
+
 ## 0.0.33
 
 - New instrument CATCH: sixteen pads that sample the audio input (listed with the synths). Hold an empty pad to record (under a quarter of a second is not kept); let go and it plays. ERASE + pad (or Shift + pad) clears a pad and its settings. Each pad has START, END, MODE (ONE SHOT, GATE, LOOP), LEVEL, ATTACK, RELEASE, PITCH and NORM (as loud as its loudest point allows); the waveform shows the trim and the envelope, and zooms in while START or END turns. INPUT and BACKING (SILENT, METRONOME or PATTERNS while a pad records) are at the top right: pads 15 and 16 in KNOB FX. The right-hand pads play the picked pad in the PADS page's KEY and SCALE. The takes are saved in the project's folder.
