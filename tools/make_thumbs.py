@@ -331,6 +331,29 @@ def catch(name="CATCH"):
     return p
 
 
+def sculpt(name="SCULPT"):
+    """SCULPT: a sound (the wave on the left) breaking up into a cloud of grains (the scattered blocks on the right)."""
+    import random
+    rnd = random.Random(7)
+    p = Pic()
+    p.rect(2, 2, 125, 61)
+    p.heading(6, 4, name)
+    for x in range(8, 54):                                    # the sound
+        t = (x - 8) / 46.0
+        a = 13 * (1 - 0.5 * t) * (0.55 + 0.45 * math.sin(t * 9))
+        d = a * math.sin(t * 40)
+        p.line(x, round(38 + d), x, round(38 - d))
+    for _ in range(46):                                       # its grains, spreading out
+        x = rnd.randint(56, 118)
+        spread = (x - 52) / 66.0
+        y = round(38 + rnd.gauss(0, 4 + 10 * spread))
+        w = rnd.choice((2, 3, 4))
+        hgt = rnd.choice((2, 3, 4, 6))
+        y = max(18, min(58 - hgt, y))
+        p.rect(x, y, min(122, x + w - 1), y + hgt - 1, fill=True)
+    return p
+
+
 def vhs(name="VHS VIBES"):
     p = Pic()
     p.rect(2, 2, 125, 61)
@@ -427,7 +450,7 @@ OP1_INSTRUMENTS = {"op1-cluster": "CLUSTER", "op1-dbox": "DBOX", "op1-digital": 
 OP1_FX = {"op1-cwo": "CWO", "op1-delay": "DELAY", "op1-grid": "GRID", "op1-nitro": "NITRO", "op1-phone": "PHONE", "op1-punch": "PUNCH",
           "op1-spring": "SPRING"}
 OTHERS = {"instimg": {"profit5": profit5, "jn106": jn106, "sturm": sturm, "monomodule": monomodule, "clementine": clementine,
-                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc, "modal": modal, "reso": reso, "chipfm": chipfm, "snap": snap, "catch": catch},
+                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc, "modal": modal, "reso": reso, "chipfm": chipfm, "snap": snap, "catch": catch, "sculpt": sculpt},
           "fximg": {"vhs-vibes": vhs, "boris": boris, "monomodule-fx": lambda: monomodule("MONOMODULE FX")}}
 
 
