@@ -19,7 +19,7 @@ Console is released under the GNU General Public License v3.0 (see [LICENSE](LIC
 | 808 drum engine | `pi-app/drums/schwung/808/` | GPL-3.0 |
 | Cyc drum engines (thisisbribery, from the BRIBELUGE Deluge firmware mod), copied unchanged and wrapped for Console | `pi-app/drums/cyc/` | GPL-3.0-or-later (`LICENSE-BRIBELUGE`) |
 | Reverb ported from Mutable Instruments Elements/Rings (Emilie Gillet) | `pi-app/fx/` | MIT |
-| Elements, Rings and Peaks code and the stmlib library (Mutable Instruments, Emilie Gillet), used for MODAL, RESO and SNAP. Console is not made or endorsed by Mutable Instruments. | `pi-app/schwung/native/mutable/` | MIT (`stmlib/LICENSE`, and the header of each file) |
+| Elements, Rings, Peaks and Clouds code and the stmlib library (Mutable Instruments, Emilie Gillet), used for MODAL, RESO and SNAP (Clouds: the speed test in tools/bench). Console is not made or endorsed by Mutable Instruments. | `pi-app/schwung/native/mutable/` | MIT (`stmlib/LICENSE`, and the header of each file) |
 | ymfm, FM chip emulation (Aaron Giles), used for CHIPFM | `pi-app/schwung/native/ymfm/` | BSD-3-Clause (`LICENSE`) |
 | Schwung host (Charles Vestal) | `pi-app/schwung/` | MIT (`LICENSE-SCHWUNG`) |
 

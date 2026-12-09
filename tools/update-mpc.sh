@@ -55,6 +55,7 @@ say "     version $(printf %.7s "$GOT") (GitHub's newest: $(printf %.7s "$LATEST
 cp -R "$T/src/console/pi-app" "$T/src/console/move" "$T/pack/console/"
 cp -R "$T/src/console/tools/sim/stubs" "$T/pack/console/tools/sim/"
 [ -d "$T/src/tools/demo" ] && cp -R "$T/src/tools/demo" "$T/pack/console/demo"          # (the video demo runner: tools/demo/run-demo.sh)
+[ -d "$T/src/tools/bench" ] && cp -R "$T/src/tools/bench" "$T/pack/console/bench"        # (the speed test: tools/bench/run.sh)
 rm -rf "$T/pack/console/move/manual" "$T/pack/console/move/anim"
 find "$T/pack/console" -name "*.so" -delete          # (the repo holds PC builds of the libraries; the MPC keeps its own, from the libs release)
 
