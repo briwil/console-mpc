@@ -31,7 +31,11 @@ say "1/5  Is the MPC reachable, and is Console closed?"
 if [ "$DRY" = 0 ]; then
   mpc true || { say "Can't reach the MPC. Is the cable in, the SD card in, and the MPC fully started?"; exit 1; }
   if [ "$(mpc "ps | grep -c '[a]pp.py'")" != 0 ]; then
-    say "Console is running on the MPC. Quit it first (Shift + STOP), then run this again."; exit 1
+    say "     Console is running: it saves your song and closes for the update (it starts again at the end)"
+    mpc "touch $DEST/console/STOP; i=0; while ps | grep -q '[a]pp.py' && [ \$i -lt 30 ]; do sleep 1; i=\$((i+1)); done; true"
+    if [ "$(mpc "ps | grep -c '[a]pp.py'")" != 0 ]; then
+      say "Console didn't close. Quit it on the MPC (Shift + STOP), then run this again."; exit 1
+    fi
   fi
 fi
 
