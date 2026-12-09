@@ -8,6 +8,8 @@
  * the grains (grain_gain, also added) and set their pitch; Clouds' reverb rings on after they let go. */
 #include "../nm.h"
 #include "clouds/dsp/granular_processor.h"
+#include "clouds/dsp/fx/reverb.h"
+#include "stmlib/dsp/filter.h"
 
 #include <atomic>
 #include <cmath>
@@ -128,15 +130,39 @@ public:
         knob("texture", "TEXTURE", 0.5f);
         knob("spread", "SPREAD", 0.5f);
         knob("feedback", "FEEDBACK", 0.f);
+        knob("mix", "MIX", 1.f);
+        // FILTER: the filter, or (TUNED) resonators on the note's harmonics; then the color stage
+        knob("cutoff", "CUTOFF", 1.f);
+        knob("reso", "RESO", 0.2f);
+        menu("tuned", "TUNED", {"OFF", "ON"});
+        menu("ftype", "TYPE", {"LOW", "BAND", "HIGH"});
+        knob("drive", "DRIVE", 0.f);
+        knob("crush", "CRUSH", 0.f);
+        knob("comp", "COMP", 0.f);
+        knob("level", "LEVEL", 0.8f);
+        // SPACE: the reverb, the pads' envelope, pan, volume
         knob("reverb", "REVERB", 0.3f);
+        knob("decay", "DECAY", 0.5f);
+        knob("tone", "TONE", 0.6f);
+        knob("width", "WIDTH", 1.f);
+        knob("attack", "ATTACK", 0.05f);
+        knob("release", "RELEASE", 0.3f);
+        knob("pan", "PAN", 0.5f);
+        knob("volume", "VOLUME", 0.8f);
         menu("source", "SOURCE", {"SAMPLE", "RECORD", "LIVE", "CATCH"});
         menu("mode", "MODE", {"GRANULAR", "STRETCH", "LOOPING", "SPECTRAL"});
         whole("catchpad", "CATCH PAD", 1, 1, 16);
-        knob("level", "LEVEL", 0.8f);
-        page("SAMPLE", {"position", "size", "tune", "density", "texture", "spread", "feedback", "reverb"});
-        page("MORE", {"source", "mode", "catchpad", "level"});
+        knob("macro", "MACRO", 0.f);
+        menu("freeze", "FREEZE", {"OFF", "ON"});
+        page("SAMPLE", {"position", "size", "tune", "density", "texture", "spread", "feedback", "mix"});
+        page("FILTER", {"cutoff", "reso", "tuned", "ftype", "drive", "crush", "comp", "level"});
+        page("SPACE", {"reverb", "decay", "tone", "width", "attack", "release", "pan", "volume"});
+        page("MORE", {"source", "mode", "catchpad", "macro", "freeze"});
         finish();
         source_i_ = index("source");
+        reverb_.Init(reverb_buf_);
+        for (auto &f : svf_) f.Init();
+        for (auto &f : bank_) f.Init();
         init_processor(default_big_, sizeof default_big_, default_small_, sizeof default_small_, false);
     }
 
@@ -240,7 +266,7 @@ public:
                 ++fifo_n_;
             }
         }
-        const float lvl = v("level");
+        const float lvl = 1.f;
         rs_.run(CLOUDS_RATE, l, r, n, [&](float *a, float *b) { refill(a, b); });
         for (int i = 0; i < n; ++i) { l[i] *= lvl; r[i] *= lvl; }
     }
@@ -257,6 +283,12 @@ private:
     std::thread loader_;
     nm::Resample<BLOCK> rs_;
     clouds::ShortFrame in_[BLOCK] = {}, out_[BLOCK] = {};
+    clouds::Reverb reverb_;
+    uint16_t reverb_buf_[16384] = {};
+    clouds::FloatFrame fx_[BLOCK];
+    stmlib::Svf svf_[2], bank_[8];                        // the filter (L, R); TUNED: 4 harmonics x L, R
+    float comp_env_ = 0.f, hold_l_ = 0.f, hold_r_ = 0.f;
+    int hold_n_ = 0;
     float fifo_[2 * FIFO];
     int fifo_n_ = 0;
     double fifo_pos_ = 0.0;
@@ -374,6 +406,113 @@ private:
         p_.LoadSample(cur_->l.data(), cur_->r.data(), (int32_t)cur_->l.size());
     }
 
+    static float sq(float x) { return x * x; }
+
+    /* FILTER: low / band / high with resonance; TUNED: four resonators on the playing note's harmonics instead */
+    void filter(float transpose)
+    {
+        const float cut = v("cutoff"), res = v("reso");
+        if ((int)v("tuned")) {
+            float note = 60.f + transpose + v("tune");
+            float f0 = 440.f * powf(2.f, (note - 69.f) / 12.f) / CLOUDS_RATE;
+            float q = 4.f + res * 60.f;
+            for (int h = 0; h < 4; ++h) {
+                float f = std::min(0.45f, f0 * (h + 1));
+                bank_[2 * h].set_f_q<stmlib::FREQUENCY_FAST>(f, q);
+                bank_[2 * h + 1].set(bank_[2 * h]);
+            }
+            float tilt = 0.25f + cut * 0.75f;                 // CUTOFF: how much of the upper harmonics
+            for (int i = 0; i < BLOCK; ++i) {
+                float l = 0.f, r = 0.f, w = 1.f;
+                for (int h = 0; h < 4; ++h, w *= tilt) {
+                    l += w * bank_[2 * h].Process<stmlib::FILTER_MODE_BAND_PASS>(fx_[i].l);
+                    r += w * bank_[2 * h + 1].Process<stmlib::FILTER_MODE_BAND_PASS>(fx_[i].r);
+                }
+                const float g = (1.5f + res * 2.f) * 0.35f;     // (about as loud as the plain cloud)
+                fx_[i].l = l * g;
+                fx_[i].r = r * g;
+            }
+            return;
+        }
+        const int type = (int)v("ftype");
+        if (type == 0 && cut > 0.995f) return;               // (wide open: nothing to do)
+        float f = 20.f * powf(2.f, cut * 10.f) / CLOUDS_RATE;
+        f = std::min(0.45f, std::max(0.0005f, f));
+        svf_[0].set_f_q<stmlib::FREQUENCY_FAST>(f, 0.5f + res * 14.f);
+        svf_[1].set(svf_[0]);
+        for (int i = 0; i < BLOCK; ++i) {
+            if (type == 0) {
+                fx_[i].l = svf_[0].Process<stmlib::FILTER_MODE_LOW_PASS>(fx_[i].l);
+                fx_[i].r = svf_[1].Process<stmlib::FILTER_MODE_LOW_PASS>(fx_[i].r);
+            } else if (type == 1) {
+                fx_[i].l = svf_[0].Process<stmlib::FILTER_MODE_BAND_PASS>(fx_[i].l);
+                fx_[i].r = svf_[1].Process<stmlib::FILTER_MODE_BAND_PASS>(fx_[i].r);
+            } else {
+                fx_[i].l = svf_[0].Process<stmlib::FILTER_MODE_HIGH_PASS>(fx_[i].l);
+                fx_[i].r = svf_[1].Process<stmlib::FILTER_MODE_HIGH_PASS>(fx_[i].r);
+            }
+        }
+    }
+
+    /* COLOR: DRIVE (soft clipping), CRUSH (fewer bits, a lower rate), COMP (squashed and made up) */
+    void color(float m)
+    {
+        const float drive = std::min(1.f, v("drive") + 0.25f * m), crush = v("crush"), comp = v("comp");
+        if (drive > 0.001f) {
+            const float g = 1.f + drive * 24.f, make = 1.f / (1.f + drive * 3.f);
+            for (int i = 0; i < BLOCK; ++i) {
+                fx_[i].l = stmlib::SoftClip(fx_[i].l * g) * (1.f + drive) * make * 1.5f;
+                fx_[i].r = stmlib::SoftClip(fx_[i].r * g) * (1.f + drive) * make * 1.5f;
+            }
+        }
+        if (crush > 0.001f) {
+            const float levels = powf(2.f, 15.f - crush * 12.f);   // 15 bits down to 3
+            const int hold = 1 + (int)(crush * crush * 15.f);       // 32 kHz down to 2 kHz
+            for (int i = 0; i < BLOCK; ++i) {
+                if (hold_n_ <= 0) {
+                    hold_l_ = roundf(fx_[i].l * levels) / levels;
+                    hold_r_ = roundf(fx_[i].r * levels) / levels;
+                    hold_n_ = hold;
+                }
+                --hold_n_;
+                fx_[i].l = hold_l_;
+                fx_[i].r = hold_r_;
+            }
+        }
+        if (comp > 0.001f) {
+            const float thr = 0.25f - comp * 0.2f, ratio = 1.f + comp * 9.f, make = 1.f + comp * 2.f;
+            for (int i = 0; i < BLOCK; ++i) {
+                float x = std::max(fabsf(fx_[i].l), fabsf(fx_[i].r));
+                comp_env_ += (x - comp_env_) * (x > comp_env_ ? 0.05f : 0.0005f);
+                float g = comp_env_ > thr ? (thr + (comp_env_ - thr) / ratio) / comp_env_ : 1.f;
+                fx_[i].l *= g * make;
+                fx_[i].r *= g * make;
+            }
+        }
+    }
+
+    /* SPACE: the reverb (Clouds' own, here after the filter and the color) and the stereo width */
+    void space(float m)
+    {
+        const float amt = std::min(1.f, v("reverb") + 0.4f * m);
+        if (amt > 0.001f) {
+            reverb_.set_amount(amt * 0.6f);
+            reverb_.set_diffusion(0.7f);
+            reverb_.set_time(0.35f + 0.63f * v("decay"));
+            reverb_.set_input_gain(0.2f);
+            reverb_.set_lp(0.3f + 0.67f * v("tone"));
+            reverb_.Process(fx_, BLOCK);
+        }
+        const float w = v("width");
+        if (w < 0.999f) {
+            for (int i = 0; i < BLOCK; ++i) {
+                float mid = 0.5f * (fx_[i].l + fx_[i].r), side = 0.5f * (fx_[i].l - fx_[i].r) * w;
+                fx_[i].l = mid + side;
+                fx_[i].r = mid - side;
+            }
+        }
+    }
+
     void refill(float *a, float *b)
     {
         const bool live = live_;
@@ -408,22 +547,36 @@ private:
         q->pitch = std::max(-48.f, std::min(48.f, transpose + v("tune") + bend_));
         q->density = v("density");
         q->texture = v("texture");
-        q->dry_wet = 1.f;
         q->stereo_spread = v("spread");
-        q->feedback = v("feedback");
-        q->reverb = v("reverb");
-        q->freeze = !live;                                   // (a sample is in the buffer: nothing is recorded over it)
+        const float m = v("macro");                          // MACRO: denser, rougher, wider, more feedback and reverb at once
+        q->density = std::min(1.f, q->density + 0.3f * m);
+        q->texture = std::min(1.f, q->texture + 0.3f * m);
+        q->size = std::min(1.f, q->size + 0.2f * m);
+        q->dry_wet = v("mix");
+        q->feedback = std::min(1.f, v("feedback") + 0.3f * m);
+        q->reverb = 0.f;                                     // (SCULPT's own reverb comes after the filter and the color)
+        q->freeze = !live || (int)v("freeze");               // (a sample is in the buffer: nothing is recorded over it; LIVE: FREEZE holds it)
         q->trigger = false;
         q->gate = gate_;
         // the pads: a quick attack, a short release on the grains (the reverb rings on). LIVE: always on.
         const float target = live ? 1.f : (gate_ && cur_ ? vel_ : 0.f);
-        const float k = target > env_ ? 0.15f : 0.01f;     // per 1 ms block: ~6 ms up, ~100 ms down
-        env_ += (target - env_) * k;
+        const float att = 0.001f + sq(v("attack")) * 2.f, rel = 0.01f + sq(v("release")) * 4.f;   // seconds
+        const float blk = BLOCK / CLOUDS_RATE;
+        env_ += (target - env_) * (1.f - expf(-blk / (target > env_ ? att : rel)));
         p_.grain_gain = env_;
         p_.Process(in_, out_, BLOCK);
         for (int i = 0; i < BLOCK; ++i) {
-            a[i] = out_[i].l / 32768.f;
-            b[i] = out_[i].r / 32768.f;
+            fx_[i].l = out_[i].l / 32768.f;
+            fx_[i].r = out_[i].r / 32768.f;
+        }
+        filter(transpose);
+        color(m);
+        space(m);
+        const float vol = v("volume") * v("level") * 3.2f, pan = v("pan");
+        const float gl = vol * cosf(pan * 1.5707963f) * 1.41421f, gr = vol * sinf(pan * 1.5707963f) * 1.41421f;
+        for (int i = 0; i < BLOCK; ++i) {
+            a[i] = fx_[i].l * gl;
+            b[i] = fx_[i].r * gr;
         }
     }
 };
