@@ -66,13 +66,13 @@ jobs:
           else
             echo "no aarch64 C++ compiler: the card has no SNAP"
           fi
-      - name: Console's own sound modules MODAL, RESO, CHIPFM, CATCH (aarch64, C++17)
+      - name: Console's own sound modules MODAL, RESO, CHIPFM, CATCH, SCULPT (aarch64, C++17)
         run: |
           if command -v aarch64-linux-gnu-g++ >/dev/null; then
             sh console/pi-app/schwung/native/build.sh aarch64-linux-gnu-g++ "$PWD/bridge" -mtune=cortex-a55 -static-libstdc++ -static-libgcc
-            ls -l bridge/libmodal.so bridge/libreso.so bridge/libchipfm.so bridge/libcatch.so
+            ls -l bridge/libmodal.so bridge/libreso.so bridge/libchipfm.so bridge/libcatch.so bridge/libsculpt.so
           else
-            echo "no aarch64 C++ compiler: the card has no MODAL, RESO, CHIPFM or CATCH"
+            echo "no aarch64 C++ compiler: the card has no MODAL, RESO, CHIPFM, CATCH or SCULPT"
           fi
       - name: Speed test library (Clouds, for tools/bench)
         run: |
@@ -111,7 +111,7 @@ jobs:
           cp bridge/libsampler.so pack/mpc/ 2>/dev/null || true
           cp bridge/libcyc.so pack/mpc/ 2>/dev/null || true
           cp bridge/libsnap.so pack/mpc/ 2>/dev/null || true
-          cp bridge/libmodal.so bridge/libreso.so bridge/libchipfm.so bridge/libcatch.so pack/mpc/ 2>/dev/null || true
+          cp bridge/libmodal.so bridge/libreso.so bridge/libchipfm.so bridge/libcatch.so bridge/libsculpt.so pack/mpc/ 2>/dev/null || true
           cp bridge/libcloudsbench.so pack/mpc/ 2>/dev/null || true
           mkdir -p pack/mpc/fonts && cp mpcui/fonts/* pack/mpc/fonts/
           cp mpcui/*.json pack/mpc/ 2>/dev/null || true

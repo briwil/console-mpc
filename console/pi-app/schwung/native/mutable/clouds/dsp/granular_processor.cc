@@ -256,6 +256,16 @@ void GranularProcessor::Process(
         &out_[0].r, &out_[0].r, size, 2);
   }
   
+  // Console (SCULPT): the grains' gain, eased over the block, before the feedback and the reverb.
+  {
+    ParameterInterpolator g(&grain_gain_, grain_gain, size);
+    for (size_t i = 0; i < size; ++i) {
+      float k = g.Next();
+      out_[i].l *= k;
+      out_[i].r *= k;
+    }
+  }
+
   // This is what is fed back. Reverb is not fed back.
   copy(&out_[0], &out_[size], &fb_[0]);
   
@@ -283,6 +293,18 @@ void GranularProcessor::Process(
     r += out_[i].r * post_gain * fade_in;
     output[i].l = SoftConvert(l);
     output[i].r = SoftConvert(r);
+  }
+}
+
+void GranularProcessor::LoadSample(const float* l, const float* r, int32_t n) {
+  if (low_fidelity_ || playback_mode_ == PLAYBACK_MODE_SPECTRAL) {
+    return;
+  }
+  for (int32_t i = 0; i < n; ++i) {
+    buffer_16_[0].Write(l[i]);
+    if (num_channels_ > 1) {
+      buffer_16_[1].Write(r[i]);
+    }
   }
 }
 

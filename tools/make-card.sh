@@ -27,7 +27,7 @@ tar xzf "$BRIDGE" -C "$T/console"                       # -> console/mpc/ (bridg
 [ -f "$T/console/mpc/libsampler.so" ] && cp "$T/console/mpc/libsampler.so" "$T/console/pi-app/drums/sampler/libsampler.so"        # (the Sampler: it reports the sample RANDOM played last)
 [ -f "$T/console/mpc/libcyc.so" ] && cp "$T/console/mpc/libcyc.so" "$T/console/pi-app/drums/cyc/libcyc.so"        # (CYC)
 [ -f "$T/console/mpc/libsnap.so" ] && cp "$T/console/mpc/libsnap.so" "$T/console/pi-app/drums/snap/libsnap.so"        # (SNAP)
-for m in modal reso chipfm catch; do [ -f "$T/console/mpc/lib$m.so" ] && cp "$T/console/mpc/lib$m.so" "$T/console/pi-app/schwung/modules/$m/dsp.so"; done     # (MODAL, RESO, CHIPFM, CATCH)
+for m in modal reso chipfm catch sculpt; do [ -f "$T/console/mpc/lib$m.so" ] && cp "$T/console/mpc/lib$m.so" "$T/console/pi-app/schwung/modules/$m/dsp.so"; done     # (MODAL, RESO, CHIPFM, CATCH)
 [ -f "$T/console/mpc/vst2fx.so" ] && { cp "$T/console/mpc/vst2fx.so" "$T/console/pi-app/schwung/modules/stompbox/vst2fx.so"; cp "$T/console/mpc/vst2fx.so" "$T/console/pi-app/schwung/modules/guitar/dsp.so"; }     # (the VST2 plugin host: STOMPBOX in the insert list, and the GUITAR instrument)
 if [ -f "$T/console/mpc/vst2fx.so" ]; then             # every plug-in module gets the host (an effect: vst2fx.so; an instrument: dsp.so)
   for m in "$T"/console/pi-app/schwung/modules/*/; do

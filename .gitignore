@@ -20,5 +20,6 @@ console/pi-app/schwung/modules/modal/dsp*.so
 console/pi-app/schwung/modules/reso/dsp*.so
 console/pi-app/schwung/modules/chipfm/dsp*.so
 console/pi-app/schwung/modules/catch/dsp*.so
+console/pi-app/schwung/modules/sculpt/dsp*.so
 console/pi-app/schwung/libschwunghost.so
 console/pi-app/drums/snap/libsnap*.so

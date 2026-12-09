@@ -406,6 +406,12 @@ def _add_native():
         MODULES.append({"id": mid, "title": title, "kind": "synth", "license": licence, "repo": "", "commit": "included",
                         "json": "module.json", "build": [], "prebuilt": True})
         BY_ID[mid] = MODULES[-1]
+    folder = os.path.join(here, "modules", "sculpt")                 # SCULPT: a sample as a cloud of grains (Clouds), played in pitch
+    if "sculpt" not in BY_ID and os.path.exists(os.path.join(folder, "dsp.so")) and os.path.exists(os.path.join(folder, "module.json")):
+        MODULES.append({"id": "sculpt", "title": "SCULPT", "kind": "synth", "license": "MIT (Clouds)", "repo": "", "commit": "included",
+                        "json": "module.json", "build": [], "prebuilt": True,
+                        "sample_key": "sample"})               # (its sample is chosen in the sample browser: push the wheel)
+        BY_ID["sculpt"] = MODULES[-1]
     folder = os.path.join(here, "modules", "catch")                  # CATCH: 16 pads that sample (a drum-style instrument that plays the audio input)
     if "catch" not in BY_ID and os.path.exists(os.path.join(folder, "dsp.so")) and os.path.exists(os.path.join(folder, "module.json")):
         MODULES.append({"id": "catch", "title": "CATCH", "kind": "drums", "list_as": "synth", "license": "Console", "repo": "", "commit": "included",

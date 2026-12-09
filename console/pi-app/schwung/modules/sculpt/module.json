@@ -1,0 +1,7 @@
+{
+  "id": "sculpt",
+  "name": "Sculpt",
+  "description": "A sample turned into a cloud of grains, played in pitch from the pads (Clouds' granular engine)",
+  "dsp": "dsp.so",
+  "component_type": "sound_generator"
+}

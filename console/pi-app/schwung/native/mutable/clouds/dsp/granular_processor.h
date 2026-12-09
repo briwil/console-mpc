@@ -83,6 +83,11 @@ class GranularProcessor {
 
   void Process(ShortFrame* input, ShortFrame* output, size_t size);
   void Prepare();
+
+  // Console (SCULPT): fills the recording buffer with a whole sample (16-bit, stereo; Prepare() first, buffers
+  // sized to fit it), and a gain on the grains before the feedback and the reverb (the reverb keeps ringing).
+  void LoadSample(const float* l, const float* r, int32_t n);
+  float grain_gain = 1.0f;
   
   inline Parameters* mutable_parameters() {
     return &parameters_;
@@ -171,6 +176,7 @@ class GranularProcessor {
   bool reset_buffers_;
   float freeze_lp_;
   float dry_wet_;
+  float grain_gain_ = 0.0f;
   
   void* buffer_[2];
   size_t buffer_size_[2];
