@@ -353,7 +353,8 @@ static void tape_cycle(int n) {
         if (m > limit - tpos) m = limit - tpos;
         if (m <= 0) {
             if (loop_on && loop_b > loop_a && tpos >= loop_b && limit == loop_b) { tpos = loop_a; continue; }
-            playing = recording = 0;                                      /* the end of the tape */
+            if (!recording && tpos > 0) { tpos = 0; continue; }          /* the end of the tape, playing: round to the start (the instruments go on) */
+            playing = recording = 0;                                      /* the end of the tape while recording: stop */
             break;
         }
         tape_stretch(done, (int)m, tpos);
