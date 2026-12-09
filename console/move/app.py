@@ -255,6 +255,13 @@ class MoveBoard:
                 vel = pad_velocity(T, vel)                 # PADS page: touch (with a curve) or a fixed velocity
             if T.msyn.active() and T.msyn.pad(p, vel):
                 return                                     # a setting of selected steps, not a note
+            d = e.drums
+            if hasattr(d, "rec_pad") and T.drum_page and not T.seq_page:      # SCULPT, SOURCE RECORD: an empty one catches the input
+                say = d.rec_pad(bool(vel), erase=bool(getattr(T, "_erase_held", False)))
+                if say is not None:
+                    if say:
+                        T.say(say, 2)
+                    return
             if vel:
                 seq = e.seqs.get(mid)
                 try:

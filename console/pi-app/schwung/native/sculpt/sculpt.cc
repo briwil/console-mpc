@@ -1,6 +1,7 @@
 /* SCULPT: an S-4-style instrument for Console built on Clouds (Mutable Instruments, MIT): a sample becomes a cloud of
- * grains that the pads play in pitch. Step 1: the source is a sample from the library (push the wheel on its first
- * page); the cloud's settings, its mode (GRANULAR, STRETCH, LOOPING) and a short envelope on the pads.
+ * grains that the pads play in pitch. SOURCE: SAMPLE (from the library: push the wheel on its first page), RECORD (hold a
+ * pad: the audio input is caught, as in CATCH; ERASE + a pad clears it), LIVE (the input, sculpted as it comes in: it
+ * plays all the time, the pads transpose it) or CATCH (a CATCH pad's take, picked with CATCH PAD).
  *
  * Clouds runs at 32 kHz in blocks of 32 frames, stereo, 16-bit. Its recording buffer is sized to the sample and filled
  * with it once (LoadSample, a small addition to Clouds), then frozen: POSITION moves through the sample. The pads open
@@ -17,6 +18,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <sys/stat.h>
 
 namespace {
 
@@ -96,6 +98,25 @@ static bool read_wav(const std::string &file, std::vector<float> &L, std::vector
     return true;
 }
 
+static void write_wav(const std::string &file, const std::vector<int16_t> &d)
+{
+    std::string tmp = file + ".tmp";
+    for (size_t k = 1; k < file.size(); ++k)                  // (mkdir -p)
+        if (file[k] == '/') { std::string dir = file.substr(0, k); mkdir(dir.c_str(), 0755); }
+    FILE *f = fopen(tmp.c_str(), "wb");
+    if (!f) return;
+    uint32_t bytes = (uint32_t)(d.size() * 2), rate = 44100, br = rate * 4, v32;
+    uint16_t v16;
+    fwrite("RIFF", 1, 4, f); v32 = 36 + bytes; fwrite(&v32, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f);
+    v32 = 16; fwrite(&v32, 4, 1, f); v16 = 1; fwrite(&v16, 2, 1, f); v16 = 2; fwrite(&v16, 2, 1, f);
+    fwrite(&rate, 4, 1, f); fwrite(&br, 4, 1, f); v16 = 4; fwrite(&v16, 2, 1, f); v16 = 16; fwrite(&v16, 2, 1, f);
+    fwrite("data", 1, 4, f); fwrite(&bytes, 4, 1, f); fwrite(d.data(), 2, d.size(), f);
+    fclose(f);
+    rename(tmp.c_str(), file.c_str());
+}
+
+enum Source { SRC_SAMPLE, SRC_RECORD, SRC_LIVE, SRC_CATCH };
+
 class Sculpt : public Synth {
 public:
     Sculpt()
@@ -108,13 +129,15 @@ public:
         knob("spread", "SPREAD", 0.5f);
         knob("feedback", "FEEDBACK", 0.f);
         knob("reverb", "REVERB", 0.3f);
-        menu("mode", "MODE", {"GRANULAR", "STRETCH", "LOOPING"});
+        menu("source", "SOURCE", {"SAMPLE", "RECORD", "LIVE", "CATCH"});
+        menu("mode", "MODE", {"GRANULAR", "STRETCH", "LOOPING", "SPECTRAL"});
+        whole("catchpad", "CATCH PAD", 1, 1, 16);
         knob("level", "LEVEL", 0.8f);
         page("SAMPLE", {"position", "size", "tune", "density", "texture", "spread", "feedback", "reverb"});
-        page("MORE", {"mode", "level"});
+        page("MORE", {"source", "mode", "catchpad", "level"});
         finish();
-
-        init_processor(default_big_, sizeof default_big_, default_small_, sizeof default_small_);
+        source_i_ = index("source");
+        init_processor(default_big_, sizeof default_big_, default_small_, sizeof default_small_, false);
     }
 
     ~Sculpt() override
@@ -138,47 +161,57 @@ public:
         if (n_ == 0) gate_ = false;
         else note_ = (float)held_[n_ - 1];
     }
-    void all_off() override { n_ = 0; gate_ = false; }
+    void all_off() override
+    {
+        n_ = 0; gate_ = false;
+        std::lock_guard<std::mutex> g(mu_);
+        if (recording_) stop_recording();
+    }
     void bend(float st) override { bend_ = st; }
 
-    /* "sample": a file to load (Console's sample browser sets it, as for MrSample) */
+    void changed(int index) override
+    {
+        if (index == source_i_) source_changed();
+    }
+
+    /* sample: the library file (SOURCE SAMPLE). ui_take: where the RECORD take lives (the project's folder). ui_file: a file
+       to use now (a CATCH pad's take). ui_recstart / ui_recstop: RECORD. ui_erase: the take off. */
     void extra_set(const char *key, const char *text) override
     {
-        if (strcmp(key, "sample") != 0) return;
-        std::string path = text ? text : "";
-        {
+        std::string t = text ? text : "";
+        if (!strcmp(key, "sample")) {
+            { std::lock_guard<std::mutex> g(mu_); if (t == sample_) return; sample_ = t; }
+            if (src() == SRC_SAMPLE) load(t);
+        } else if (!strcmp(key, "ui_take")) {
+            { std::lock_guard<std::mutex> g(mu_); take_ = t; }
+            if (src() == SRC_RECORD) load(exists(t) ? t : "");
+        } else if (!strcmp(key, "ui_file")) {
+            if (src() == SRC_CATCH) load(t);
+        } else if (!strcmp(key, "ui_recstart")) {
             std::lock_guard<std::mutex> g(mu_);
-            if (path == path_) return;
-            path_ = path;
+            rec_.clear();
+            rec_.reserve(44100 * 2 * 4);
+            recording_ = true;
+        } else if (!strcmp(key, "ui_recstop")) {
+            std::lock_guard<std::mutex> g(mu_);
+            if (recording_) stop_recording();
+        } else if (!strcmp(key, "ui_erase")) {
+            std::string take;
+            { std::lock_guard<std::mutex> g(mu_); take = take_; recording_ = false; rec_.clear(); }
+            if (!take.empty()) remove(take.c_str());
+            load("");
         }
-        if (loader_.joinable()) loader_.join();
-        if (path.empty()) {
-            std::lock_guard<std::mutex> g(mu_);
-            clear_ = true;
-            return;
-        }
-        loader_ = std::thread([this, path] {
-            std::unique_ptr<Loaded> s(new Loaded);
-            s->path = path;
-            if (!read_wav(path, s->l, s->r)) {
-                fprintf(stderr, "SCULPT: can't read %s\n", path.c_str());
-                return;
-            }
-            size_t per = (s->l.size() + ::kInterpolationTail + 64) * 2;   // 16-bit, one channel
-            per = (per + 3) & ~(size_t)3;
-            s->small.assign(per, 0);
-            s->big.assign(per + WORKSPACE, 0);
-            std::lock_guard<std::mutex> g(mu_);
-            if (path == path_) ready_ = std::move(s);
-        });
     }
     int extra_get(const char *key, char *buf, int len) override
     {
         std::string s;
         {
             std::lock_guard<std::mutex> g(mu_);
-            if (!strcmp(key, "sample")) s = path_;
-            else if (!strcmp(key, "ui_secs")) { char t[32]; snprintf(t, sizeof t, "%.2f", cur_ ? cur_->l.size() / CLOUDS_RATE : 0.f); s = t; }
+            char t[32];
+            if (!strcmp(key, "sample")) s = sample_;
+            else if (!strcmp(key, "ui_secs")) { snprintf(t, sizeof t, "%.2f", cur_ ? cur_->l.size() / CLOUDS_RATE : 0.f); s = t; }
+            else if (!strcmp(key, "ui_full")) s = (cur_ || ready_ || busy_) ? "1" : "0";
+            else if (!strcmp(key, "ui_rec")) { snprintf(t, sizeof t, "%.2f", recording_ ? rec_.size() / 2 / 44100.f : -1.f); s = t; }
             else return -1;
         }
         int n = (int)std::min((size_t)len - 1, s.size());
@@ -190,40 +223,137 @@ public:
     void render(float *l, float *r, int n) override
     {
         take_new_sample();
+        const int16_t *in = (nm::g_host && nm::g_host->mapped_memory)
+            ? (const int16_t *)(nm::g_host->mapped_memory + nm::g_host->audio_in_offset) : nullptr;
+        if (in) {
+            std::unique_lock<std::mutex> g(mu_, std::try_to_lock);
+            if (g.owns_lock() && recording_) {
+                rec_.insert(rec_.end(), in, in + 2 * n);
+                if (rec_.size() / 2 >= (size_t)(MAX_SECONDS * 44100)) stop_recording();
+            }
+        }
+        live_ = src() == SRC_LIVE;
+        if (live_ && in) {                                         // the input for Clouds (LIVE): kept until it is used
+            for (int i = 0; i < n && fifo_n_ < FIFO; ++i) {
+                fifo_[2 * fifo_n_] = in[2 * i] / 32768.f;
+                fifo_[2 * fifo_n_ + 1] = in[2 * i + 1] / 32768.f;
+                ++fifo_n_;
+            }
+        }
         const float lvl = v("level");
         rs_.run(CLOUDS_RATE, l, r, n, [&](float *a, float *b) { refill(a, b); });
         for (int i = 0; i < n; ++i) { l[i] *= lvl; r[i] *= lvl; }
     }
 
 private:
+    static constexpr int FIFO = 4096;
     clouds::GranularProcessor p_;
-    uint8_t default_big_[118784] = {}, default_small_[65408] = {};   // (until a sample is loaded)
+    uint8_t default_big_[118784] = {}, default_small_[65408] = {};   // (until a sample is loaded, and for LIVE)
     std::unique_ptr<Loaded> cur_, ready_;
-    bool clear_ = false;
-    std::string path_;
+    bool clear_ = false, recording_ = false, busy_ = false, live_ = false, was_live_ = false;
+    std::string sample_, take_, want_;
+    std::vector<int16_t> rec_;
     std::mutex mu_;
     std::thread loader_;
     nm::Resample<BLOCK> rs_;
     clouds::ShortFrame in_[BLOCK] = {}, out_[BLOCK] = {};
+    float fifo_[2 * FIFO];
+    int fifo_n_ = 0;
+    double fifo_pos_ = 0.0;
     uint8_t held_[16];
-    int n_ = 0;
+    int n_ = 0, source_i_ = 0;
     bool gate_ = false;
     float note_ = 60.f, vel_ = 0.8f, bend_ = 0.f, env_ = 0.f;
 
-    void init_processor(void *big, size_t big_n, void *small, size_t small_n)
+    int src() { return std::max(0, std::min(3, (int)v("source"))); }
+    static bool exists(const std::string &p) { struct stat st; return !p.empty() && stat(p.c_str(), &st) == 0; }
+
+    void source_changed()
+    {
+        switch (src()) {
+        case SRC_SAMPLE: { std::string s; { std::lock_guard<std::mutex> g(mu_); s = sample_; } load(s); break; }
+        case SRC_RECORD: { std::string t; { std::lock_guard<std::mutex> g(mu_); t = take_; } load(exists(t) ? t : ""); break; }
+        default: load(""); break;                                  // LIVE: the input; CATCH: Console sends the pad's file
+        }
+    }
+
+    /* the take (rec_, 44.1 kHz) becomes the source: the loading thread writes it to its file and makes it ready */
+    void stop_recording()
+    {
+        recording_ = false;
+        if (rec_.size() / 2 < 44100 / 4) { rec_.clear(); return; }     // a quick tap: nothing kept
+        std::vector<int16_t> take;
+        take.swap(rec_);
+        std::string file = take_;
+        want_ = file.empty() ? std::string("(take)") : file;
+        busy_ = true;
+        if (loader_.joinable()) loader_.detach();
+        std::string want = want_;
+        loader_ = std::thread([this, take = std::move(take), file, want]() mutable {
+            if (!file.empty()) write_wav(file, take);
+            std::unique_ptr<Loaded> s(new Loaded);
+            size_t frames = take.size() / 2, n = (size_t)(frames * CLOUDS_RATE / 44100.0);
+            s->l.resize(n); s->r.resize(n);
+            for (size_t k = 0; k < n; ++k) {
+                double at = k * 44100.0 / CLOUDS_RATE;
+                size_t i = (size_t)at, j = std::min(i + 1, frames - 1);
+                float t = (float)(at - i);
+                s->l[k] = (take[2 * i] + (take[2 * j] - take[2 * i]) * t) / 32768.f;
+                s->r[k] = (take[2 * i + 1] + (take[2 * j + 1] - take[2 * i + 1]) * t) / 32768.f;
+            }
+            ready(std::move(s), want);
+        });
+    }
+
+    void ready(std::unique_ptr<Loaded> s, const std::string &want)
+    {
+        size_t per = (s->l.size() + ::kInterpolationTail + 64) * 2;   // 16-bit, one channel
+        per = (per + 3) & ~(size_t)3;
+        s->small.assign(per, 0);
+        s->big.assign(per + WORKSPACE, 0);
+        std::lock_guard<std::mutex> g(mu_);
+        busy_ = false;
+        if (want == want_) ready_ = std::move(s);
+    }
+
+    /* a file becomes the source ("": none) */
+    void load(const std::string &path)
+    {
+        {
+            std::lock_guard<std::mutex> g(mu_);
+            want_ = path;
+            if (path.empty()) { clear_ = true; ready_.reset(); busy_ = false; return; }
+            busy_ = true;
+        }
+        if (loader_.joinable()) loader_.detach();
+        loader_ = std::thread([this, path] {
+            std::unique_ptr<Loaded> s(new Loaded);
+            s->path = path;
+            if (!read_wav(path, s->l, s->r)) {
+                fprintf(stderr, "SCULPT: can't read %s\n", path.c_str());
+                std::lock_guard<std::mutex> g(mu_);
+                if (want_ == path) { busy_ = false; clear_ = true; }
+                return;
+            }
+            ready(std::move(s), path);
+        });
+    }
+
+    void init_processor(void *big, size_t big_n, void *small, size_t small_n, bool live)
     {
         memset((void *)&p_, 0, sizeof p_);                   // (the firmware relies on zeroed static memory: silence_ and the rest)
         p_.Init(big, big_n, small, small_n);
         p_.set_quality(0);                                   // stereo, 16-bit
-        p_.set_playback_mode(mode());
+        p_.set_playback_mode(mode(live));
         p_.Prepare();
     }
 
-    clouds::PlaybackMode mode()
+    clouds::PlaybackMode mode(bool live)
     {
-        static const clouds::PlaybackMode m[3] = {clouds::PLAYBACK_MODE_GRANULAR, clouds::PLAYBACK_MODE_STRETCH,
-                                                  clouds::PLAYBACK_MODE_LOOPING_DELAY};
-        int k = std::max(0, std::min(2, (int)v("mode")));
+        static const clouds::PlaybackMode m[4] = {clouds::PLAYBACK_MODE_GRANULAR, clouds::PLAYBACK_MODE_STRETCH,
+                                                  clouds::PLAYBACK_MODE_LOOPING_DELAY, clouds::PLAYBACK_MODE_SPECTRAL};
+        int k = std::max(0, std::min(3, (int)v("mode")));
+        if (k == 3 && !live) k = 0;                          // (SPECTRAL works on the input as it comes: LIVE only)
         return m[k];
     }
 
@@ -231,36 +361,62 @@ private:
     {
         std::unique_lock<std::mutex> g(mu_, std::try_to_lock);
         if (!g.owns_lock()) return;
-        if (clear_) {
+        bool live = src() == SRC_LIVE;
+        if (clear_ || live != was_live_) {
             clear_ = false;
+            was_live_ = live;
             cur_.reset();
-            init_processor(default_big_, sizeof default_big_, default_small_, sizeof default_small_);
+            init_processor(default_big_, sizeof default_big_, default_small_, sizeof default_small_, live);
         }
-        if (!ready_) return;
+        if (!ready_ || live) return;
         cur_ = std::move(ready_);
-        init_processor(cur_->big.data(), cur_->big.size(), cur_->small.data(), cur_->small.size());
+        init_processor(cur_->big.data(), cur_->big.size(), cur_->small.data(), cur_->small.size(), false);
         p_.LoadSample(cur_->l.data(), cur_->r.data(), (int32_t)cur_->l.size());
     }
 
     void refill(float *a, float *b)
     {
-        p_.set_playback_mode(mode());
+        const bool live = live_;
+        if (live) {                                          // 32 frames of the input at 32 kHz (from 44.1 kHz)
+            const double step = 44100.0 / CLOUDS_RATE;
+            for (int i = 0; i < BLOCK; ++i) {
+                int k = (int)fifo_pos_;
+                float t = (float)(fifo_pos_ - k), l = 0.f, r = 0.f;
+                if (k + 1 < fifo_n_) {
+                    l = fifo_[2 * k] + (fifo_[2 * k + 2] - fifo_[2 * k]) * t;
+                    r = fifo_[2 * k + 1] + (fifo_[2 * k + 3] - fifo_[2 * k + 1]) * t;
+                }
+                in_[i].l = (int16_t)std::max(-32767.f, std::min(32767.f, l * 32767.f));
+                in_[i].r = (int16_t)std::max(-32767.f, std::min(32767.f, r * 32767.f));
+                fifo_pos_ += step;
+            }
+            int used = std::min((int)fifo_pos_, fifo_n_);
+            if (used > 0) {
+                memmove(fifo_, fifo_ + 2 * used, sizeof(float) * 2 * (size_t)(fifo_n_ - used));
+                fifo_n_ -= used;
+                fifo_pos_ -= used;
+            }
+        } else {
+            memset(in_, 0, sizeof in_);
+        }
+        p_.set_playback_mode(mode(live));
         p_.Prepare();
         clouds::Parameters *q = p_.mutable_parameters();
         q->position = v("position");
         q->size = v("size");
-        q->pitch = std::max(-48.f, std::min(48.f, note_ - 60.f + v("tune") + bend_));
+        float transpose = live ? (n_ ? note_ - 60.f : 0.f) : note_ - 60.f;
+        q->pitch = std::max(-48.f, std::min(48.f, transpose + v("tune") + bend_));
         q->density = v("density");
         q->texture = v("texture");
         q->dry_wet = 1.f;
         q->stereo_spread = v("spread");
         q->feedback = v("feedback");
         q->reverb = v("reverb");
-        q->freeze = true;                                    // (the buffer holds the sample: nothing is recorded over it)
+        q->freeze = !live;                                   // (a sample is in the buffer: nothing is recorded over it)
         q->trigger = false;
         q->gate = gate_;
-        // the pads: a quick attack, a short release on the grains (the reverb rings on)
-        const float target = gate_ && cur_ ? vel_ : 0.f;
+        // the pads: a quick attack, a short release on the grains (the reverb rings on). LIVE: always on.
+        const float target = live ? 1.f : (gate_ && cur_ ? vel_ : 0.f);
         const float k = target > env_ ? 0.15f : 0.01f;     // per 1 ms block: ~6 ms up, ~100 ms down
         env_ += (target - env_) * k;
         p_.grain_gain = env_;

@@ -1184,8 +1184,113 @@ class Catch(Module):
         return k % len(self._scale()) == 0
 
 
+class Sculpt(SynthModule):
+    """SCULPT (native/sculpt/sculpt.cc): a sound turned into a cloud of grains (Clouds), played in pitch. Its SOURCE: SAMPLE
+    (the library, push the wheel), RECORD (hold a pad: the input is caught; ERASE + a pad clears it; the take is
+    <project>/sculpt/take.wav), LIVE (the input as it comes in) or CATCH (CATCH PAD's take, from the project's catch/ folder)."""
+    wake_input = True               # RECORD and LIVE read the audio input: the core feeds it and never lets it sleep
+    SOURCES = ("SAMPLE", "RECORD", "LIVE", "CATCH")
+
+    def __init__(self, mid):
+        super().__init__(mid)
+        self._take = None
+        self._recording = False
+
+    def _cmd(self, key, value):
+        with self._lock:
+            self._pending.append(("raw", key, value))
+
+    def source(self):
+        i = self.index.get("source")
+        k = int(self.values[i]) if i is not None else 0
+        return self.SOURCES[max(0, min(len(self.SOURCES) - 1, k))]
+
+    def _project(self):
+        eng = CATCH["engine"]
+        try:
+            return eng.project_dir if eng is not None else None
+        except Exception:               # noqa: BLE001
+            return None
+
+    def _bind(self):
+        """Tell the module where its RECORD take lives (the project's folder; it moves when an unnamed project is named)."""
+        d = self._project()
+        take = os.path.join(d, "sculpt", "take.wav") if d else ""
+        if take != self._take:
+            self._take = take
+            self._cmd("ui_take", take)
+
+    def _catch_file(self):
+        """CATCH PAD's take as a file (CATCH writes what it has first)."""
+        d = self._project()
+        i = self.index.get("catchpad")
+        pad = int(self.get_param(i)) + 1 if i is not None else 1
+        if not d:
+            return ""
+        try:
+            eng = CATCH["engine"]
+            m = eng.drums._machines.get("catch") if eng is not None else None
+            if m is not None:
+                m.kit()
+                m.wait_saved(3.0)
+        except Exception as ex:         # noqa: BLE001
+            print("SCULPT: CATCH save:", ex, flush=True)
+        f = os.path.join(d, "catch", "pad%02d.wav" % pad)
+        return f if os.path.exists(f) else ""
+
+    def _apply_source(self):
+        self._bind()
+        if self.source() == "CATCH":
+            self._cmd("ui_file", self._catch_file())
+
+    def set_param(self, index, value):
+        super().set_param(index, value)
+        if index in (self.index.get("source"), self.index.get("catchpad")):
+            self._apply_source()
+
+    def kit(self):
+        self._bind()
+        return super().kit()
+
+    def load_kit(self, values):
+        super().load_kit(values)
+        self._take = None
+        self._apply_source()
+
+    # ------------------------------------------------------------ RECORD: the pads catch the input
+    def full(self):
+        return (self._seq.get("ui_full") or "0") == "1"
+
+    def rec_pad(self, down, erase=False):
+        """A pad on its sound page with SOURCE RECORD. Returns what the screen says, or None to play the pad as a note."""
+        if self.source() != "RECORD":
+            return None
+        if erase:
+            if down:
+                self._recording = False
+                self._cmd("ui_erase", "1")
+                return "CLEARED"
+            return ""
+        if down and not self._recording and not self.full():
+            self._bind()
+            self._recording = True
+            self._rec_t = time.monotonic()
+            self._cmd("ui_recstart", "1")
+            return "RECORDING"
+        if not down and self._recording:
+            self._recording = False
+            self._cmd("ui_recstop", "1")
+            return "TOO SHORT" if time.monotonic() - getattr(self, "_rec_t", 0.0) < 0.25 else "CAUGHT"
+        return None
+
+    def recording(self):
+        return self._recording
+
+
 def make(mid):
     """The instrument for a module id: a drum machine or a synth."""
     if mid == "catch":
         return Catch(mid)
+    if mid == "sculpt":
+        return Sculpt(mid)
     return SynthModule(mid) if catalog.BY_ID[mid]["kind"] == "synth" else Module(mid)
