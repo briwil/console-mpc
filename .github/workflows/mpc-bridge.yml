@@ -23,10 +23,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        continue-on-error: true
         run: |
-          # (the package server is sometimes unreachable: give up after 4 minutes and use the binaries committed in bridge/prebuilt)
-          timeout 240 bash -c '
+          # (the package server is sometimes slow: up to 15 minutes. Without the compilers the build fails, and the last good bridge stays
+          #  published: the old binaries in bridge/prebuilt were once used instead and put an old start-up menu and bridge on the Sample)
+          timeout 900 bash -c '
             sudo apt-get -o Acquire::Retries=2 update && sudo apt-get -o Acquire::Retries=2 install -y clang lld llvm gcc-aarch64-linux-gnu g++-aarch64-linux-gnu || exit 1
             for t in nm strip; do sudo ln -sf "$(ls /usr/bin/llvm-$t-* | head -n 1)" /usr/local/bin/llvm-$t; done
             command -v ld.lld >/dev/null || sudo ln -sf "$(ls /usr/bin/ld.lld-* | head -n 1)" /usr/local/bin/ld.lld
@@ -36,8 +36,7 @@ jobs:
           if command -v clang >/dev/null && command -v ld.lld >/dev/null; then
             cd bridge && ./build.sh
           else
-            echo "no compiler: using the binaries committed in bridge/prebuilt"
-            cp bridge/prebuilt/libjack_mpc.so bridge/prebuilt/bridge_demo bridge/prebuilt/bootmenu bridge/prebuilt/panelsniff.so bridge/prebuilt/vst2fx.so bridge/
+            echo "no compiler: stopping (nothing is published)"; exit 1
           fi
       - name: Sound core and module host (aarch64; the Sample runs glibc 2.39)
         run: |
@@ -47,7 +46,7 @@ jobs:
             aarch64-linux-gnu-gcc -O2 -shared -fPIC -o bridge/libsampler.so console/pi-app/drums/sampler/sampler.c -lm
             ls -l bridge/libconsolecore.so bridge/libschwunghost.so bridge/libsampler.so
           else
-            echo "no aarch64 compiler: the card keeps the sound core and module host from the libs release (no GUITAR input)"
+            echo "no aarch64 compiler: the card keeps the sound core and module host from the libs release (no GUITAR input)"; exit 1
           fi
       - name: CYC drum engines (aarch64, C++17; the C++ runtime is built in, the Sample may not have it)
         run: |
@@ -55,7 +54,7 @@ jobs:
             (cd console/pi-app/drums/cyc && aarch64-linux-gnu-g++ -std=c++17 -O2 -mtune=cortex-a55 -shared -fPIC -w -I. -static-libstdc++ -static-libgcc -o ../../../../bridge/libcyc.so glue_cyc.cpp)
             ls -l bridge/libcyc.so
           else
-            echo "no aarch64 C++ compiler: the card has no CYC"
+            echo "no aarch64 C++ compiler: the card has no CYC"; exit 1
           fi
       - name: SNAP drum kit (aarch64, C++17; Peaks' drum voices)
         run: |
@@ -64,7 +63,7 @@ jobs:
             aarch64-linux-gnu-g++ -std=c++17 -O2 -mtune=cortex-a55 -shared -fPIC -w -DTEST -I$M -static-libstdc++ -static-libgcc -o bridge/libsnap.so console/pi-app/drums/snap/glue_snap.cpp $M/stmlib/dsp/*.cc $M/stmlib/utils/*.cc $M/peaks/resources.cc $M/peaks/drums/*.cc
             ls -l bridge/libsnap.so
           else
-            echo "no aarch64 C++ compiler: the card has no SNAP"
+            echo "no aarch64 C++ compiler: the card has no SNAP"; exit 1
           fi
       - name: Console's own sound modules MODAL, RESO, CHIPFM, CATCH, SCULPT (aarch64, C++17)
         run: |
@@ -72,7 +71,7 @@ jobs:
             sh console/pi-app/schwung/native/build.sh aarch64-linux-gnu-g++ "$PWD/bridge" -mtune=cortex-a55 -static-libstdc++ -static-libgcc
             ls -l bridge/libmodal.so bridge/libreso.so bridge/libchipfm.so bridge/libcatch.so bridge/libsculpt.so
           else
-            echo "no aarch64 C++ compiler: the card has no MODAL, RESO, CHIPFM, CATCH or SCULPT"
+            echo "no aarch64 C++ compiler: the card has no MODAL, RESO, CHIPFM, CATCH or SCULPT"; exit 1
           fi
       - name: Speed test library (Clouds, for tools/bench)
         run: |
@@ -81,7 +80,7 @@ jobs:
             aarch64-linux-gnu-g++ -std=c++17 -O2 -mtune=cortex-a55 -shared -fPIC -w -DTEST -fvisibility=hidden -I$M -static-libstdc++ -static-libgcc -o bridge/libcloudsbench.so tools/bench/cloudsbench.cc $M/clouds/dsp/*.cc $M/clouds/dsp/pvoc/*.cc $M/clouds/resources.cc $M/stmlib/dsp/units.cc $M/stmlib/dsp/atan.cc $M/stmlib/utils/random.cc
             ls -l bridge/libcloudsbench.so
           else
-            echo "no aarch64 C++ compiler: no speed test library"
+            echo "no aarch64 C++ compiler: no speed test library"; exit 1
           fi
       - name: Screen text in C (aarch64)
         run: |
@@ -89,7 +88,7 @@ jobs:
             aarch64-linux-gnu-gcc -O2 -shared -fPIC -o bridge/libdrawtext.so mpcui/drawtext.c
             ls -l bridge/libdrawtext.so
           else
-            echo "no aarch64 compiler: the screen text stays in numpy"
+            echo "no aarch64 compiler: the screen text stays in numpy"; exit 1
           fi
       - name: Host test of the VST2 effect host (a fake plugin)
         run: sh bridge/test/vst2fx.sh
