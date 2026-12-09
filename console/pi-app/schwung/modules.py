@@ -757,14 +757,8 @@ class SynthModule(Module):
     def kit(self):
         return list(self.values) + [self.SENDS_MARK] + list(self.fx_sends)
 
-    def load_kit(self, values):
-        values = list(values)
-        if len(values) >= 3 and values[-3] == self.SENDS_MARK:
-            self.fx_sends = [max(0, min(127, int(v))) for v in values[-2:]]
-            values = values[:-3]
-        else:
-            self.fx_sends = [0, 0]
-        super().load_kit(values)
+    # (load_kit: Module's, which reads the sends too. A copy here took them off first, so Module's then set them to 0: every synth's
+    #  REVERB and DELAY sends came back at 0 when a project was opened.)
 
     def set_send(self, kind, value):
         self.fx_sends[0 if kind == "reverb" else 1] = max(0, min(127, int(value)))
@@ -1248,11 +1242,33 @@ class Sculpt(SynthModule):
         if index in (self.index.get("source"), self.index.get("catchpad")):
             self._apply_source()
 
+    KEYS_MARK = -7                  # kit(): [..., SENDS_MARK, reverb, delay, KEYS_MARK, {key: position, "sample_file": path}]
+
     def kit(self):
+        """As any synth's, plus every setting by its name and the sample by its file: a newer SCULPT with its settings in another
+        order (or a sample library that changed) still gets them right."""
         self._bind()
-        return super().kit()
+        named = {p["key"]: self.values[i] for i, p in enumerate(self.params)}
+        si = self.sample_param_index
+        if si is not None and 0 < self.values[si] <= len(self.files):
+            named["sample_file"] = self.files[self.values[si] - 1]
+        return super().kit() + [self.KEYS_MARK, named]
 
     def load_kit(self, values):
+        values = list(values)
+        named = None
+        if self.KEYS_MARK in values[:-1] and isinstance(values[values.index(self.KEYS_MARK) + 1], dict):
+            k = values.index(self.KEYS_MARK)
+            named, values = values[k + 1], values[:k]
+        if named is not None:
+            sends = values[-3:] if len(values) >= 3 and values[-3] == self.SENDS_MARK else []
+            base = [int(named[p["key"]]) if isinstance(named.get(p["key"]), (int, float)) else self.init_values[i]
+                    for i, p in enumerate(self.params)]
+            si = self.sample_param_index
+            f = named.get("sample_file")
+            if si is not None and f:
+                base[si] = self.files.index(f) + 1 if f in self.files else 0
+            values = base + sends
         super().load_kit(values)
         self._take = None
         self._apply_source()
