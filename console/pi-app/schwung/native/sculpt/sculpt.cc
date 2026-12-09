@@ -119,6 +119,14 @@ static void write_wav(const std::string &file, const std::vector<int16_t> &d)
 
 enum Source { SRC_SAMPLE, SRC_RECORD, SRC_LIVE, SRC_CATCH };
 
+/* what a modulator can move (TARGET), by setting key */
+static const char *const TARGETS[] = {"position", "size", "tune", "density", "texture", "spread", "feedback", "mix", "cutoff", "reso",
+                                      "drive", "crush", "comp", "reverb", "decay", "tone", "width", "pan", "volume", "macro"};
+static const char *const TARGET_NAMES[] = {"POSITION", "SIZE", "PITCH", "DENSITY", "TEXTURE", "SPREAD", "FEEDBACK", "MIX", "CUTOFF", "RESO",
+                                           "DRIVE", "CRUSH", "COMP", "REVERB", "DECAY", "TONE", "WIDTH", "PAN", "VOLUME", "MACRO"};
+constexpr int NT = sizeof TARGETS / sizeof TARGETS[0];
+constexpr int MODS = 4;
+
 class Sculpt : public Synth {
 public:
     Sculpt()
@@ -157,7 +165,20 @@ public:
         page("SAMPLE", {"position", "size", "tune", "density", "texture", "spread", "feedback", "mix"});
         page("FILTER", {"cutoff", "reso", "tuned", "ftype", "drive", "crush", "comp", "level"});
         page("SPACE", {"reverb", "decay", "tone", "width", "attack", "release", "pan", "volume"});
+        // MOD 1-4: a shape (WAVE, RANDOM, FOLLOW the sound's loudness, ADSR from the pads), its rate, depth and target
+        static const int deftarget[MODS] = {0, 8, 1, 17};    // POSITION, CUTOFF, SIZE, PAN
+        for (int k = 0; k < MODS; ++k) {
+            char key[16];
+            snprintf(key, sizeof key, "m%dshape", k + 1);  menu(key, "SHAPE", {"WAVE", "RANDOM", "FOLLOW", "ADSR"});
+            snprintf(key, sizeof key, "m%drate", k + 1);   knob(key, "RATE", 0.3f);
+            snprintf(key, sizeof key, "m%ddepth", k + 1);  knob(key, "DEPTH", 0.f, -1.f, 1.f);
+            snprintf(key, sizeof key, "m%dtarget", k + 1);
+            menu(key, "TARGET", {"POSITION", "SIZE", "PITCH", "DENSITY", "TEXTURE", "SPREAD", "FEEDBACK", "MIX", "CUTOFF", "RESO",
+                                 "DRIVE", "CRUSH", "COMP", "REVERB", "DECAY", "TONE", "WIDTH", "PAN", "VOLUME", "MACRO"}, deftarget[k]);   // (TARGETS, in order)
+        }
         page("MORE", {"source", "mode", "catchpad", "macro", "freeze"});
+        page("MOD 1-2", {"m1shape", "m1rate", "m1depth", "m1target", "m2shape", "m2rate", "m2depth", "m2target"});
+        page("MOD 3-4", {"m3shape", "m3rate", "m3depth", "m3target", "m4shape", "m4rate", "m4depth", "m4target"});
         finish();
         source_i_ = index("source");
         reverb_.Init(reverb_buf_);
@@ -236,6 +257,7 @@ public:
             char t[32];
             if (!strcmp(key, "sample")) s = sample_;
             else if (!strcmp(key, "ui_secs")) { snprintf(t, sizeof t, "%.2f", cur_ ? cur_->l.size() / CLOUDS_RATE : 0.f); s = t; }
+            else if (!strcmp(key, "ui_mods")) { snprintf(t, sizeof t, "%.3f,%.3f,%.3f,%.3f", mod_[0], mod_[1], mod_[2], mod_[3]); s = t; }
             else if (!strcmp(key, "ui_full")) s = (cur_ || ready_ || busy_) ? "1" : "0";
             else if (!strcmp(key, "ui_rec")) { snprintf(t, sizeof t, "%.2f", recording_ ? rec_.size() / 2 / 44100.f : -1.f); s = t; }
             else return -1;
@@ -287,7 +309,10 @@ private:
     uint16_t reverb_buf_[16384] = {};
     clouds::FloatFrame fx_[BLOCK];
     stmlib::Svf svf_[2], bank_[8];                        // the filter (L, R); TUNED: 4 harmonics x L, R
-    float comp_env_ = 0.f, hold_l_ = 0.f, hold_r_ = 0.f;
+    float comp_env_ = 0.f, hold_l_ = 0.f, hold_r_ = 0.f, level_ = 0.f;
+    float modsum_[NT] = {}, mod_[MODS] = {}, phase_[MODS] = {}, rnd_from_[MODS] = {}, rnd_to_[MODS] = {}, follow_[MODS] = {}, adsr_[MODS] = {};
+    int stage_[MODS] = {};
+    bool last_gate_ = false;
     int hold_n_ = 0;
     float fifo_[2 * FIFO];
     int fifo_n_ = 0;
@@ -408,12 +433,71 @@ private:
 
     static float sq(float x) { return x * x; }
 
+    /* a setting with what the modulators add to it (PITCH: +-24 semitones at full depth) */
+    float e(const char *key)
+    {
+        for (int i = 0; i < NT; ++i)
+            if (!strcmp(TARGETS[i], key)) {
+                if (i == 2) return std::max(-48.f, std::min(48.f, v(key) + modsum_[i] * 24.f));
+                return std::max(0.f, std::min(1.f, v(key) + modsum_[i]));
+            }
+        return v(key);
+    }
+
+    /* the four modulators, once a block (1 ms) */
+    void modulate()
+    {
+        const float blk = BLOCK / CLOUDS_RATE;
+        for (float &m : modsum_) m = 0.f;
+        bool edge = gate_ && !last_gate_;
+        last_gate_ = gate_;
+        for (int k = 0; k < MODS; ++k) {
+            char key[16];
+            snprintf(key, sizeof key, "m%dshape", k + 1);  int shape = (int)v(key);
+            snprintf(key, sizeof key, "m%drate", k + 1);   float r = v(key);
+            snprintf(key, sizeof key, "m%ddepth", k + 1);  float d = v(key);
+            snprintf(key, sizeof key, "m%dtarget", k + 1); int t = std::max(0, std::min(NT - 1, (int)v(key)));
+            float hz = 0.05f * powf(2.f, r * 9.f);          // 0.05 Hz (20 s) up to 25 Hz
+            float &ph = phase_[k], val = 0.f;
+            switch (shape) {
+            case 0:                                          // WAVE: a sine
+                ph += hz * blk; if (ph >= 1.f) ph -= 1.f;
+                val = sinf(6.2831853f * ph);
+                break;
+            case 1:                                          // RANDOM: a new value each cycle, glided to
+                ph += hz * blk;
+                if (ph >= 1.f) { ph -= 1.f; rnd_from_[k] = rnd_to_[k]; rnd_to_[k] = (float)rand() / RAND_MAX * 2.f - 1.f; }
+                { float x = ph * ph * (3.f - 2.f * ph); val = rnd_from_[k] + (rnd_to_[k] - rnd_from_[k]) * x; }
+                break;
+            case 2: {                                        // FOLLOW: the sound's loudness (RATE: how quickly it follows)
+                float tau = 0.005f + (1.f - r) * 0.5f;
+                follow_[k] += (std::min(1.f, level_ * 4.f) - follow_[k]) * (1.f - expf(-blk / tau));
+                val = follow_[k];
+                break;
+            }
+            default: {                                       // ADSR: from the pads (RATE: faster)
+                float tm = 0.003f + sq(1.f - r) * 2.f;
+                if (edge) stage_[k] = 1;
+                if (!gate_) stage_[k] = stage_[k] ? 3 : 0;
+                float &a = adsr_[k];
+                if (stage_[k] == 1) { a += blk / tm; if (a >= 1.f) { a = 1.f; stage_[k] = 2; } }
+                else if (stage_[k] == 2) a += (0.6f - a) * (1.f - expf(-blk / tm));
+                else a += (0.f - a) * (1.f - expf(-blk / (tm * 2.f)));
+                val = a;
+                break;
+            }
+            }
+            mod_[k] = val;
+            modsum_[t] += d * val;
+        }
+    }
+
     /* FILTER: low / band / high with resonance; TUNED: four resonators on the playing note's harmonics instead */
     void filter(float transpose)
     {
-        const float cut = v("cutoff"), res = v("reso");
+        const float cut = e("cutoff"), res = e("reso");
         if ((int)v("tuned")) {
-            float note = 60.f + transpose + v("tune");
+            float note = 60.f + transpose + e("tune");
             float f0 = 440.f * powf(2.f, (note - 69.f) / 12.f) / CLOUDS_RATE;
             float q = 4.f + res * 60.f;
             for (int h = 0; h < 4; ++h) {
@@ -457,7 +541,7 @@ private:
     /* COLOR: DRIVE (soft clipping), CRUSH (fewer bits, a lower rate), COMP (squashed and made up) */
     void color(float m)
     {
-        const float drive = std::min(1.f, v("drive") + 0.25f * m), crush = v("crush"), comp = v("comp");
+        const float drive = std::min(1.f, e("drive") + 0.25f * m), crush = e("crush"), comp = e("comp");
         if (drive > 0.001f) {
             const float g = 1.f + drive * 24.f, make = 1.f / (1.f + drive * 3.f);
             for (int i = 0; i < BLOCK; ++i) {
@@ -494,16 +578,16 @@ private:
     /* SPACE: the reverb (Clouds' own, here after the filter and the color) and the stereo width */
     void space(float m)
     {
-        const float amt = std::min(1.f, v("reverb") + 0.4f * m);
+        const float amt = std::min(1.f, e("reverb") + 0.4f * m);
         if (amt > 0.001f) {
             reverb_.set_amount(amt * 0.6f);
             reverb_.set_diffusion(0.7f);
-            reverb_.set_time(0.35f + 0.63f * v("decay"));
+            reverb_.set_time(0.35f + 0.63f * e("decay"));
             reverb_.set_input_gain(0.2f);
-            reverb_.set_lp(0.3f + 0.67f * v("tone"));
+            reverb_.set_lp(0.3f + 0.67f * e("tone"));
             reverb_.Process(fx_, BLOCK);
         }
-        const float w = v("width");
+        const float w = e("width");
         if (w < 0.999f) {
             for (int i = 0; i < BLOCK; ++i) {
                 float mid = 0.5f * (fx_[i].l + fx_[i].r), side = 0.5f * (fx_[i].l - fx_[i].r) * w;
@@ -515,6 +599,7 @@ private:
 
     void refill(float *a, float *b)
     {
+        modulate();
         const bool live = live_;
         if (live) {                                          // 32 frames of the input at 32 kHz (from 44.1 kHz)
             const double step = 44100.0 / CLOUDS_RATE;
@@ -541,19 +626,19 @@ private:
         p_.set_playback_mode(mode(live));
         p_.Prepare();
         clouds::Parameters *q = p_.mutable_parameters();
-        q->position = v("position");
-        q->size = v("size");
+        q->position = e("position");
+        q->size = e("size");
         float transpose = live ? (n_ ? note_ - 60.f : 0.f) : note_ - 60.f;
-        q->pitch = std::max(-48.f, std::min(48.f, transpose + v("tune") + bend_));
-        q->density = v("density");
-        q->texture = v("texture");
-        q->stereo_spread = v("spread");
-        const float m = v("macro");                          // MACRO: denser, rougher, wider, more feedback and reverb at once
+        q->pitch = std::max(-48.f, std::min(48.f, transpose + e("tune") + bend_));
+        q->density = e("density");
+        q->texture = e("texture");
+        q->stereo_spread = e("spread");
+        const float m = e("macro");                          // MACRO: denser, rougher, wider, more feedback and reverb at once
         q->density = std::min(1.f, q->density + 0.3f * m);
         q->texture = std::min(1.f, q->texture + 0.3f * m);
         q->size = std::min(1.f, q->size + 0.2f * m);
-        q->dry_wet = v("mix");
-        q->feedback = std::min(1.f, v("feedback") + 0.3f * m);
+        q->dry_wet = e("mix");
+        q->feedback = std::min(1.f, e("feedback") + 0.3f * m);
         q->reverb = 0.f;                                     // (SCULPT's own reverb comes after the filter and the color)
         q->freeze = !live || (int)v("freeze");               // (a sample is in the buffer: nothing is recorded over it; LIVE: FREEZE holds it)
         q->trigger = false;
@@ -569,10 +654,11 @@ private:
             fx_[i].l = out_[i].l / 32768.f;
             fx_[i].r = out_[i].r / 32768.f;
         }
+        { float sum = 0.f; for (int i = 0; i < BLOCK; ++i) sum += fx_[i].l * fx_[i].l + fx_[i].r * fx_[i].r; level_ = sqrtf(sum / (2 * BLOCK)); }
         filter(transpose);
         color(m);
         space(m);
-        const float vol = v("volume") * v("level") * 3.2f, pan = v("pan");
+        const float vol = e("volume") * v("level") * 3.2f, pan = e("pan");
         const float gl = vol * cosf(pan * 1.5707963f) * 1.41421f, gr = vol * sinf(pan * 1.5707963f) * 1.41421f;
         for (int i = 0; i < BLOCK; ++i) {
             a[i] = fx_[i].l * gl;
