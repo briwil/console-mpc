@@ -20,7 +20,7 @@ PORT = 8737               # (not 8080: kept clear of anything of the Sample's ow
 
 def install(menu_mod):
     try:
-        sys.setswitchinterval(0.001)                     # (threads swap over more often, so the Pi's thread isn't kept waiting)
+        sys.setswitchinterval(0.0002)                     # (threads swap over more often, so the Pi's thread isn't kept waiting)
     except Exception:                                    # noqa: BLE001
         pass
     """Instead of nobigscreen.install: the real screen server, without its settings row."""
@@ -152,6 +152,8 @@ def wide_state():
     st["wide"] = getattr(n, "WIDE", "other") if n is not None else "other"
     st["frame_n"] = getattr(n, "_seq", 0) if n is not None else 0
     try:
+        if st["wide"] not in ("mixer", "make"):
+            raise KeyError                               # (the mixer's numbers: only where they're drawn)
         T = screenview._T
         e = T.engine
         st["mix"] = [{"n": i + 1, "name": (T.instp.title(e.slots[i]).upper()[:12] if e.slots[i] else ""),
@@ -178,7 +180,7 @@ def wide_state():
         st["extra_error"] = str(ex)[:100]
     try:
         s = st.get("sound")
-        if s and not s.get("error"):
+        if s and not s.get("error") and st["wide"] in ("sound", "lfo", "other"):
             v = _sculpt_view(screenview._T.engine.drums, s["pages"][s["tab"]])
             if v:
                 s["view"] = v
