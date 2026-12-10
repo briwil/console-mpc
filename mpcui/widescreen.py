@@ -19,6 +19,10 @@ PORT = 8737               # (not 8080: kept clear of anything of the Sample's ow
 
 
 def install(menu_mod):
+    try:
+        sys.setswitchinterval(0.001)                     # (threads swap over more often, so the Pi's thread isn't kept waiting)
+    except Exception:                                    # noqa: BLE001
+        pass
     """Instead of nobigscreen.install: the real screen server, without its settings row."""
     menu_mod.SETTINGS = nobigscreen._Settings(r for r in menu_mod.SETTINGS if r != "SCREEN")
     import os
@@ -142,6 +146,7 @@ def wide_state():
         st = screenview.state()
     except Exception as ex:                              # noqa: BLE001
         st = {"page": "tape", "error": str(ex)[:120]}
+    t_state = time.monotonic() - t0
     st.pop("screen", None)
     n = _native()
     st["wide"] = getattr(n, "WIDE", "other") if n is not None else "other"
@@ -179,6 +184,7 @@ def wide_state():
                 s["view"] = v
     except Exception:                                    # noqa: BLE001
         pass
+    st["parts"] = "state %d  rest %d" % (t_state * 1000, (time.monotonic() - t0 - t_state) * 1000)
     st["ms"] = round((time.monotonic() - t0) * 1000, 1)  # (how long this took on the Sample, for the Pi's debug line)
     return st
 

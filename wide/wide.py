@@ -1125,7 +1125,7 @@ def run():
         if DEBUG:
             dd = ImageDraw.Draw(im)
             dd.rectangle([400, 372, 880, 399], fill=(0, 0, 0), outline=(255, 255, 0))       # (a box of its own, over whatever is there)
-            dd.text((410, 380), "ask %dms (sample %dms)  draw %dms  %s" % (link.ms, (link.state or {}).get("ms", 0), ms_draw, link.state.get("wide") if link.state else "-"), fill=(255, 255, 0), font=F(14))
+            dd.text((410, 380), "ask %dms (sample %dms: %s)  draw %dms  %s" % (link.ms, (link.state or {}).get("ms", 0), (link.state or {}).get("parts", ""), ms_draw, link.state.get("wide") if link.state else "-"), fill=(255, 255, 0), font=F(14))
         screen.show(im)
         ms_draw = (time.monotonic() - t0) * 1000
         time.sleep(max(0.0, 1 / 30 - (time.monotonic() - t0)))
