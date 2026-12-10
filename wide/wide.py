@@ -642,7 +642,9 @@ def run():
             seen = taps.n
         im = render(link.state, link, lock, int(t0 * 2) % 4)
         if DEBUG:
-            ImageDraw.Draw(im).text((330, 388), "ask %dms  draw %dms  %s" % (link.ms, ms_draw, link.state.get("wide") if link.state else "-"), fill=(255, 255, 0))
+            dd = ImageDraw.Draw(im)
+            dd.rectangle([440, 372, 840, 399], fill=(0, 0, 0), outline=(255, 255, 0))       # (a box of its own, over whatever is there)
+            dd.text((450, 380), "ask %dms  draw %dms  %s" % (link.ms, ms_draw, link.state.get("wide") if link.state else "-"), fill=(255, 255, 0), font=F(14))
         screen.show(im)
         ms_draw = (time.monotonic() - t0) * 1000
         time.sleep(max(0.0, 1 / 30 - (time.monotonic() - t0)))
