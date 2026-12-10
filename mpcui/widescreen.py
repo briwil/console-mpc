@@ -121,6 +121,51 @@ def _sculpt_view(d, page):
 
 
 
+_wavefiles = {}
+
+
+def _file_view(d, T):
+    """MrSample's loaded sample / the Sampler pad's sample: its shape as 240 top and bottom values (what the Sample draws on the first page)."""
+    import numpy as np
+    path = None
+    si = getattr(d, "sample_param_index", None)
+    if si is not None:
+        v = d.get_param(si)
+        if 1 <= v <= len(d.files):
+            path = d.files[int(v) - 1]
+    elif hasattr(d, "wave_path"):
+        path = d.wave_path(T.drum_voice)
+    if not path:
+        return {"kind": "wave", "hi": [], "lo": []}
+    hit = _wavefiles.get(path)
+    if hit is None:
+        _wavefiles[path] = hit = {"kind": "wave", "hi": [], "lo": [], "wait": True}      # (read in the background: not on the state's time)
+
+        def work():
+            try:
+                import sampler
+                x = sampler.read_wav(path)
+                if x is None or not len(x):
+                    return
+                x = np.asarray(x, np.float32)
+                if x.ndim > 1:
+                    x = x.mean(axis=1)
+                n = 240
+                if len(x) < n:
+                    x = np.pad(x, (0, n - len(x)))
+                x = x[:len(x) // n * n].reshape(n, -1)
+                peak = max(1e-6, float(np.abs(x).max()))
+                _wavefiles[path] = {"kind": "wave", "hi": [int(round(max(0.0, float(v)) / peak * 100)) for v in x.max(axis=1)],
+                                    "lo": [int(round(max(0.0, -float(v)) / peak * 100)) for v in x.min(axis=1)]}
+            except Exception:                            # noqa: BLE001
+                _wavefiles[path] = {"kind": "wave", "hi": [], "lo": []}
+        import threading
+        threading.Thread(target=work, daemon=True, name="wide wave").start()
+    if len(_wavefiles) > 40:
+        _wavefiles.pop(next(iter(_wavefiles)))
+    return hit
+
+
 def _song_data(T):
     """The song page: every row (a pattern per instrument, played X times), the picked and the playing row."""
     sg = T.song
@@ -208,7 +253,11 @@ def wide_state():
     try:
         s = st.get("sound")
         if s and not s.get("error") and st["wide"] in ("sound", "lfo", "other"):
-            v = _sculpt_view(screenview._T.engine.drums, s["pages"][s["tab"]])
+            T = screenview._T
+            d = T.engine.drums
+            v = _sculpt_view(d, s["pages"][s["tab"]])
+            if v is None and s["tab"] == 0 and (getattr(d, "sample_param_index", None) is not None or hasattr(d, "wave_path")):
+                v = _file_view(d, T)
             if v:
                 s["view"] = v
     except Exception:                                    # noqa: BLE001
@@ -229,7 +278,12 @@ def _worker():
         t0 = time.monotonic()
         if t0 - _cache["asked"] < 3.0:
             try:
-                s = wide_state()
+                n = _cache.get("n", 0) + 1
+                _cache["n"] = n
+                if n % 60 == 0:
+                    s = _profiled()                      # (now and then: what the time goes on, written to a file)
+                else:
+                    s = wide_state()
                 _cache["at"] = (s.pop("_pos_at"), s.pop("_clock_at"))
                 _cache["body"] = json.dumps(s, separators=(",", ":")).encode()
             except Exception:                            # noqa: BLE001
@@ -237,6 +291,22 @@ def _worker():
             time.sleep(max(0.01, 1 / 15 - (time.monotonic() - t0)))
         else:
             time.sleep(0.2)
+
+
+def _profiled():
+    import cProfile
+    import io
+    import pstats
+    pr = cProfile.Profile()
+    s = pr.runcall(wide_state)
+    try:
+        out = io.StringIO()
+        pstats.Stats(pr, stream=out).sort_stats("cumulative").print_stats(18)
+        with open("/data/UserData/console/wide-prof.txt", "w") as fh:
+            fh.write("one state, %d ms (%s)\n" % (s.get("ms", 0), s.get("wide")) + out.getvalue())
+    except Exception:                                    # noqa: BLE001
+        pass
+    return s
 
 
 def _latest():

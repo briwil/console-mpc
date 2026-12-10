@@ -319,6 +319,16 @@ def draw_view(p, v, x, y, w, h):
             p.line(x + 1 + i, mid - a, x + 1 + i, mid + a, G6 if lit else G3, 2)
         p.line(cx, y + 4, cx, y + h - 4, WHITE, 2)
         p.text(x + 8, y + 6, 12, G6, "GRAINS")
+    elif k == "wave":
+        hi, lo = v.get("hi") or [], v.get("lo") or []
+        if not hi:
+            p.text(x + w / 2, mid - 8, 14, DIM, "PUSH THE WHEEL: PICK A SAMPLE", "center")
+            return
+        n = len(hi)
+        p.line(x + 2, mid, x + w - 2, mid, G3, 1)
+        for i in range(0, w - 2, 2):
+            j = min(n - 1, i * n // w)
+            p.line(x + 1 + i, mid - max(1.0, hi[j] / 100.0 * (h / 2 - 6)), x + 1 + i, mid + max(1.0, lo[j] / 100.0 * (h / 2 - 6)), G6, 2)
     elif k == "filter":
         cut, res = float(v.get("cut", .5)), float(v.get("res", 0))
         pts = []
@@ -391,13 +401,17 @@ def draw_sound(p, st):
     knobs = s.get("knobs") or []
     pads = s.get("pads")
     if pads:                                              # a drum machine: its voices down the left
+        top, ph = 160, 52
+        if s.get("view"):                                 # the Sampler: the pad's sample above the pads
+            draw_view(p, s["view"], 22, 156, 480, 44)
+            top, ph = 206, 46
         for i, pd in enumerate(pads[:16]):
             col, row = i % 4, 3 - i // 4                      # (pad 1 bottom left, as on the Sample)
-            px, py = 22 + col * 122, 160 + row * 52
+            px, py = 22 + col * 122, top + row * ph
             hit = float(pd.get("hit", 9)) < 0.15
-            p.fill(px, py, 114, 44, AMBER if hit else (G4 if pd.get("on") else G2))
-            p.text(px + 6, py + 14, 12, BLK if hit else (WHITE if pd.get("on") else GREY), str(pd.get("name", ""))[:12])
-    elif s.get("view"):                                   # SCULPT: its picture for the page
+            p.fill(px, py, 114, ph - 8, AMBER if hit else (G4 if pd.get("on") else G2))
+            p.text(px + 6, py + (ph - 8) / 2 - 6, 12, BLK if hit else (WHITE if pd.get("on") else GREY), str(pd.get("name", ""))[:12])
+    elif s.get("view"):                                   # SCULPT, MrSample, the Sampler: the picture for the page
         draw_view(p, s["view"], 22, 160, 480, 200)
     else:                                                 # a synth: the turned setting, big
         turned = next((k for k in knobs if k.get("turning")), knobs[0] if knobs else None)
@@ -412,31 +426,75 @@ def draw_sound(p, st):
             p.fill(22, 320, int(460 * f), 12, AMBER)
             if s.get("octave"):
                 p.text(22, 350, 14, G6, "OCTAVE %+d" % s["octave"])
+    knob_cards(p, knobs)
+
+
+_zoom = {"i": None, "z": 0.0, "t": 0.0}
+
+
+def _dim(c, f):
+    return (int(c[0] * f), int(c[1] * f), int(c[2] * f))
+
+
+def knob_cards(p, knobs):
+    """The 8 settings in two rows of four. The one being turned grows to fill the space (as on the Sample), the others
+    step back; a moment after you let go it settles back."""
+    now = time.monotonic()
+    turned = next((int(k.get("n", 1)) - 1 for k in knobs[:8] if k.get("turning")), None)
+    dt = max(0.0, min(0.2, now - _zoom["t"])) if _zoom["t"] else 0.0
+    _zoom["t"] = now
+    if turned is not None:
+        _zoom["i"] = turned
+    goal = 1.0 if turned is not None else 0.0
+    _zoom["z"] += (goal - _zoom["z"]) * min(1.0, dt * 9)
+    z = _zoom["z"] if _zoom["z"] > 0.01 else 0.0
+    AX, AY, AW, AH = 540, 150, 720, 240               # the room the settings have
+    back = 1.0 - 0.65 * z
     for k in knobs[:8]:
         i = int(k.get("n", 1)) - 1
-        col, row = i % 4, i // 4
-        x, y = 540 + col * 172, 162 + row * 116
-        on = bool(k.get("turning"))
-        label = str(k.get("label", "")).upper()
-        p.text(x, y, 14, AMBER if on else GREY, label[:14])
-        val = str(k.get("text", ""))
-        vs = 36 if on else 30
-        while vs > 14 and p.width(vs, val) > 150:
-            vs -= 4
-        p.text(x, y + 24, vs, WHITE if on else GREY, val)
-        f = float(k.get("frac", 0))
-        p.fill(x, y + 78, 144, 8, G2)
-        if k.get("choice") and k.get("options", 0) > 1:
-            n = int(k["options"])
-            w = 144 / n
-            at = int(k.get("at", 0))
-            for j in range(n):
-                p.fill(x + j * w, y + 78, max(1, w - 2), 8, (AMBER if on else G6) if j == at else G3)
-        else:
-            p.fill(x, y + 78, int(144 * f), 8, AMBER if on else G5)
-        if "mod" in k:
-            mx = x + int(144 * float(k["mod"]))
-            p.fill(mx - 1, y + 74, 3, 16, WHITE)
+        if z and i == _zoom["i"]:
+            continue                                   # (drawn last, over the others)
+        _card(p, k, 540 + (i % 4) * 172, 162 + (i // 4) * 116, 1.0, back, False)
+    if z and _zoom["i"] is not None:
+        k = next((k for k in knobs[:8] if int(k.get("n", 1)) - 1 == _zoom["i"]), None)
+        if k is not None:
+            i = _zoom["i"]
+            cx, cy = 540 + (i % 4) * 172, 162 + (i // 4) * 116
+            f = z * z * (3 - 2 * z)                    # (eased)
+            x0, y0 = cx - 10 + (AX - cx + 10) * f, cy - 8 + (AY - cy + 8) * f
+            x1, y1 = cx + 160 + (AX + AW - cx - 160) * f, cy + 98 + (AY + AH - cy - 98) * f
+            p.fill(x0, y0, x1 - x0, y1 - y0, BLK)
+            p.frame(x0, y0, x1 - x0, y1 - y0, AMBER, 2)
+            _card(p, k, x0 + 14, y0 + 6 + 6 * f, 1.0 + 3.3 * f, 1.0, True, x1 - x0 - 28, y1 - y0 - 14)
+
+
+def _card(p, k, x, y, s, br, on, w=150, h=100):
+    """One setting: its name, its value (bigger with s), and its bar. on: the one turned."""
+    label = str(k.get("label", "")).upper()
+    p.text(x, y, int(14 + 6 * (s - 1) / 3.3), _dim(AMBER if on else GREY, br), label[:20])
+    val = str(k.get("text", ""))
+    vs = int(30 * s)
+    top = 24 + 20 * (s - 1) / 3.3
+    while vs > 14 and (p.width(vs, val) > w or vs * 0.8 > h - top - 22):
+        vs -= 4
+    p.text(x, y + top, vs, _dim(WHITE if on else GREY, br), val)
+    f = float(k.get("frac", 0))
+    bh = int(8 + 8 * (s - 1) / 3.3)
+    zoomed = s != 1.0
+    by = y + h - bh - 2 if zoomed else y + 78
+    bw = w if zoomed else 144
+    p.fill(x, by, bw, bh, _dim(G2, br))
+    if k.get("choice") and k.get("options", 0) > 1:
+        n = int(k["options"])
+        sw = bw / n
+        at = int(k.get("at", 0))
+        for j in range(n):
+            p.fill(x + j * sw, by, max(1, sw - 2), bh, _dim((AMBER if on else G6) if j == at else G3, br))
+    else:
+        p.fill(x, by, int(bw * f), bh, _dim(AMBER if on else G5, br))
+    if "mod" in k:
+        mx = x + int(bw * float(k["mod"]))
+        p.fill(mx - 1, by - 4, 3, bh + 8, _dim(WHITE, br))
 
 
 def lane_step(live, lane, trip, got, st):
@@ -1010,6 +1068,8 @@ def render(st, link, lock, dots=0):
     else:
         draw_frame(p, st, link, lock)
     msg = st.get("message")
+    if msg and page == "sound" and any(k.get("turning") for k in (st.get("sound") or {}).get("knobs", [])):
+        msg = None                                        # (the turned setting is big on the page: no box over it)
     if msg:                                               # Console's short messages, over the page
         w = p.width(20, msg) + 40
         p.fill((W - w) / 2, H / 2 - 26, w, 52, BLK)
@@ -1191,6 +1251,9 @@ def test(out):
                                                                                       "MOD 1-2", "MOD 3-4", "LFO 1", "LFO 2"],
                                                   "tab": 0, "knobs": knobs, "synth": True,
                                                   "view": {"kind": "sample", "peaks": [int(100 * abs(math.sin(i / 20)) * rnd.random()) for i in range(240)], "pos": .35, "size": .6, "src": "SAMPLE"}}),
+        "mrsample": dict(base, wide="sound", sound={"title": "MRSAMPLE", "slot": 3, "pages": ["SAMPLE", "FILTER", "AMP"], "tab": 0, "knobs": knobs, "synth": True,
+                                                    "view": {"kind": "wave", "hi": [int(100 * abs(math.sin(i / 9)) * (0.3 + 0.7 * rnd.random())) for i in range(240)],
+                                                             "lo": [int(100 * abs(math.sin(i / 9)) * (0.3 + 0.7 * rnd.random())) for i in range(240)]}}),
         "seq": dict(base, wide="seq", playing=True, seq_static={"kind": "drums", "title": "CW-78", "lanes": lanes, "trip": False},
                     seq={"pattern": 1, "clock": 11.0, "anchor": 0.0, "lane": 0, "first": 0, "selected": []}),
         "mixer": dict(base, wide="mixer"),
@@ -1216,6 +1279,12 @@ def test(out):
     for name, st in pages.items():
         render(st, link, False).save("%s-%s.png" % (stem, name))
     render(None, link, False, 3).save("%s-waiting.png" % stem)
+    for z, nm in ((0.45, "zoom-mid"), (1.0, "zoom")):                 # (a setting being turned: half way up, and all the way)
+        zs = dict(pages["sound"])
+        zs["sound"] = dict(zs["sound"], knobs=[dict(k, turning=(k["n"] == 2)) for k in zs["sound"]["knobs"]])
+        zs["message"] = "BAS DRUMM TUNE 75"
+        _zoom.update(i=1, z=z, t=time.monotonic() + 100)
+        render(zs, link, False).save("%s-%s.png" % (stem, nm))
     print("saved %s-*.png" % stem)
 
 
