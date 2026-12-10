@@ -462,8 +462,8 @@ def _dim(c, f):
 
 
 def knob_cards(p, knobs):
-    """The 8 settings in two rows of four. The one being turned grows to fill the space (as on the Sample), the others
-    step back; a moment after you let go it settles back."""
+    """The 8 settings in two rows of four, settings 1-4 in the bottom row (as the pads sit). The one being turned or touched grows where it is,
+    the ones in its row slide aside and all of them dim (as on the Sample); a moment after you let go it settles back."""
     now = time.monotonic()
     turned = next((int(k.get("n", 1)) - 1 for k in knobs[:8] if k.get("turning")), None)
     dt = max(0.0, min(0.2, now - _zoom["t"])) if _zoom["t"] else 0.0
@@ -473,41 +473,39 @@ def knob_cards(p, knobs):
     goal = 1.0 if turned is not None else 0.0
     _zoom["z"] += (goal - _zoom["z"]) * min(1.0, dt * 9)
     z = _zoom["z"] if _zoom["z"] > 0.01 else 0.0
-    AX, AY, AW, AH = 540, 150, 720, 240               # the room the settings have
-    back = 1.0 - 0.65 * z
+    f = z * z * (3 - 2 * z)
+    a = _zoom["i"] if z else None
+    ac = (a % 4) if a is not None else None
+    ar = (a // 4) if a is not None else None
     for k in knobs[:8]:
         i = int(k.get("n", 1)) - 1
-        if z and i == _zoom["i"]:
+        col, row = i % 4, i // 4
+        x, y = 540 + col * 172, 162 + (1 - row) * 116
+        if a is not None and i == a:
             continue                                   # (drawn last, over the others)
-        _card(p, k, 540 + (i % 4) * 172, 162 + (i // 4) * 116, 1.0, back, False)
-    if z and _zoom["i"] is not None:
-        k = next((k for k in knobs[:8] if int(k.get("n", 1)) - 1 == _zoom["i"]), None)
+        if a is not None and row == ar:
+            x += -10 * f if col < ac else 44 * f      # (the ones in its row make room)
+        _card(p, k, x, y, 0.0, 1.0 - 0.65 * z, False)
+    if a is not None:
+        k = next((k for k in knobs[:8] if int(k.get("n", 1)) - 1 == a), None)
         if k is not None:
-            i = _zoom["i"]
-            cx, cy = 540 + (i % 4) * 172, 162 + (i // 4) * 116
-            f = z * z * (3 - 2 * z)                    # (eased)
-            x0, y0 = cx - 10 + (AX - cx + 10) * f, cy - 8 + (AY - cy + 8) * f
-            x1, y1 = cx + 160 + (AX + AW - cx - 160) * f, cy + 98 + (AY + AH - cy - 98) * f
-            p.fill(x0, y0, x1 - x0, y1 - y0, BLK)
-            p.frame(x0, y0, x1 - x0, y1 - y0, AMBER, 2)
-            _card(p, k, x0 + 14, y0 + 6 + 6 * f, 1.0 + 3.3 * f, 1.0, True, x1 - x0 - 28, y1 - y0 - 14)
+            x, y = 540 + (a % 4) * 172, 162 + (1 - a // 4) * 116
+            _card(p, k, x - 6 * f, y - 6 * f, f, 1.0, True)
 
 
-def _card(p, k, x, y, s, br, on, w=150, h=100):
-    """One setting: its name, its value (bigger with s), and its bar. on: the one turned."""
+def _card(p, k, x, y, g, br, on):
+    """One setting: its name, its value and its bar. g: how grown it is (0 normal .. 1 as big as it gets). on: the one turned."""
     label = str(k.get("label", "")).upper()
-    p.text(x, y, int(14 + 6 * (s - 1) / 3.3), _dim(AMBER if on else GREY, br), label[:20])
+    p.text(x, y, int(14 + 6 * g), _dim(AMBER if on else GREY, br), label[:20])
     val = str(k.get("text", ""))
-    vs = int(30 * s)
-    top = 24 + 20 * (s - 1) / 3.3
-    while vs > 14 and (p.width(vs, val) > w or vs * 0.8 > h - top - 22):
+    bw = 144 + int(44 * g)
+    vs = int(30 + 28 * g)
+    while vs > 14 and p.width(vs, val) > bw + 10:
         vs -= 4
-    p.text(x, y + top, vs, _dim(WHITE if on else GREY, br), val)
-    f = float(k.get("frac", 0))
-    bh = int(8 + 8 * (s - 1) / 3.3)
-    zoomed = s != 1.0
-    by = y + h - bh - 2 if zoomed else y + 78
-    bw = w if zoomed else 144
+    p.text(x, y + 24 + int(8 * g), vs, _dim(WHITE if on else GREY, br), val)
+    fr = float(k.get("frac", 0))
+    bh = int(8 + 4 * g)
+    by = y + 78 + int(18 * g)
     p.fill(x, by, bw, bh, _dim(G2, br))
     if k.get("choice") and k.get("options", 0) > 1:
         n = int(k["options"])
@@ -516,7 +514,7 @@ def _card(p, k, x, y, s, br, on, w=150, h=100):
         for j in range(n):
             p.fill(x + j * sw, by, max(1, sw - 2), bh, _dim((AMBER if on else G6) if j == at else G3, br))
     else:
-        p.fill(x, by, int(bw * f), bh, _dim(AMBER if on else G5, br))
+        p.fill(x, by, int(bw * fr), bh, _dim(AMBER if on else G5, br))
     if "mod" in k:
         mx = x + int(bw * float(k["mod"]))
         p.fill(mx - 1, by - 4, 3, bh + 8, _dim(WHITE, br))

@@ -283,6 +283,14 @@ def wide_state():
         st["extra_error"] = str(ex)[:100]
     try:
         s = st.get("sound")
+        if s and n is not None and getattr(n, "_touched", None):      # a setting's pad held: it grows, as on the Sample
+            t = n._touched[-1]
+            if 0 <= t < len(s.get("knobs") or []):
+                s["knobs"][t]["turning"] = True
+    except Exception:                                    # noqa: BLE001
+        pass
+    try:
+        s = st.get("sound")
         if s and not s.get("error") and st["wide"] in ("sound", "lfo", "other"):
             T = screenview._T
             d = T.engine.drums
