@@ -319,6 +319,33 @@ def draw_view(p, v, x, y, w, h):
             p.line(x + 1 + i, mid - a, x + 1 + i, mid + a, G6 if lit else G3, 2)
         p.line(cx, y + 4, cx, y + h - 4, WHITE, 2)
         p.text(x + 8, y + 6, 12, G6, "GRAINS")
+    elif k == "catch":
+        if v.get("rec") is not None:
+            p.text(x + 12, mid - 14, 28, AMBER, "RECORDING  %.1f S" % float(v["rec"]))
+            return
+        if v.get("empty") or not v.get("peaks"):
+            p.text(x + w / 2, mid - 8, 14, DIM, "EMPTY: HOLD THE PAD", "center")
+            return
+        pk = v["peaks"]
+        n = len(pk)
+        s0 = x + 1 + int(float(v["start"]) * (w - 3))
+        s1 = x + 1 + max(int(float(v["start"]) * (w - 3)) + 2, int(float(v["end"]) * (w - 3)))
+        for i in range(0, w - 2, 2):
+            a = max(1.0, pk[min(n - 1, i * n // w)] / 100.0 * (h / 2 - 6))
+            xx = x + 1 + i
+            p.line(xx, mid - a, xx, mid + a, G6 if s0 <= xx <= s1 else G2, 2)
+        p.line(s0, y + 3, s0, y + h - 3, WHITE, 2)
+        p.line(s1, y + 3, s1, y + h - 3, WHITE, 2)
+        dur = max(0.01, (float(v["end"]) - float(v["start"])) * float(v["secs"]))
+        prev = None
+        for i in range(0, s1 - s0 + 1, 3):                            # (the envelope: the attack, then the release the gate / loop modes fade out with)
+            t = i / max(1, s1 - s0) * dur
+            e = min(1.0, t / max(0.002, float(v["attack"])))
+            e = min(e, max(0.0, min(1.0, (dur - t) / (max(0.005, float(v["release"])) if v.get("mode") else 0.01))))
+            pt = (s0 + i, y + h - 6 - e * (h - 12))
+            if prev:
+                p.line(prev[0], prev[1], pt[0], pt[1], AMBER, 3)
+            prev = pt
     elif k == "wave":
         hi, lo = v.get("hi") or [], v.get("lo") or []
         if not hi:
@@ -400,7 +427,9 @@ def draw_sound(p, st):
     p.band(112)
     knobs = s.get("knobs") or []
     pads = s.get("pads")
-    if pads:                                              # a drum machine: its voices down the left
+    if s.get("view") and s["view"].get("kind") == "catch":
+        draw_view(p, s["view"], 22, 160, 480, 200)        # CATCH: the take, as the Sample draws it (no pads)
+    elif pads:                                            # a drum machine: its voices down the left
         top, ph = 160, 52
         if s.get("view"):                                 # the Sampler: the pad's sample above the pads
             draw_view(p, s["view"], 22, 156, 480, 44)
@@ -411,21 +440,17 @@ def draw_sound(p, st):
             hit = float(pd.get("hit", 9)) < 0.15
             p.fill(px, py, 114, ph - 8, AMBER if hit else (G4 if pd.get("on") else G2))
             p.text(px + 6, py + (ph - 8) / 2 - 6, 12, BLK if hit else (WHITE if pd.get("on") else GREY), str(pd.get("name", ""))[:12])
-    elif s.get("view"):                                   # SCULPT, MrSample, the Sampler: the picture for the page
+    elif s.get("view") and s["view"].get("kind") != "catch":   # SCULPT, MrSample: the picture for the page
         draw_view(p, s["view"], 22, 160, 480, 200)
-    else:                                                 # a synth: the turned setting, big
-        turned = next((k for k in knobs if k.get("turning")), knobs[0] if knobs else None)
-        if turned:
-            p.text(22, 160, 16, AMBER, str(turned.get("label", "")).upper())
-            vs = 72
-            while vs > 30 and p.width(vs, turned.get("text", "")) > 470:
-                vs -= 6
-            p.text(22, 190, vs, WHITE, str(turned.get("text", "")))
-            f = float(turned.get("frac", 0))
-            p.fill(22, 320, 460, 12, G2)
-            p.fill(22, 320, int(460 * f), 12, AMBER)
-            if s.get("octave"):
-                p.text(22, 350, 14, G6, "OCTAVE %+d" % s["octave"])
+    else:                                                 # a synth with no picture: the page, big (the turned setting grows on the right)
+        name = str(pages[tab]).upper() if tab < len(pages) else ""
+        vs = 80
+        while vs > 28 and p.width(vs, name) > 470:
+            vs -= 6
+        p.text(22, 176, 16, G6, "PAGE %d OF %d" % (tab + 1, max(1, len(pages))))
+        p.text(22, 206, vs, WHITE, name)
+        if s.get("octave"):
+            p.text(22, 340, 18, AMBER, "OCTAVE %+d" % s["octave"])
     knob_cards(p, knobs)
 
 
@@ -1254,6 +1279,10 @@ def test(out):
         "mrsample": dict(base, wide="sound", sound={"title": "MRSAMPLE", "slot": 3, "pages": ["SAMPLE", "FILTER", "AMP"], "tab": 0, "knobs": knobs, "synth": True,
                                                     "view": {"kind": "wave", "hi": [int(100 * abs(math.sin(i / 9)) * (0.3 + 0.7 * rnd.random())) for i in range(240)],
                                                              "lo": [int(100 * abs(math.sin(i / 9)) * (0.3 + 0.7 * rnd.random())) for i in range(240)]}}),
+        "catch": dict(base, wide="sound", sound={"title": "CATCH", "slot": 4, "pages": ["PAD", "ENV"], "tab": 0, "knobs": knobs, "synth": False, "pads": [],
+                                                 "view": {"kind": "catch", "peaks": [int(100 * abs(math.sin(i / 14)) * (0.2 + 0.8 * rnd.random())) for i in range(240)],
+                                                          "start": .15, "end": .8, "secs": 3.2, "attack": .02, "release": .4, "mode": 1}}),
+        "plain": dict(base, wide="sound", sound={"title": "OB-XD", "slot": 5, "pages": ["OSC", "FILTER", "ENV"], "tab": 1, "knobs": knobs, "synth": True, "octave": 1}),
         "seq": dict(base, wide="seq", playing=True, seq_static={"kind": "drums", "title": "CW-78", "lanes": lanes, "trip": False},
                     seq={"pattern": 1, "clock": 11.0, "anchor": 0.0, "lane": 0, "first": 0, "selected": []}),
         "mixer": dict(base, wide="mixer"),

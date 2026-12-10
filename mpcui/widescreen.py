@@ -124,6 +124,24 @@ def _sculpt_view(d, page):
 _wavefiles = {}
 
 
+def _catch_view(d, T):
+    """CATCH's pad: the take's shape (240 values), the trim, the envelope's numbers; or that it is empty / recording."""
+    import numpy as np
+    v = d.pad_view(T.drum_voice)
+    if v is None:
+        return {"kind": "catch", "empty": True}
+    if "rec" in v:
+        return {"kind": "catch", "rec": round(float(v["rec"]), 1)}
+    pk = np.asarray(v["peaks"], float)
+    if len(pk) < 2:
+        return {"kind": "catch", "empty": True}
+    pk = np.interp(np.linspace(0, len(pk) - 1, 240), np.arange(len(pk)), pk)
+    pk = pk / max(float(pk.max()), 0.02)
+    return {"kind": "catch", "peaks": [int(round(float(x) * 100)) for x in pk], "start": round(float(v["start"]), 4),
+            "end": round(float(v["end"]), 4), "secs": round(float(v["secs"]), 3), "attack": round(float(v["attack"]), 4),
+            "release": round(float(v["release"]), 4), "mode": int(bool(v["mode"]))}
+
+
 def _file_view(d, T):
     """MrSample's loaded sample / the Sampler pad's sample: its shape as 240 top and bottom values (what the Sample draws on the first page)."""
     import numpy as np
@@ -256,6 +274,8 @@ def wide_state():
             T = screenview._T
             d = T.engine.drums
             v = _sculpt_view(d, s["pages"][s["tab"]])
+            if v is None and s["tab"] == 0 and hasattr(d, "pad_view"):
+                v = _catch_view(d, T)
             if v is None and s["tab"] == 0 and (getattr(d, "sample_param_index", None) is not None or hasattr(d, "wave_path")):
                 v = _file_view(d, T)
             if v:
