@@ -1106,8 +1106,14 @@ def draw_auto_w(p, st, link):
     held = a.get("held")
     if held is not None and first <= held < first + 16:
         p.frame(gx + (held - first) * cw - 2, 100 + pick * 31 - 3, cw - 2, 32, WHITE, 2)
-    if a.get("at") is not None and first <= a["at"] < first + 16:
-        x = gx + (a["at"] - first) * cw + (cw - 6) / 2
+    at = a.get("at")
+    if a.get("clock") is not None:                         # (worked out here between answers, so it runs evenly)
+        k = lane_step({"clock": a["clock"], "anchor": a.get("anchor", 0)}, {"straight": True, "length": a.get("length", 16), "spb": a.get("spb", 4)},
+                      bool(a.get("trip")), link.got, st)
+        if k is not None:
+            at = k
+    if at is not None and first <= at < first + 16:
+        x = gx + (at - first) * cw + (cw - 6) / 2
         p.line(x, 96, x, 350, G6, 1)
     p.fill(0, 352, W, 3, WHITE)
     if held is not None and a.get("held_value"):

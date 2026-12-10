@@ -197,6 +197,24 @@ def _file_view(d, T):
     return hit
 
 
+def _auto_clock(T, st):
+    """AUTOMATION: what the Pi needs to work the playing step out between answers (as the sequencer page does)."""
+    a = T.auto
+    e = T.engine
+    seq = e.seq
+    if not e.playing or a.rec(a.key()):
+        return
+    fpb = e.frames_per_beat()
+    if a.synth():
+        spb, length = seq.pattern.steps_per_beat(), seq.pattern.length
+    else:
+        ln = seq.lane(T.seqp.lane)
+        spb, length = ln.steps_per_beat(), ln.length
+    st["auto"].update({"clock": round(e._heard_frame() / fpb, 5), "anchor": round(seq.anchor / fpb, 5), "spb": spb,
+                       "length": length, "trip": bool(seq.trip)})
+    st["_clock_at"] = time.monotonic()                   # (when the clock was read)
+
+
 def _song_data(T):
     """The song page: every row (a pattern per instrument, played X times), the picked and the playing row."""
     sg = T.song
@@ -277,6 +295,8 @@ def wide_state():
             st["song"] = _song_data(T)
         elif wd == "make":
             st["make"] = _make_data(T)
+        elif wd == "auto" and st.get("auto") and not st["auto"].get("error"):
+            _auto_clock(T, st)
         elif wd == "lfo" and st.get("sound"):
             st["sound"]["lfo"] = _lfo_data(T, st["sound"])
     except Exception as ex:                              # noqa: BLE001
