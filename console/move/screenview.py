@@ -49,7 +49,8 @@ def start(T, menu=None):
 
 def _serve():
     try:
-        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)     # below the sound and the controls
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(),
+                       int(os.environ.get("CONSOLE_SCREEN_NICE", "10")))     # below the sound and the controls (the wide screen: level with Console's own)
     except (AttributeError, OSError):
         pass
     _server.serve_forever(poll_interval=0.5)

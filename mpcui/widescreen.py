@@ -23,6 +23,7 @@ def install(menu_mod):
     menu_mod.SETTINGS = nobigscreen._Settings(r for r in menu_mod.SETTINGS if r != "SCREEN")
     import os
     os.environ.setdefault("CONSOLE_SCREEN_PORT", str(PORT))
+    os.environ.setdefault("CONSOLE_SCREEN_NICE", "0")            # (asked 15 times a second: it must not wait behind the screen drawing)
     try:
         import screenview
     except Exception:                                    # noqa: BLE001
@@ -30,6 +31,7 @@ def install(menu_mod):
         print("wide screen is off:\n" + traceback.format_exc(), flush=True)
         nobigscreen.install(menu_mod)
         return
+    screenview._screen_b64 = lambda: ""                   # (never used here: /frame has the screen)
     _patch(screenview)
 
 
@@ -53,12 +55,13 @@ def _frame():
 
 def wide_state():
     import screenview
-    screenview._asked = time.monotonic()
+    t0 = time.monotonic()
+    screenview._asked = t0
     try:
         st = screenview.state()
     except Exception as ex:                              # noqa: BLE001
         st = {"page": "tape", "error": str(ex)[:120]}
-    st.pop("screen", None)                               # (the screen comes from /frame, when it is wanted)
+    st.pop("screen", None)
     n = _native()
     st["wide"] = getattr(n, "WIDE", "other") if n is not None else "other"
     st["frame_n"] = getattr(n, "_seq", 0) if n is not None else 0
@@ -71,17 +74,12 @@ def wide_state():
         st["slot"] = (e.slot + 1) if e.slot is not None else 0
     except Exception:                                    # noqa: BLE001
         pass
-    if st.get("wide") == "sound" and not st.get("sound"):
+    if st.get("seq") and st.get("seq_id"):               # (state() already worked the pattern out: no second time)
         try:
-            st["sound"] = screenview.sound_data(screenview._T)
-        except Exception as ex:                          # noqa: BLE001
-            st["sound"] = {"error": str(ex)[:120]}
-    if st.get("wide") == "seq":                         # (the whole pattern each time: the Pi has no cache to ask from)
-        try:
-            static, live = screenview.seq_data(screenview._T)
-            st["seq_static"], st["seq"] = static, live
-        except Exception as ex:                          # noqa: BLE001
-            st["seq"] = {"error": str(ex)[:120]}
+            st["seq_static"] = json.loads(screenview._seq_cache[st["seq_id"]])
+        except Exception:                                # noqa: BLE001
+            pass
+    st["ms"] = round((time.monotonic() - t0) * 1000, 1)  # (how long this took on the Sample, for the Pi's debug line)
     return st
 
 
