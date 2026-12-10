@@ -53,6 +53,45 @@ def _frame():
     return b"BIT1" + np.packbits(f.astype(bool), axis=1).tobytes()
 
 
+_hist = {"id": None, "lanes": [[] for _ in range(4)]}       # SCULPT's modulators' recent values, for their lines (as the Sample's own page)
+
+
+def _sculpt_view(d, page):
+    """The picture for SCULPT's page (what the Sample draws above the settings), as numbers the Pi draws:
+    the source with the grains (SAMPLE), the filter's shape, the reverb tail and the pads' envelope (SPACE), the modulators' lines (MOD)."""
+    import numpy as np
+    if not (hasattr(d, "wave") and hasattr(d, "mods") and hasattr(d, "value")):
+        return None
+    page = str(page).upper()
+    mods = d.mods()
+    if _hist["id"] != id(d):
+        _hist["id"], _hist["lanes"] = id(d), [[] for _ in range(4)]
+    for k in range(4):
+        lane = _hist["lanes"][k]
+        lane.append(round(float(mods[k]), 3) if k < len(mods) else 0.0)
+        del lane[:-240]
+    if page == "SAMPLE":
+        peaks = d.wave() or []
+        out = []
+        if peaks:
+            p = np.interp(np.linspace(0, len(peaks) - 1, 240), np.arange(len(peaks)), np.asarray(peaks, float))
+            p = p / max(float(p.max()), 0.02)
+            out = [int(round(v * 100)) for v in p]
+        return {"kind": "sample", "peaks": out, "pos": round(float(d.value("position")), 3),
+                "size": round(float(d.value("size")), 3), "src": d.text("source")}
+    if page == "FILTER":
+        return {"kind": "filter", "cut": round(float(d.value("cutoff")), 3), "res": round(float(d.value("reso")), 3),
+                "tuned": bool(d.value("tuned")), "type": int(d.value("ftype"))}
+    if page == "SPACE":
+        return {"kind": "space", "amt": round(float(d.value("reverb")), 3), "dec": round(float(d.value("decay")), 3),
+                "att": round(float(d.value("attack")), 3), "rel": round(float(d.value("release")), 3)}
+    if page.startswith("MOD"):
+        lit = [0, 1] if "1" in page.split()[-1].split("-")[0] else [2, 3]
+        return {"kind": "mod", "lanes": [list(l) for l in _hist["lanes"]], "lit": lit,
+                "shapes": [d.text("m%dshape" % (k + 1)) for k in range(4)]}
+    return None
+
+
 def wide_state():
     import screenview
     t0 = time.monotonic()
@@ -79,6 +118,14 @@ def wide_state():
             st["seq_static"] = json.loads(screenview._seq_cache[st["seq_id"]])
         except Exception:                                # noqa: BLE001
             pass
+    try:
+        s = st.get("sound")
+        if s and not s.get("error"):
+            v = _sculpt_view(screenview._T.engine.drums, s["pages"][s["tab"]])
+            if v:
+                s["view"] = v
+    except Exception:                                    # noqa: BLE001
+        pass
     st["ms"] = round((time.monotonic() - t0) * 1000, 1)  # (how long this took on the Sample, for the Pi's debug line)
     return st
 

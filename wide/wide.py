@@ -15,6 +15,7 @@ Tap the screen: it stays on the tape (TAPE LOCK) whatever the Sample shows; tap 
 import json
 import math
 import os
+import random
 import sys
 import threading
 import time
@@ -258,6 +259,72 @@ def draw_tape(p, st, link, lock=False, x0=64, x1=W - 40, y0=26, y1=354, footer=T
         p.text(W - 24, H - 24, 18, AMBER if lock else WHITE, right, "right")
 
 
+def draw_view(p, v, x, y, w, h):
+    """SCULPT's picture above its settings: the source with its grains, the filter, the reverb tail, the modulators."""
+    p.frame(x, y, w, h, G2, 2)
+    k = v.get("kind")
+    mid = y + h / 2
+    if k == "sample":
+        peaks = v.get("peaks") or []
+        if not peaks:
+            p.text(x + w / 2, mid - 8, 14, DIM, {"RECORD": "HOLD A PAD TO RECORD", "LIVE": "THE INPUT, AS IT COMES IN"}.get(
+                str(v.get("src")), "PUSH THE WHEEL: PICK A SAMPLE"), "center")
+            return
+        n = len(peaks)
+        cx = x + int(float(v.get("pos", 0)) * (w - 1))
+        half = max(4, int(float(v.get("size", 0.5)) * w * 0.25))
+        for i in range(0, w - 2, 2):
+            a = max(1.0, peaks[min(n - 1, i * n // w)] / 100.0 * (h / 2 - 8))
+            lit = cx - half <= x + i < cx + half
+            p.line(x + 1 + i, mid - a, x + 1 + i, mid + a, G6 if lit else G3, 2)
+        p.line(cx, y + 4, cx, y + h - 4, WHITE, 2)
+        p.text(x + 8, y + 6, 12, G6, "GRAINS")
+    elif k == "filter":
+        cut, res = float(v.get("cut", .5)), float(v.get("res", 0))
+        pts = []
+        for i in range(0, w - 4, 3):
+            t = i / (w - 4)
+            if v.get("tuned"):
+                r = sum((0.25 + cut * 0.75) ** (hn - 1) * math.exp(-((t - (0.35 + math.log2(hn) * 0.1)) / (0.004 + 0.02 * (1 - res))) ** 2)
+                        for hn in range(1, 5))
+            else:
+                dist = (t - cut) / 0.08
+                base = 1.0 / (1.0 + math.exp(max(-30, min(30, dist * 1.5))))
+                r = {0: base, 1: math.exp(-(dist / 1.5) ** 2), 2: 1.0 - base}.get(int(v.get("type", 0)), base) * 0.6 \
+                    + res * math.exp(-dist ** 2) * 0.5
+            pts.append((x + 2 + i, y + h - 6 - max(0.0, min(1.0, r)) * (h - 12)))
+        for a, b in zip(pts, pts[1:]):
+            p.line(a[0], a[1], b[0], b[1], AMBER, 3)
+        p.text(x + 8, y + 6, 12, G6, "TUNED TO THE NOTE" if v.get("tuned") else "FILTER")
+    elif k == "space":
+        amt, dec = float(v.get("amt", 0)), float(v.get("dec", 0))
+        rnd = random.Random(5)
+        for i in range(0, w - 4, 4):
+            a = math.exp(-i / (20.0 + dec * 160.0) * 0.5) * (h / 4 - 4) * (0.6 + 0.4 * rnd.random()) * (0.3 + 0.7 * amt)
+            p.line(x + 2 + i, y + h / 4 - a, x + 2 + i, y + h / 4 + a, WHITE if i < 16 else G5, 3)
+        att, rel = 0.001 + float(v.get("att", 0)) ** 2 * 2.0, 0.01 + float(v.get("rel", 0)) ** 2 * 4.0
+        total = att + 0.5 + rel
+        pts = []
+        for i in range(0, w - 4, 3):
+            t = i / (w - 4) * total
+            e = t / att if t < att else 1.0 if t < att + 0.5 else math.exp(-(t - att - 0.5) / max(0.002, rel / 4.0))
+            pts.append((x + 2 + i, y + h - 8 - min(1.0, e) * (h / 2 - 14)))
+        for a, b in zip(pts, pts[1:]):
+            p.line(a[0], a[1], b[0], b[1], AMBER, 3)
+        p.text(x + 8, y + 6, 12, G6, "TAIL AND ENVELOPE")
+    elif k == "mod":
+        lh = h // 4
+        for j, lane in enumerate(v.get("lanes") or []):
+            on = j in (v.get("lit") or [])
+            ly = y + j * lh
+            p.text(x + 8, ly + 6, 12, WHITE if on else DIM, "%d %s" % (j + 1, (v.get("shapes") or [""] * 4)[j]))
+            pts = [(x + w - len(lane) * 2 + i * 2, ly + lh - 4 - (max(-1.0, min(1.0, val)) + 1) * 0.5 * (lh - 8)) for i, val in enumerate(lane)]
+            for a, b in zip(pts, pts[1:]):
+                if a[0] >= x + 110:
+                    p.line(a[0], a[1], b[0], b[1], AMBER if on else G4, 2)
+
+
+
 def draw_sound(p, st):
     s = st.get("sound") or {}
     pages = s.get("pages") or []
@@ -290,6 +357,8 @@ def draw_sound(p, st):
             hit = float(pd.get("hit", 9)) < 0.15
             p.fill(px, py, 114, 44, AMBER if hit else (G4 if pd.get("on") else G2))
             p.text(px + 6, py + 14, 12, BLK if hit else (WHITE if pd.get("on") else GREY), str(pd.get("name", ""))[:12])
+    elif s.get("view"):                                   # SCULPT: its picture for the page
+        draw_view(p, s["view"], 22, 160, 480, 200)
     else:                                                 # a synth: the turned setting, big
         turned = next((k for k in knobs if k.get("turning")), knobs[0] if knobs else None)
         if turned:
@@ -689,7 +758,8 @@ def test(out):
         "tape": dict(base, wide="tape"),
         "sound": dict(base, wide="sound", sound={"title": "SCULPT", "slot": 1, "pages": ["SAMPLE", "FILTER", "SPACE", "MORE",
                                                                                       "MOD 1-2", "MOD 3-4", "LFO 1", "LFO 2"],
-                                                  "tab": 0, "knobs": knobs, "synth": True}),
+                                                  "tab": 0, "knobs": knobs, "synth": True,
+                                                  "view": {"kind": "sample", "peaks": [int(100 * abs(math.sin(i / 20)) * rnd.random()) for i in range(240)], "pos": .35, "size": .6, "src": "SAMPLE"}}),
         "seq": dict(base, wide="seq", playing=True, seq_static={"kind": "drums", "title": "CW-78", "lanes": lanes, "trip": False},
                     seq={"pattern": 1, "clock": 11.0, "anchor": 0.0, "lane": 0, "first": 0, "selected": []}),
         "mixer": dict(base, wide="mixer"),
