@@ -1,8 +1,8 @@
 # Console's wide screen
 
 A Raspberry Pi 5 with the Waveshare 7.9" screen (1280 x 400) shows Console from the MPC Sample, wider: the tape,
-the sound pages, the drum sequencer and the mixer have pages of their own; every other page is the Sample's screen
-made bigger, with the tape beside it. Tap the screen to keep it on the tape (TAPE LOCK); tap again to follow the
+the tape zoom, the sound pages, the instruments, the song, the mixer, FX and inserts, LFOs, automation and the two
+sequencers have pages of their own; every other page is the Sample's screen made bigger, with the tape beside it. Tap the screen to keep it on the tape (TAPE LOCK); tap again to follow the
 Sample again.
 
 ## Setting up the Pi (once)

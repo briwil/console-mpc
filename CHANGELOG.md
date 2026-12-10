@@ -1,3 +1,8 @@
+## 0.0.35
+
+- New: the WIDE SCREEN. A Raspberry Pi 5 with a Waveshare 7.9" 1280 x 400 touch screen, plugged into the Sample's USB-C, shows Console wider, in the Sample's colours. It has its own layout for the tape, the tape zoom, the sound pages (the turned setting grows where it is; pictures for SCULPT, CATCH, MrSample and the Sampler), the instruments, the song, the mixer, FX and inserts, LFOs, automation, and the drum and synth sequencers. Every other page is the Sample's screen made bigger, with the tape beside it. Tap the screen to keep it on the tape (TAPE LOCK); tap again to follow the Sample. Set it up with the one command in wide/README.md; the same command updates it.
+- The Sample keeps its state for the wide screen ready on its own thread, and checks the instruments installed once a minute instead of 576 times a second (it slowed Console down while the wide screen was on).
+
 ## 0.0.34
 
 - The tape goes round: playing on past the end of the tape (5 minutes) starts again from the beginning, so the instruments never stop. Recording still stops at the end. PLAY at the very end of the tape plays from the start.

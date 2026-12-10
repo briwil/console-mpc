@@ -104,12 +104,13 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
   <a href="#pads">Pads and arp</a>
   <a href="#fx">FX and mixer</a>
   <a href="#menus">Menus, input, export</a>
+  <a href="#wide">The wide screen</a>
   <a href="#notyet">Sharing your work</a>
 </nav>
 
 <main>
 <h1>Console<span>.</span></h1>
-<p class="lede">How to drive <b>Console on the Akai MPC Sample</b>: an 8-track tape with OP-1-style editing, up to 8 instruments (drum machines and synths) and a step sequencer. Controls as of version 0.0.34 (December 2026).</p>
+<p class="lede">How to drive <b>Console on the Akai MPC Sample</b>: an 8-track tape with OP-1-style editing, up to 8 instruments (drum machines and synths) and a step sequencer. Controls as of version 0.0.35 (December 2026).</p>
 <p class="none hide" id="none">Nothing found. Try another word.</p>
 
 <section id="start">
@@ -468,6 +469,18 @@ footer{border-top:1px solid var(--line);padding:30px 0 60px;color:var(--muted);f
   <div class="r"><dt>MIDI IN</dt><dd>A keyboard on the MIDI IN port (3.5 mm TRS, a TRS-A adapter for a 5-pin cable) plays the instrument you are on: a synth's notes as played (with SEQ RECORD on its sound page they go into the pattern), a drum machine's drums on notes 36-51 (drum 1 to 16).</dd></div>
   <div class="r"><dt>Headphones</dt><dd>Plug them in and the built-in speaker goes quiet; unplug them and the speaker comes back.</dd></div>
   <div class="r"><dt>INPUT</dt><dd>MENU &gt; SETTINGS &gt; INPUT: REAR (the jacks on the back), MIC (the built-in microphone) or USB (what a computer plays to "MPC Sample Audio"). A track's input (zoomed track, knob 2) then offers that input's LEFT and RIGHT. Pick one for a mono track, both for stereo. You hear it while you arm the track. The REC GAIN knob on the back sets the level of REAR and MIC.</dd></div>
+</dl>
+</section>
+
+<section id="wide">
+<h2>The wide screen</h2>
+<p class="intro">An extra screen for Console: a Raspberry Pi 5 with a Waveshare 7.9" 1280 x 400 touch screen, plugged into the Sample's USB-C. It is not a copy: the pages are laid out again for the wide screen, in the Sample's colours.</p>
+<dl class="rows">
+  <div class="r"><dt>Set up</dt><dd>Write Raspberry Pi OS Lite (64-bit) to an SD card with Raspberry Pi Imager (set a user name and password, your Wi-Fi, and turn on SSH), power the Pi with its own 27 W supply, then run the one command in wide/README.md on the Pi. It starts by itself every time the Pi has power. The same command updates it.</dd></div>
+  <div class="r"><dt>Connecting</dt><dd>Plug the Sample's USB-C into one of the Pi's USB ports. Until then it says PLUG IN THE SAMPLE. The Pi also powers the Sample and the screen.</dd></div>
+  <div class="r"><dt>What it shows</dt><dd>It follows the page the Sample is on. Its own layouts: the tape and a zoomed track, a sound page (its 8 settings; the one you hit or turn grows where it is; pictures for SCULPT, CATCH, MrSample and the Sampler; the pads for a drum machine), the instruments, the song, the mixer, FX and inserts, LFOs, automation, and the drum and synth sequencers (the synth's as a piano roll). Every other page is the Sample's own screen made bigger, with the tape beside it.</dd></div>
+  <div class="r"><dt>TAPE LOCK</dt><dd>Tap the screen to keep it on the tape while the Sample goes to other pages; tap again to follow the Sample.</dd></div>
+  <div class="r"><dt>If it is sideways</dt><dd>On the Pi, set CONSOLE_WIDE_ROTATE to 90 or 270 in /etc/default/console-wide, then restart the service (see wide/README.md).</dd></div>
 </dl>
 </section>
 
