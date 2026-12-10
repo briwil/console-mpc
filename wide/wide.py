@@ -111,6 +111,7 @@ class Link:
         self.frame = None            # (kind, bytes, counter) of the Sample's screen
         self.want_frame = False
         self.fails = 0
+        self.ms = 0.0                # how long the last answer took (for CONSOLE_WIDE_DEBUG)
         threading.Thread(target=self._run, daemon=True).start()
 
     def _get(self, path, timeout=1.0):
@@ -122,6 +123,7 @@ class Link:
             t0 = time.monotonic()
             try:
                 st = json.loads(self._get("/wide"))
+                self.ms = (time.monotonic() - t0) * 1000
                 self.state, self.got, self.fails = st, time.monotonic(), 0
                 for tr in st.get("tracks", []):
                     for tag in tr.get("waves", []):
@@ -349,55 +351,47 @@ def draw_seq(p, st, link):
     first = int(live.get("first") or 0)                   # (the 16 steps shown: the page the Sample is on)
     header(p, "SEQ   %s   LANE %d/%d" % (title, sel + 1, len(lanes)), st)
     name = str(lanes[sel]["name"]).upper() if sel < len(lanes) else title
-    p.text(22, 34, 52, WHITE, name)
+    p.text(22, 30, 40, WHITE, name)
     pat = "PAT %s" % live.get("pattern", 1)
     if live.get("queued"):
         pat += " > %s" % live["queued"]
-    p.text(W - 30, 44, 32, AMBER, pat, "right")
+    p.text(W - 30, 36, 28, AMBER, pat, "right")
     trip = bool(static.get("trip"))
     gx, cw = 170, 66
     held = set(live.get("selected") or [])
-    rows = [sel] + [i for i in range(min(8, len(lanes))) if i != sel][:7]
-    y = 108
-    for r, li in enumerate(rows):
-        lane = lanes[li]
-        big = r == 0
-        hgt = 60 if big else 15
+    for s_ in range(16):                                   # the step numbers, above the lanes
+        if first + s_ < max([int(l.get("length", 16)) for l in lanes] or [16]):
+            p.text(gx + s_ * cw + (cw - 6) / 2, 92, 11, WHITE if s_ % 4 == 0 else G5, str(first + s_ + 1), "center")
+    for li, lane in enumerate(lanes[:8]):                  # every lane stays where it is; the selected one is lit
+        y = 108 + li * 30
+        on = li == sel
         ci = li % 8
-        p.text(22, y + (20 if big else 0), 14 if big else 12, TRK[ci], str(lane.get("name", "")).upper()[:12])
+        if on:
+            p.frame(10, y - 3, W - 20, 32, AMBER, 2)
+        p.text(22, y + 7, 14, TRK[ci] if on else mix(TRK[ci], BLK, 0.35), str(lane.get("name", "")).upper()[:12])
         length = int(lane.get("length", 16))
         at = lane_step(live, lane, trip, link.got, st)
-        if at is None and big and isinstance(live.get("at"), int):
+        if at is None and on and isinstance(live.get("at"), int):
             at = live["at"]
         steps = lane.get("steps") or []
-        for s in range(16):
-            k = first + s
-            x = gx + s * cw
-            if k >= length:                               # past the lane's end: dark, empty
-                p.frame(x, y, cw - 6, hgt, G1, 1)
+        for s_ in range(16):
+            k = first + s_
+            x = gx + s_ * cw
+            if k >= length:                                # past the lane's end: dark, empty
+                p.frame(x, y, cw - 6, 26, G1, 1)
                 continue
-            p.fill(x, y, cw - 6, hgt, G2 if (s // 4) % 2 == 0 else G1)
+            p.fill(x, y, cw - 6, 26, G2 if (s_ // 4) % 2 == 0 else G1)
             st_ = steps[k] if k < len(steps) else [0, 0]
             if st_[0]:
                 vel = int(st_[1]) if len(st_) > 1 else 100
-                v = 1.0 if (not big or vel <= 0) else max(0.15, vel / 127.0)
-                p.fill(x, y + hgt - int(hgt * v), cw - 6, int(hgt * v), TRK[ci] if big else TRKD[ci])
-                if big and len(st_) > 2 and st_[2]:
-                    p.fill(x + 3, y + 3, 6, 6, AMBER)      # (a chance on this step)
-            if big and k in held:
-                p.frame(x - 2, y - 2, cw - 2, hgt + 4, AMBER, 2)
+                v = 1.0 if vel <= 0 else max(0.2, vel / 127.0)
+                p.fill(x, y + 26 - int(26 * v), cw - 6, int(26 * v), TRK[ci] if on else TRKD[ci])
+                if len(st_) > 2 and st_[2]:
+                    p.fill(x + 3, y + 3, 5, 5, AMBER)      # (a chance on this step)
+            if on and k in held:
+                p.frame(x - 2, y - 2, cw - 2, 30, AMBER, 2)
             if at is not None and k == at:
-                if big:
-                    p.frame(x - 2, y - 2, cw - 2, hgt + 4, WHITE, 2)
-                else:
-                    p.fill(x, y + hgt - 3, cw - 6, 3, WHITE)
-        if big:
-            for s in range(16):
-                if first + s < length:
-                    p.text(gx + s * cw + (cw - 6) / 2, y + 66, 12, WHITE if s % 4 == 0 else G5, str(first + s + 1), "center")
-            y += 90
-        else:
-            y += 20
+                p.frame(x - 1, y - 1, cw - 4, 28, WHITE, 2)
     p.fill(0, 352, W, 3, WHITE)
     if sel < len(lanes):
         lane = lanes[sel]
@@ -630,7 +624,11 @@ class Taps:
                         last = now
 
 
+DEBUG = bool(os.environ.get("CONSOLE_WIDE_DEBUG"))
+
+
 def run():
+    ms_draw = 0
     screen = Screen()
     taps = Taps()
     link = Link()
@@ -642,7 +640,11 @@ def run():
             if (taps.n - seen) % 2:
                 lock = not lock
             seen = taps.n
-        screen.show(render(link.state, link, lock, int(t0 * 2) % 4))
+        im = render(link.state, link, lock, int(t0 * 2) % 4)
+        if DEBUG:
+            ImageDraw.Draw(im).text((330, 388), "ask %dms  draw %dms  %s" % (link.ms, ms_draw, link.state.get("wide") if link.state else "-"), fill=(255, 255, 0))
+        screen.show(im)
+        ms_draw = (time.monotonic() - t0) * 1000
         time.sleep(max(0.0, 1 / 30 - (time.monotonic() - t0)))
 
 
