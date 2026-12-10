@@ -138,7 +138,10 @@ class Link:
             try:
                 st = json.loads(self._get("/wide"))
                 self.ms = (time.monotonic() - t0) * 1000
-                self.state, self.got, self.fails = st, time.monotonic() - float(st.get("age", 0)) - self.ms / 2000, 0
+                lat = self.ms / 2000                 # (about half the trip)
+                now = time.monotonic()
+                st["_clock_got"] = now - float(st.get("clock_age", st.get("age", 0))) - lat
+                self.state, self.got, self.fails = st, now - float(st.get("age", 0)) - lat, 0
                 for tr in st.get("tracks", []):
                     for tag in tr.get("waves", []):
                         if tag not in self.waves and not tag.endswith(":0"):
@@ -440,7 +443,8 @@ def lane_step(live, lane, trip, got, st):
     """The step a lane is playing (worked out here between answers, as the phone page does)."""
     if not st.get("playing") or live.get("clock") is None or not lane.get("straight", True) or not lane.get("length"):
         return None
-    beats = float(live["clock"]) + min(2.0, time.monotonic() - got) * float(st.get("bpm", 120)) / 60.0
+    cg = st.get("_clock_got", got)
+    beats = float(live["clock"]) + min(2.0, time.monotonic() - cg) * float(st.get("bpm", 120)) / 60.0
     length = int(lane["length"])
     n = length - length // 4 if trip else length
     k = math.floor((beats - float(live.get("anchor", 0))) * float(lane.get("spb", 4)) * (0.75 if trip else 1) + 1e-6)

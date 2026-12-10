@@ -23,6 +23,12 @@ def _slow_waves(sv):
     asks 15 times a second, so the checksums are only redone about twice a second."""
     real = sv._wave_id
     seen = {}
+    real_seq = sv.seq_data
+
+    def seq_data(T):                                     # (the sequencer's clock is read at the start of this)
+        _stamp["clock"] = time.monotonic()
+        return real_seq(T)
+    sv.seq_data = seq_data
 
     def wave_id(c):
         now = time.monotonic()
@@ -164,7 +170,10 @@ def wide_state():
         st = screenview.state()
     except Exception as ex:                              # noqa: BLE001
         st = {"page": "tape", "error": str(ex)[:120]}
-    t_state = time.monotonic() - t0
+    t_end = time.monotonic()
+    t_state = t_end - t0
+    st["_pos_at"] = t_end                                # (the tape position is read at the very end of state())
+    st["_clock_at"] = _stamp["clock"] or t_end
     st.pop("screen", None)
     n = _native()
     st["wide"] = getattr(n, "WIDE", "other") if n is not None else "other"
@@ -209,7 +218,8 @@ def wide_state():
     return st
 
 
-_cache = {"body": b"", "asked": 0.0, "thread": None, "at": 0.0}
+_cache = {"body": b"", "asked": 0.0, "thread": None, "at": (0.0, 0.0)}
+_stamp = {"clock": 0.0}
 
 
 def _worker():
@@ -219,8 +229,9 @@ def _worker():
         t0 = time.monotonic()
         if t0 - _cache["asked"] < 3.0:
             try:
-                _cache["at"] = t0
-                _cache["body"] = json.dumps(wide_state(), separators=(",", ":")).encode()
+                s = wide_state()
+                _cache["at"] = (s.pop("_pos_at"), s.pop("_clock_at"))
+                _cache["body"] = json.dumps(s, separators=(",", ":")).encode()
             except Exception:                            # noqa: BLE001
                 pass
             time.sleep(max(0.01, 1 / 15 - (time.monotonic() - t0)))
@@ -241,7 +252,9 @@ def _latest():
     b = _cache["body"]
     if not b:
         return json.dumps(wide_state(), separators=(",", ":")).encode()
-    return b[:-1] + (',"age":%.3f}' % (time.monotonic() - _cache["at"])).encode()   # (how old it is, so the Pi can allow for it)
+    now = time.monotonic()
+    pa, ca = _cache["at"]
+    return b[:-1] + (',"age":%.3f,"clock_age":%.3f}' % (now - pa, now - ca)).encode()   # (how old it is, so the Pi can allow for it)
 
 
 def _patch(sv):
