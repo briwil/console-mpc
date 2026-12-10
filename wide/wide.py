@@ -102,6 +102,18 @@ class Pen:
 
 # ------------------------------------------------------------------ what the Sample says
 
+def _parse_img(txt):
+    """The Sample's picture: 64 rows of 32 hex digits (128 pixels, one bit each) -> a PIL one-bit image."""
+    try:
+        rows = [r.strip() for r in txt.decode().split() if r.strip()]
+        data = b"".join(bytes.fromhex(r) for r in rows[:64])
+        if len(data) == 16 * 64:
+            return Image.frombytes("1", (128, 64), data)
+    except Exception:                                      # noqa: BLE001
+        pass
+    return None
+
+
 class Link:
     """Asks the Sample for its state (and the waveforms, and its screen when that's wanted) on its own thread."""
 
@@ -109,6 +121,7 @@ class Link:
         self.state = None            # the latest /wide, or None while there's no Sample
         self.got = 0.0               # when it came (time.monotonic())
         self.waves = {}              # wave tag -> bytes (0..255 per 1/16 beat)
+        self.imgs = {}               # picture id -> the Sample's 128 x 64 one-bit picture (as a PIL image), or None
         self.frame = None            # (kind, bytes, counter) of the Sample's screen
         self.want_frame = False
         self.fails = 0
@@ -130,6 +143,14 @@ class Link:
                     for tag in tr.get("waves", []):
                         if tag not in self.waves and not tag.endswith(":0"):
                             self.waves[tag] = self._get("/wave/" + tag, 2.0)
+                ids = [s.get("id") for s in (st.get("make") or {}).get("slots", []) if s.get("id")]
+                if (st.get("fx") or {}).get("img"):
+                    ids.append(st["fx"]["img"])
+                if (st.get("sound") or {}).get("insert"):
+                    ids.append(st["sound"]["insert"]["img"])
+                for iid in ids:
+                    if iid not in self.imgs:
+                        self.imgs[iid] = _parse_img(self._get("/img/" + iid, 2.0))
                 if len(self.waves) > 64:                  # (old tags: drop all, the current ones come back)
                     keep = {tag for tr in st.get("tracks", []) for tag in tr.get("waves", [])}
                     self.waves = {k: v for k, v in self.waves.items() if k in keep}
@@ -558,6 +579,357 @@ def draw_waiting(p, dots):
     p.text(W // 2, 330, 14, DIM, "USB-C ON THE SAMPLE  ->  A USB PORT ON THE PI", "center")
 
 
+
+# ------------------------------------------------------------------ more pages
+
+def picture(p, img, x, y, w, h, colour):
+    """The Sample's one-bit picture, made big, in a colour."""
+    if img is None:
+        return
+    mask = img.convert("L").resize((w, h), Image.NEAREST)
+    p.im.paste(Image.new("RGB", (w, h), colour), (x, y), mask)
+
+
+def tab_strip(p, names, on, x, y=66):
+    for k, n in enumerate(names):
+        n = str(n).upper()
+        w = p.width(16, n)
+        if x + w > W - 20:
+            break
+        p.text(x, y, 16, AMBER if k == on else G5, n)
+        if k == on:
+            p.fill(x, y + 24, w, 3, AMBER)
+        x += w + 26
+
+
+def setting_card(p, x, y, k, w=144):
+    """One setting: its name, its value, a bar (or its options as chips when it is a choice with few)."""
+    on = bool(k.get("turning"))
+    p.text(x, y, 14, AMBER if on else GREY, str(k.get("label", "")).upper()[:14])
+    val = str(k.get("text", ""))
+    vs = 34 if on else 28
+    while vs > 14 and p.width(vs, val) > w:
+        vs -= 4
+    p.text(x, y + 22, vs, WHITE if on else GREY, val)
+    p.fill(x, y + 76, w, 8, G2)
+    if k.get("choice") and k.get("options", 0) > 1:
+        n = int(k["options"])
+        cw = w / n
+        for j in range(n):
+            p.fill(x + j * cw, y + 76, max(1, cw - 2), 8, (AMBER if on else G6) if j == int(k.get("at", 0)) else G3)
+    else:
+        p.fill(x, y + 76, int(w * float(k.get("frac", 0))), 8, AMBER if on else G5)
+
+
+def chip_row(p, x, y, label, opts, at, on=False, w=190):
+    p.text(x, y, 14, AMBER if on else GREY, str(label).upper())
+    cx, cy = x, y + 22
+    for i, o in enumerate(opts):
+        o = str(o).upper()
+        cw = int(p.width(13, o)) + 14
+        if cx + cw > x + w:
+            cx, cy = x, cy + 26
+        p.fill(cx, cy, cw, 22, G4 if i == at else G2)
+        p.text(cx + 7, cy + 5, 13, WHITE if i == at else DIM, o)
+        cx += cw + 4
+
+
+def cards_grid(p, cards, x0=540, y0=162):
+    for k in cards[:8]:
+        i = int(k.get("n", 1)) - 1
+        setting_card(p, x0 + (i % 4) * 172, y0 + (i // 4) * 116, k)
+
+
+def draw_focus_w(p, st, link):
+    """One track, big: the whole tape small above, the track's lane with its grid, its settings below."""
+    tracks = st.get("tracks") or []
+    t = next((t for t in tracks if t.get("selected")), tracks[0] if tracks else {})
+    i = int(t.get("n", 1)) - 1
+    col, dark = TRK[i], TRKD[i]
+    header(p, "TAPE   TRACK %d SELECTED" % (i + 1), st)
+    p.text(22, 30, 40, col, "TRACK %d" % (i + 1))
+    if t.get("input"):
+        p.text(300, 44, 18, G6, "IN  " + str(t["input"]).upper())
+    zoom = st.get("zoom", 4)
+    p.text(W - 30, 38, 24, WHITE, "ZOOM %s %s" % (zoom, "BAR" if zoom == 1 else "BARS"), "right")
+    total = max(float(st.get("length", 8) or 8), 8.0)
+    ox, ow = 64, 1152
+    p.fill(ox, 82, ow, 36, G1)
+    for j, tr in enumerate(tracks[:8]):
+        for b in tr.get("boxes", []):
+            p.fill(ox + b[0] / total * ow, 86 + j * 4, max(2, (b[1] - b[0]) / total * ow), 3, TRK[j] if j == i else TRKD[j])
+    bar = float(st.get("bar", 4)) or 4.0
+    span = float(zoom) * bar
+    P = playhead(st, link.got)
+    p.frame(ox + max(0.0, (P - span / 2)) / total * ow, 80, max(6, span / total * ow), 40, WHITE, 2)
+    lx, ly, lw, lh = 64, 138, 1152, 170
+    p.fill(lx, ly, lw, lh, G1)
+    ppb = lw / span
+    mid = lx + lw / 2
+    res = int(st.get("res", 16))
+    waves = [link.waves.get(tag) for tag in t.get("waves", [])]
+    halves = 2 if t.get("stereo") and len(waves) > 1 else 1
+    for b in t.get("boxes", []):
+        a, z = max(lx, mid + (b[0] - P) * ppb), min(lx + lw, mid + (b[1] - P) * ppb)
+        if z <= a:
+            continue
+        p.fill(a, ly + 6, z - a, lh - 12, dark)
+        for sd in range(halves):
+            lv = waves[sd] if sd < len(waves) else None
+            if not lv:
+                continue
+            hh = (lh - 24) / halves
+            cy = ly + 12 + sd * hh + hh / 2
+            xx = a + 2
+            while xx < z - 2:
+                m = wave_max(lv, P + (xx - mid) / ppb, P + (xx + 3 - mid) / ppb, res)
+                v = max(1.0, m / 255.0 * (hh / 2 - 1))
+                p.line(xx, cy - v, xx, cy + v, col, 2)
+                xx += 3
+    unit = float(st.get("unit", 1)) or 1.0
+    stp = unit / 4 if ppb * unit > 90 else unit
+    k = max(0, math.floor((P - span / 2) / stp) - 1)
+    while k * stp <= P + span / 2 + stp:
+        pos = k * stp
+        x = mid + (pos - P) * ppb
+        if lx <= x <= lx + lw:
+            isbar = abs(pos / bar - round(pos / bar)) < 1e-6
+            isbeat = abs(pos / unit - round(pos / unit)) < 1e-6
+            p.line(x, ly, x, ly + lh, (200, 205, 190) if isbar else G4 if isbeat else G2, 2 if isbeat else 1)
+            if isbar:
+                p.text(x + 6, ly - 20, 14, GREY, str(int(round(pos / bar)) + 1))
+        k += 1
+    p.line(mid, ly - 8, mid, ly + lh + 8, WHITE, 2)
+    loop = st.get("loop")
+    if loop:
+        la, lb = max(lx, mid + (loop[0] - P) * ppb), min(lx + lw, mid + (loop[1] - P) * ppb)
+        if lb > la:
+            p.fill(la, ly + lh + 4, lb - la, 3, AMBER if st.get("loop_on") else G3)
+    pan = float(t.get("pan", 0.0))
+    items = (("VOLUME", str(int(round(float(t.get("vol", 0)) * 100))), float(t.get("vol", 0))),
+             ("PAN", "C" if abs(pan) < 0.05 else ("L" if pan < 0 else "R") + str(int(round(abs(pan) * 100))), (pan + 1) / 2),
+             ("INPUT", str(t.get("input") or "-").upper()[:11], 1.0),
+             ("STEREO", "ON" if t.get("stereo") else "OFF", 1.0 if t.get("stereo") else 0.0),
+             ("ARMED", "YES" if t.get("armed") else "NO", 1.0 if t.get("armed") else 0.0),
+             ("MUTE / SOLO", "MUTE" if t.get("muted") else "SOLO" if t.get("solo") else "-", 0.0))
+    for j, (n, v, f) in enumerate(items):
+        x = 64 + j * 192
+        p.text(x, 326, 12, GREY, n)
+        p.text(x, 342, 24, WHITE, v)
+        p.fill(x, 374, 150, 6, G2)
+        p.fill(x, 374, int(150 * max(0.0, min(1.0, f))), 6, col)
+
+
+def draw_make(p, st, link):
+    mk = st.get("make") or {}
+    slots = mk.get("slots") or []
+    header(p, "MAKE   INSTRUMENTS", st)
+    p.text(22, 32, 52, WHITE, "INSTRUMENTS")
+    row = int(mk.get("row", 0))
+    p.text(W - 30, 40, 28, AMBER, "SLOT %d" % (row + 1), "right")
+    for k in range(8):
+        c = slots[k] if k < len(slots) else {"id": ""}
+        x, y = 22 + k * 156, 100
+        empty = not c.get("id")
+        sel = k == row
+        p.frame(x, y, 146, 262, AMBER if sel else (G2 if empty else G4), 3 if sel else 2)
+        p.text(x + 10, y + 8, 30, TRK[k] if not empty else G3, str(k + 1))
+        if empty:
+            p.text(x + 73, y + 120, 14, G3, "EMPTY", "center")
+            continue
+        p.text(x + 10, y + 52, 14, WHITE if sel else GREY, str(c.get("name", ""))[:12])
+        p.text(x + 10, y + 72, 11, TRK[k], c.get("kind", ""))
+        picture(p, link.imgs.get(c["id"]), x + 9, y + 100, 128, 64, TRK[k])
+        if c.get("pat"):
+            p.text(x + 10, y + 240, 11, DIM, "PAT %d" % c["pat"])
+    p.fill(0, 372, W, 3, WHITE)
+    p.text(22, 380, 14, GREY, "PUSH THE WHEEL: CHOOSE AN INSTRUMENT")
+
+
+def draw_song_w(p, st, link):
+    sg = st.get("song") or {}
+    header(p, "SONG   ROW %d OF %d" % (int(sg.get("pick", 0)) + 1, len(sg.get("rows") or [])),
+           dict(st, position="SONG " + ("ON" if sg.get("on") else "OFF") + "   LOOP " + ("ON" if sg.get("loop") else "OFF")))
+    p.text(22, 32, 52, WHITE, "SONG")
+    rows = sg.get("rows") or []
+    if not rows:
+        p.text(22, 140, 20, WHITE, "NO ROWS")
+        p.text(22, 176, 14, G6, "EACH ROW: A PATTERN PER INSTRUMENT, PLAYED X TIMES")
+        return
+    slots = sg.get("slots") or []
+    x0, cw = 170, 94
+    pick = int(sg.get("pick", 0))
+    first = max(0, min(pick - 5, len(rows) - 11))
+    for c in range(11):
+        r = first + c
+        if r >= len(rows):
+            break
+        x = x0 + c * cw
+        p.text(x + cw // 2 - 2, 88, 11, WHITE if r == pick else G5, str(r + 1), "center")
+        p.text(x + cw // 2 - 2, 340, 12, GREY, "X%d" % rows[r]["repeat"], "center")
+    for k in range(8):
+        y = 106 + k * 29
+        nm = slots[k]["name"] if k < len(slots) else ""
+        p.text(22, y + 7, 14, TRK[k] if nm else G3, nm or "--")
+        for c in range(11):
+            r = first + c
+            x = x0 + c * cw
+            if r >= len(rows):
+                break
+            v = rows[r]["pats"].get(str(slots[k]["slot"])) if k < len(slots) else None
+            p.fill(x, y, cw - 4, 25, TRKD[k] if v is not None else G1)
+            if v is not None:
+                p.text(x + 8, y + 7, 13, TRK[k], "P%d" % (v + 1))
+    for c in range(11):
+        r = first + c
+        if r < len(rows) and r == sg.get("playing"):
+            p.frame(x0 + c * cw - 2, 102, cw, 238, WHITE, 2)
+        if r < len(rows) and r == pick:
+            p.fill(x0 + c * cw, 100, cw - 4, 4, AMBER)
+    p.fill(0, 372, W, 3, WHITE)
+    p.text(22, 380, 14, GREY, "ROW %d   PLAYS X%d" % (pick + 1, rows[pick]["repeat"] if pick < len(rows) else 1))
+
+
+def draw_fx_w(p, st, link):
+    fx = st.get("fx") or {}
+    rows = fx.get("rows") or []
+    header(p, "%s   %s" % (fx.get("title", "FX"), fx.get("right", "")), st)
+    p.text(22, 32, 52, WHITE, str(fx.get("right") or fx.get("title", "")).upper()[:14])
+    p.text(W - 30, 40, 28, AMBER, str(fx.get("title", "")).upper(), "right")
+    p.band(112)
+    img = link.imgs.get(fx.get("img")) if fx.get("img") else None
+    if img is not None:
+        picture(p, img, 22, 160, 384, 192, AMBER)
+    if not rows:
+        p.text(540, 220, 16, G6, str(fx.get("empty", "NO EFFECT")))
+        return
+    for r in rows[:8]:
+        i = int(r.get("n", 1)) - 1
+        x, y = (540 if img is not None else 60) + (i % 4) * 172, 162 + (i // 4) * 116
+        if r.get("options"):
+            chip_row(p, x, y, r.get("label", ""), r["options"], int(r.get("at", 0)))
+        else:
+            setting_card(p, x, y, {"label": r.get("label", ""), "text": r.get("text", ""), "frac": r.get("frac", 0.5)})
+
+
+LFO_SHAPES = {"SINE": lambda t: math.sin(t * 6.2832), "TRIANGLE": lambda t: 4 * abs((t % 1) - 0.5) - 1,
+              "SAW UP": lambda t: 2 * (t % 1) - 1, "SAW DOWN": lambda t: 1 - 2 * (t % 1),
+              "SQUARE": lambda t: 1.0 if (t % 1) < 0.5 else -1.0}
+
+
+def draw_lfo_w(p, st, link):
+    s = st.get("sound") or {}
+    pages = s.get("pages") or []
+    tab = int(s.get("tab", 0))
+    name = str(pages[tab]).upper() if tab < len(pages) else ""
+    header(p, "%s   %s %d" % (name, str(s.get("title", "")).upper(), s.get("slot", 1)), st)
+    p.text(22, 32, 52, WHITE, name)
+    extra = [n for n in pages if n.startswith(("LFO", "INSERT", "SENDS", "ARP", "PADS"))]
+    tab_strip(p, extra, extra.index(name) if name in extra else -1, 500)
+    p.band(112)
+    knobs = s.get("knobs") or []
+    arp, panel, ins, lf = st.get("arp"), s.get("panel"), s.get("insert"), s.get("lfo")
+    if name == "ARP" and arp:
+        rh = arp.get("rhythm") or []
+        for k in range(16):
+            x = 22 + k * 30
+            r = rh[k] if k < len(rh) else 0
+            p.fill(x, 170, 26, 150, G2 if (k // 4) % 2 == 0 else G1)
+            if r == 1:
+                p.fill(x, 245, 26, 75, G5)
+            elif r == 2:
+                p.fill(x, 170, 26, 150, AMBER)
+            p.text(x + 13, 328, 11, WHITE if k % 4 == 0 else G5, str(k + 1), "center")
+        p.text(22, 350, 12, G6, "RHYTHM   NOTE   ACCENT   REST")
+        xs = (540, 730, 920, 1100)
+        row = 0
+        for j, r in enumerate(arp.get("rows") or []):
+            x = xs[j % 4]
+            y = 160 + (j // 4) * 110
+            if r.get("options"):
+                chip_row(p, x, y, r["label"], r["options"], int(r.get("at", 0)), w=170)
+            else:
+                setting_card(p, x, y + 10, {"label": r["label"], "text": r.get("text", ""), "frac": 0.5}, w=120)
+    elif panel:
+        for j, r in enumerate(panel.get("rows") or []):
+            x, y = 40 + (j % 3) * 410, 150 + (j // 3) * 100
+            if r.get("options"):
+                chip_row(p, x, y, r["label"], r["options"], int(r.get("at", 0)), w=380)
+            else:
+                setting_card(p, x, y, {"label": r["label"], "text": r.get("text", ""), "frac": 0.5}, w=200)
+    elif ins:
+        img = link.imgs.get(ins.get("img"))
+        if img is not None:
+            picture(p, img, 22, 160, 384, 192, AMBER)
+        p.text(22, 358, 14, G6, str(ins.get("name", "")).upper())
+        cards_grid(p, knobs)
+    elif lf is not None:
+        px, py, pw, ph = 22, 160, 480, 200
+        p.frame(px, py, pw, ph, G2, 2)
+        p.line(px, py + ph / 2, px + pw, py + ph / 2, G1, 1)
+        fn = LFO_SHAPES.get(lf.get("wave", "SINE"))
+        pts = []
+        rnd = random.Random(3)
+        for i in range(0, pw - 3, 3):
+            t = i / pw * 1.5
+            v = fn(t) if fn else rnd.uniform(-1, 1) if i % 45 == 0 else (pts[-1][2] if pts else 0)
+            pts.append((px + 2 + i, py + ph / 2 - v * ph * 0.38, v))
+        for a, b in zip(pts, pts[1:]):
+            p.line(a[0], a[1], b[0], b[1], G6, 3)
+        if lf.get("now") is not None:
+            v = max(-1.0, min(1.0, float(lf["now"])))
+            p.fill(px + pw - 40 - 7, py + ph / 2 - v * ph * 0.38 - 7, 14, 14, AMBER)
+        p.text(px + 8, py + 6, 12, G6, "%s   LFO %s" % (lf.get("wave", ""), lf.get("n", "")))
+        cards_grid(p, knobs)
+    else:
+        cards_grid(p, knobs, x0=60)
+
+
+def draw_auto_w(p, st, link):
+    a = st.get("auto") or {}
+    header(p, "AUTOMATION   %s   %s" % (a.get("title", ""), a.get("name", "")), dict(st, position="PATTERN %s" % a.get("pattern", 1)))
+    p.text(22, 30, 44, WHITE, "AUTOMATION")
+    p.text(W - 30, 38, 28, AMBER, str(a.get("name", "")), "right")
+    rows = a.get("rows") or []
+    pick = int(a.get("pick", 0))
+    first = int(a.get("first", 0))
+    length = int(a.get("length") or 16)
+    gx, cw = 190, 62
+    for c in range(16):
+        if first + c < length:
+            p.text(gx + c * cw + (cw - 6) / 2, 82, 11, WHITE if c % 4 == 0 else G5, str(first + c + 1), "center")
+    for r in range(8):
+        y = 100 + r * 31
+        row = rows[r] if r < len(rows) else None
+        sel = r == pick and row is not None
+        if sel:
+            p.frame(10, y - 3, W - 20, 33, AMBER, 2)
+        p.text(22, y + 7, 14, (WHITE if sel else GREY) if row else G3, str(row["label"]).upper()[:10] if row else "EMPTY")
+        if row:
+            p.text(122, y + 9, 11, DIM, "%d STEPS" % len(row["steps"]))
+        for c in range(16):
+            k = first + c
+            x = gx + c * cw
+            if k >= length:
+                p.frame(x, y, cw - 6, 26, G1, 1)
+                continue
+            p.fill(x, y, cw - 6, 26, G2 if (c // 4) % 2 == 0 else G1)
+            if row and str(k) in row["steps"]:
+                p.fill(x, y, cw - 6, 26, AMBER if sel else G5)
+                p.text(x + 4, y + 8, 11, BLK, str(row["steps"][str(k)])[:7])
+    held = a.get("held")
+    if held is not None and first <= held < first + 16:
+        p.frame(gx + (held - first) * cw - 2, 100 + pick * 31 - 3, cw - 2, 32, WHITE, 2)
+    if a.get("at") is not None and first <= a["at"] < first + 16:
+        x = gx + (a["at"] - first) * cw + (cw - 6) / 2
+        p.line(x, 96, x, 350, G6, 1)
+    p.fill(0, 352, W, 3, WHITE)
+    if held is not None and a.get("held_value"):
+        p.text(22, 362, 12, GREY, "STEP %d" % (held + 1))
+        p.text(22, 376, 20, WHITE, str(a["held_value"]))
+    p.text(400, 380, 14, GREY, "HOLD A STEP + WHEEL: VALUE   KNOB 1: SETTING")
+
+
 DESIGNED = ("tape", "sound", "seq", "mixer")
 
 
@@ -573,6 +945,18 @@ def which(st, lock):
         return "mixer"
     if w == "tape" and st.get("tracks"):
         return "tape"
+    if w == "focus" and st.get("tracks"):
+        return "focus"
+    if w == "make" and (st.get("make") or {}).get("slots"):
+        return "make"
+    if w == "song" and st.get("song") is not None:
+        return "song"
+    if w == "fx" and st.get("fx") is not None:
+        return "fx"
+    if w == "lfo" and st.get("sound") and not st["sound"].get("error"):
+        return "lfo"
+    if w == "auto" and st.get("auto") and not st["auto"].get("error"):
+        return "auto"
     return "frame"
 
 
@@ -591,6 +975,18 @@ def render(st, link, lock, dots=0):
         draw_seq(p, st, link)
     elif page == "mixer":
         draw_mixer(p, st)
+    elif page == "focus":
+        draw_focus_w(p, st, link)
+    elif page == "make":
+        draw_make(p, st, link)
+    elif page == "song":
+        draw_song_w(p, st, link)
+    elif page == "fx":
+        draw_fx_w(p, st, link)
+    elif page == "lfo":
+        draw_lfo_w(p, st, link)
+    elif page == "auto":
+        draw_auto_w(p, st, link)
     else:
         draw_frame(p, st, link, lock)
     msg = st.get("message")
@@ -727,9 +1123,11 @@ def test(out):
     class L:
         got = time.monotonic()
         waves = {}
+        imgs = {}
         frame = None
         want_frame = False
     link = L()
+    link.imgs = {}
     for c in range(16):
         link.waves["%d:1" % c] = bytes(int(255 * abs(math.sin(i / 23 + c)) * rnd.random()) for i in range(16 * 400))
     tracks = []
@@ -754,6 +1152,19 @@ def test(out):
         lanes.append({"name": nm, "length": ln, "rate": "1/16", "spb": 4, "hits": 0, "straight": True,
                       "steps": [[1 if (rnd.random() < 0.3 or (li == 0 and s % 4 == 0)) else 0, rnd.randint(40, 127), 0, 1, 0, 0]
                                 for s in range(ln)]})
+    img = Image.new("1", (128, 64), 0)
+    ImageDraw.Draw(img).ellipse([20, 8, 108, 56], outline=1, width=4)
+    ImageDraw.Draw(img).line([10, 32, 118, 32], fill=1, width=3)
+    for k in ("sculpt", "cw78", "fx.chorus", "fx.reverb"):
+        link.imgs[k] = img
+    cards = [{"n": i + 1, "label": l, "text": v, "frac": f, "turning": i == 0, "choice": False}
+             for i, (l, v, f) in enumerate([("DEST", "CUTOFF", 1), ("WAVE", "SINE", .1), ("SPEED", "1/4", .3), ("DEPTH", "+60", .8),
+                                            ("PHASE", "0", 0), ("MODE", "FREE", 0)])]
+    songd = {"on": True, "loop": True, "pick": 2, "playing": 3, "cur": 1,
+             "slots": [{"slot": i, "name": n} for i, n in enumerate(["SCULPT", "CW-78", "MRSAMPLE", "SAMPLER"])],
+             "rows": [{"pats": {str(i): (None if rnd.random() < .2 else rnd.randint(0, 3)) for i in range(4)}, "repeat": rnd.randint(1, 4)} for _ in range(12)]}
+    sound = pages_sound = {"title": "CW-78", "slot": 2, "pages": ["KICK", "SNARE", "LFO 1", "LFO 2", "INSERT 1", "INSERT 2", "SENDS", "PADS"], "tab": 2,
+                           "knobs": cards, "lfo": {"wave": "SINE", "n": 1, "now": 0.4, "depth": 60}}
     pages = {
         "tape": dict(base, wide="tape"),
         "sound": dict(base, wide="sound", sound={"title": "SCULPT", "slot": 1, "pages": ["SAMPLE", "FILTER", "SPACE", "MORE",
@@ -764,6 +1175,22 @@ def test(out):
                     seq={"pattern": 1, "clock": 11.0, "anchor": 0.0, "lane": 0, "first": 0, "selected": []}),
         "mixer": dict(base, wide="mixer"),
         "other": dict(base, wide="other"),
+        "focus": dict(base, wide="focus", zoom=1),
+        "make": dict(base, wide="make", make={"row": 1, "slots": [{"n": i + 1, "id": k, "name": n, "kind": kd, "pat": 2 if i == 1 else 0} for i, (k, n, kd) in enumerate(
+            [("sculpt", "SCULPT", "SYNTH"), ("cw78", "CW-78", "DRUMS"), ("", "", ""), ("", "", ""), ("", "", ""), ("", "", ""), ("", "", ""), ("", "", "")])]}),
+        "song": dict(base, wide="song", song=songd),
+        "fx": dict(base, wide="fx", fx={"title": "SONG INSERT 1", "right": "CHORUS", "img": "fx.chorus", "knobs": True,
+                                         "rows": [{"n": i + 1, "label": l, "text": v} for i, (l, v) in enumerate([("RATE", "0.8 HZ"), ("DEPTH", "45%"), ("DELAY", "12 MS"), ("FEEDBACK", "20%"), ("TONE", "55%"), ("WIDTH", "100%"), ("MIX", "35%"), ("LEVEL", "0 DB")])]}),
+        "lfo": dict(base, wide="lfo", sound=sound),
+        "arp": dict(base, wide="lfo", sound=dict(sound, tab=4, pages=["SAMPLE", "LFO 1", "INSERT 1", "SENDS", "ARP", "PADS"], knobs=[], lfo=None),
+                    arp={"title": "ARP", "on": True, "rhythm": [2, 1, 1, 0, 1, 1, 0, 1, 2, 1, 0, 1, 1, 1, 0, 1], "rows": [
+                        {"n": 1, "label": "ON", "options": ["OFF", "ON"], "at": 1}, {"n": 2, "label": "MODE", "options": ["UP", "DOWN", "UPDN", "RAND"], "at": 0},
+                        {"n": 3, "label": "OCTAVE", "options": ["1", "2", "3", "4"], "at": 1}, {"n": 4, "label": "RATE", "options": ["1/4", "1/8", "1/16"], "at": 2},
+                        {"n": 5, "label": "GATE", "text": "70%"}, {"n": 6, "label": "HOLD", "options": ["OFF", "ON"], "at": 0}]}),
+        "auto": dict(base, wide="auto", auto={"title": "CW-78", "name": "SNARE", "slot": 2, "pattern": 1, "length": 16, "pick": 1, "held": 8, "held_value": "+3 ST",
+                                              "first": 0, "at": 5, "rows": [{"label": "DECAY", "steps": {"1": "40", "5": "60", "9": "20"}},
+                                                                            {"label": "TUNE", "steps": {"0": "-2", "2": "+1", "3": "+3", "8": "+3", "11": "0"}},
+                                                                            {"label": "LEVEL", "steps": {"0": "100", "4": "80"}}]}),
     }
     stem = out[:-4] if out.endswith(".png") else out
     for name, st in pages.items():

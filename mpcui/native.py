@@ -850,7 +850,7 @@ def install(pages):
         try:
             card = T.pagefx.state() if getattr(T, "pagefx", None) is not None else None
             if card is None and T.engine and on_tape_page(T, menu):
-                WIDE = "tape"                                 # (the wide screen: which page this is)
+                WIDE = "tape" if T.focus.track is None else "focus"      # (the wide screen: which page this is)
                 (draw_tape if T.focus.track is None else draw_focus)(T)
                 publish()
                 set_mode("A")

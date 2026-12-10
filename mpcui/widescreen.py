@@ -92,6 +92,48 @@ def _sculpt_view(d, page):
     return None
 
 
+
+def _song_data(T):
+    """The song page: every row (a pattern per instrument, played X times), the picked and the playing row."""
+    sg = T.song
+    sg.check_song()
+    slots = sg.slots()
+    return {"on": bool(sg.on), "loop": bool(sg.loop), "pick": sg.pick, "playing": sg.playing_row, "cur": sg.cur,
+            "slots": [{"slot": s, "name": str(sg.short(s))} for s in slots],
+            "rows": [{"pats": {str(s): r["pats"].get(s) for s in slots}, "repeat": r["repeat"]} for r in sg.rows]}
+
+
+def _make_data(T):
+    """The instrument list: each of the 8 slots with its name, kind and picture."""
+    e = T.engine
+    out = []
+    for i in range(8):
+        mid = e.slots[i]
+        kind = ""
+        if mid:
+            try:
+                kind = "SYNTH" if e.is_synth(mid) else "DRUMS"
+            except Exception:                            # noqa: BLE001
+                kind = ""
+        out.append({"n": i + 1, "id": mid or "", "name": (T.instp.title(mid).upper() if mid else ""), "kind": kind,
+                    "pat": (e.seq.current + 1) if (mid and i == e.slot) else 0})
+    return {"slots": out, "row": getattr(T.instp, "row", 0)}
+
+
+def _lfo_data(T, s):
+    """On an LFO tab: its wave, speed and where it is now (the dot on the shape)."""
+    import lfo
+    ml = T.mlfo
+    if ml.tab is None or ml.tab >= lfo.COUNT:
+        return None
+    l = ml.cur()
+    e = T.engine
+    last = getattr(getattr(getattr(e, "bridge", None), "_lfos", None), "last", {}) or {}
+    v = last.get((e.slot, ml.tab))
+    return {"wave": str(lfo.WAVES[l["wave"]]) if l["wave"] < len(lfo.WAVES) else "", "n": ml.tab + 1,
+            "now": (float(v[1]) if v else None), "depth": l["depth"]}
+
+
 def wide_state():
     import screenview
     t0 = time.monotonic()
@@ -118,6 +160,17 @@ def wide_state():
             st["seq_static"] = json.loads(screenview._seq_cache[st["seq_id"]])
         except Exception:                                # noqa: BLE001
             pass
+    try:
+        T = screenview._T
+        wd = st["wide"]
+        if wd == "song":
+            st["song"] = _song_data(T)
+        elif wd == "make":
+            st["make"] = _make_data(T)
+        elif wd == "lfo" and st.get("sound"):
+            st["sound"]["lfo"] = _lfo_data(T, st["sound"])
+    except Exception as ex:                              # noqa: BLE001
+        st["extra_error"] = str(ex)[:100]
     try:
         s = st.get("sound")
         if s and not s.get("error"):
