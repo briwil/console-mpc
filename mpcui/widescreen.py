@@ -183,7 +183,7 @@ def wide_state():
     return st
 
 
-_cache = {"body": b"", "asked": 0.0, "thread": None}
+_cache = {"body": b"", "asked": 0.0, "thread": None, "at": 0.0}
 
 
 def _worker():
@@ -193,6 +193,7 @@ def _worker():
         t0 = time.monotonic()
         if t0 - _cache["asked"] < 3.0:
             try:
+                _cache["at"] = t0
                 _cache["body"] = json.dumps(wide_state(), separators=(",", ":")).encode()
             except Exception:                            # noqa: BLE001
                 pass
@@ -211,7 +212,10 @@ def _latest():
     while not _cache["body"] and n < 100:                # (the first time: wait for the first one)
         time.sleep(0.02)
         n += 1
-    return _cache["body"] or json.dumps(wide_state(), separators=(",", ":")).encode()
+    b = _cache["body"]
+    if not b:
+        return json.dumps(wide_state(), separators=(",", ":")).encode()
+    return b[:-1] + (',"age":%.3f}' % (time.monotonic() - _cache["at"])).encode()   # (how old it is, so the Pi can allow for it)
 
 
 def _patch(sv):

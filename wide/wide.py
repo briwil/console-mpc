@@ -138,7 +138,7 @@ class Link:
             try:
                 st = json.loads(self._get("/wide"))
                 self.ms = (time.monotonic() - t0) * 1000
-                self.state, self.got, self.fails = st, time.monotonic(), 0
+                self.state, self.got, self.fails = st, time.monotonic() - float(st.get("age", 0)) - self.ms / 2000, 0
                 for tr in st.get("tracks", []):
                     for tag in tr.get("waves", []):
                         if tag not in self.waves and not tag.endswith(":0"):
@@ -180,12 +180,28 @@ def _bpm(st):
     return ("%.1f" % b).rstrip("0").rstrip(".")
 
 
+_ph = {"P": 0.0, "t": 0.0}
+
+
 def playhead(st, got):
-    """Where the tape is now, in beats (moved on from the last answer while playing)."""
+    """Where the tape is now, in beats (moved on from the last answer while playing). It never steps backwards
+    for a small difference: it eases toward where the answers say it is, so it runs smoothly."""
     P = float(st.get("pos", 0.0))
-    if st.get("playing"):
-        P += min(2.0, time.monotonic() - got) * float(st.get("bpm", 120)) / 60.0
-    return P
+    now = time.monotonic()
+    if not st.get("playing"):
+        _ph["P"], _ph["t"] = P, now
+        return P
+    rate = float(st.get("bpm", 120)) / 60.0
+    P += min(2.0, now - got) * rate
+    dt = min(0.2, now - _ph["t"]) if _ph["t"] else 0.0
+    cur = _ph["P"] + dt * rate
+    err = P - cur
+    if abs(err) > 0.5:                    # (a jump: the tape was moved, or it looped)
+        cur = P
+    else:
+        cur += err * min(1.0, dt * 4)    # (ease toward the answer)
+    _ph["P"], _ph["t"] = cur, now
+    return cur
 
 
 def wave_max(lv, b0, b1, res):
