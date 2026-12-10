@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/briwil/console-mpc/main/wide/install.sh | sudo bash
 # Running it again updates it. What it does:
 #   - installs Pillow and numpy (the drawing), and the wide screen's program into /opt/console-wide
-#   - a network on the USB cable to the Sample (the Pi is 192.168.155.200 there; the Sample is 192.168.155.1)
+#   - a network on the USB cable to the Sample (the Sample hands the Pi its address, and is itself 192.168.155.1)
 #   - starts the wide screen at power-on (the service console-wide)
 set -e
 if [ "$(id -u)" != 0 ]; then echo "Run it with sudo (see the top of this file)."; exit 1; fi
@@ -24,10 +24,10 @@ if command -v nmcli >/dev/null; then
   nmcli connection delete console-sample >/dev/null 2>&1 || true
   nmcli connection add type ethernet con-name console-sample ifname '*' \
     match.driver "cdc_ether,rndis_host,cdc_ncm,cdc_eem" \
-    ipv4.method manual ipv4.addresses 192.168.155.200/24 ipv4.never-default yes ipv6.method disabled \
+    ipv4.method auto ipv4.never-default yes ipv6.method disabled \
     connection.autoconnect yes connection.autoconnect-priority 50 >/dev/null
 else
-  echo "   (no NetworkManager: give the Sample's USB network the address 192.168.155.200/24 yourself)"
+  echo "   (no NetworkManager: let the Sample's USB network get its address automatically (DHCP))"
 fi
 [ -f /etc/default/console-wide ] || cat > /etc/default/console-wide <<'CONF'
 # The wide screen's settings (then: sudo systemctl restart console-wide)
