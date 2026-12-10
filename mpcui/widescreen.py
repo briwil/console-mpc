@@ -183,6 +183,37 @@ def wide_state():
     return st
 
 
+_cache = {"body": b"", "asked": 0.0, "thread": None}
+
+
+def _worker():
+    """Works the state out on its own thread, about 15 times a second while the Pi is asking, so an answer to the Pi is
+    only handing over the last one (it never waits behind Console's drawing)."""
+    while True:
+        t0 = time.monotonic()
+        if t0 - _cache["asked"] < 3.0:
+            try:
+                _cache["body"] = json.dumps(wide_state(), separators=(",", ":")).encode()
+            except Exception:                            # noqa: BLE001
+                pass
+            time.sleep(max(0.01, 1 / 15 - (time.monotonic() - t0)))
+        else:
+            time.sleep(0.2)
+
+
+def _latest():
+    import threading
+    _cache["asked"] = time.monotonic()
+    if _cache["thread"] is None:
+        _cache["thread"] = threading.Thread(target=_worker, daemon=True, name="wide state")
+        _cache["thread"].start()
+    n = 0
+    while not _cache["body"] and n < 100:                # (the first time: wait for the first one)
+        time.sleep(0.02)
+        n += 1
+    return _cache["body"] or json.dumps(wide_state(), separators=(",", ":")).encode()
+
+
 def _patch(sv):
     H = sv._Handler
     original = H.do_GET
@@ -191,7 +222,7 @@ def _patch(sv):
         path = self.path.split("?")[0]
         try:
             if path == "/wide":
-                self._send(json.dumps(wide_state(), separators=(",", ":")).encode(), "application/json")
+                self._send(_latest(), "application/json")
                 return
             if path == "/frame":
                 self._send(_frame(), "application/octet-stream")

@@ -184,7 +184,7 @@ def playhead(st, got):
     """Where the tape is now, in beats (moved on from the last answer while playing)."""
     P = float(st.get("pos", 0.0))
     if st.get("playing"):
-        P += min(0.5, time.monotonic() - got) * float(st.get("bpm", 120)) / 60.0
+        P += min(2.0, time.monotonic() - got) * float(st.get("bpm", 120)) / 60.0
     return P
 
 
@@ -424,7 +424,7 @@ def lane_step(live, lane, trip, got, st):
     """The step a lane is playing (worked out here between answers, as the phone page does)."""
     if not st.get("playing") or live.get("clock") is None or not lane.get("straight", True) or not lane.get("length"):
         return None
-    beats = float(live["clock"]) + min(0.5, time.monotonic() - got) * float(st.get("bpm", 120)) / 60.0
+    beats = float(live["clock"]) + min(2.0, time.monotonic() - got) * float(st.get("bpm", 120)) / 60.0
     length = int(lane["length"])
     n = length - length // 4 if trip else length
     k = math.floor((beats - float(live.get("anchor", 0))) * float(lane.get("spb", 4)) * (0.75 if trip else 1) + 1e-6)
