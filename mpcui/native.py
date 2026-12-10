@@ -17,6 +17,7 @@ import tape
 import fxpages
 
 W, H = 320, 240
+WIDE = "other"            # the page on screen, for the wide screen (mpcui/widescreen.py): tape, sound, seq, mixer...
 PATH = os.environ.get("CONSOLE_NATIVE", "/tmp/console-native.rgb")
 
 BG = (16, 20, 24)
@@ -844,58 +845,71 @@ def install(pages):
             screenrec.tick(T, menu, on_settings(menu), _mm)          # Shift on SETTINGS reveals SCREEN REC
         except Exception:
             pass
+        global WIDE
+        WIDE = "other"                               # (no page of ours below: the Move screen, scaled up)
         try:
             card = T.pagefx.state() if getattr(T, "pagefx", None) is not None else None
             if card is None and T.engine and on_tape_page(T, menu):
+                WIDE = "tape"                                 # (the wide screen: which page this is)
                 (draw_tape if T.focus.track is None else draw_focus)(T)
                 publish()
                 set_mode("A")
                 return
             if card is None and T.engine and (on_project_menu(menu) or on_settings(menu)):
+                WIDE = "menu"
                 remove()                                      # the project menu and settings keep Console's own look (the Move screen, scaled up)
                 set_mode("N")
                 return
             if card is None and T.engine and on_inst_list(T, menu):
+                WIDE = "make"
                 draw_inst_list(T)
                 publish()
                 set_mode("T")
                 return
             if card is None and T.engine and on_song_page(T, menu):
+                WIDE = "song"
                 draw_song(T)
                 publish()
                 set_mode("W%d" % max(0, min(8, len(T.song.slots()))))   # W: the song page (as T, but SEQ goes to the sequencer); then how many instruments (only those pads light in KNOB FX)
                 return
             if card is None and T.engine and on_mixer_page(T, menu):
+                WIDE = "mixer"
                 draw_mixer(T)
                 publish()
                 set_mode("T")
                 return
             if card is None and T.engine and fxpages.on_fx_page(T, menu):
+                WIDE = "fx"
                 fxpages.draw_fx(T, sys.modules[__name__])
                 publish()
                 set_mode("O")
                 return
             if card is None and T.engine and fxpages.on_lfo_page(T, menu):
+                WIDE = "lfo"
                 fxpages.draw_lfo(T, sys.modules[__name__])
                 publish()
                 set_mode("N" if fxpages._guitar(T) else "R")      # R: SEQ goes to the sequencer (not on GUITAR)
                 return
             if card is None and T.engine and fxpages.on_presets_page(T, menu):
+                WIDE = "presets"
                 fxpages.draw_presets(T, sys.modules[__name__])
                 publish()
                 set_mode("N" if fxpages._guitar(T) else "R")      # R: SEQ goes to the sequencer (not on GUITAR)
                 return
             if card is None and T.engine and fxpages.on_punch_page(T, menu):
+                WIDE = "punch"
                 fxpages.draw_punch(T, sys.modules[__name__])
                 publish()
                 set_mode("O")
                 return
             if card is None and T.engine and fxpages.on_auto_page(T, menu):
+                WIDE = "auto"
                 fxpages.draw_auto(T, sys.modules[__name__])
                 publish()
                 set_mode("V")                                        # V: AUTOMATION (as "O", but K1's position is sent: the pop-up's value)
                 return
             if card is None and T.engine and on_sound_page(T, menu):
+                WIDE = "sound"
                 draw_sound(T)
                 publish()
                 set_mode("N" if fxpages._guitar(T) else "Q")      # Q: SEQ goes to the sequencer (not on GUITAR: it has none)
@@ -903,16 +917,19 @@ def install(pages):
             if card is None and T.engine:
                 import endlesspage
                 if endlesspage.on_page(T, menu):                    # the instrument plays ENDLESS: its page instead of the steps
+                    WIDE = "endless"
                     endlesspage.draw(T, sys.modules[__name__])
                     publish()
                     set_mode("N")                                    # N: the pads stay pads (no step mode)
                     return
             if card is None and T.engine and on_synth_seq_page(T, menu):
+                WIDE = "seq"
                 draw_synth_seq(T)
                 publish()
                 set_mode("P" if T.msyn.selected else "S")
                 return
             if card is None and T.engine and on_seq_page(T, menu):
+                WIDE = "seq"
                 draw_seq(T)
                 publish()
                 set_mode("P" if T.mseq.selected else "S")

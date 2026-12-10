@@ -53,8 +53,8 @@ try:
     inputsrc.install_menu(_menu2)                                    # SETTINGS > INPUT: REAR / MIC / USB
     import screenrec
     screenrec.install(_menu2)                                        # SETTINGS > SCREEN REC (hidden until Shift is held there)
-    import nobigscreen
-    nobigscreen.install(_menu2)                                      # no extended screen (web page) and no EXTERNAL SCREEN row
+    import widescreen
+    widescreen.install(_menu2)                                       # the wide screen (a Pi on the USB cable asks for what to show); no EXTERNAL SCREEN row
     sys.path.insert(0, os.path.join(C, "pi-app", "schwung"))        # (the insert effects live there; drums.py adds it too, but later)
     import insertfx as _insfx_mod
     import insertsafe
