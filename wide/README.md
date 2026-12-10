@@ -27,5 +27,5 @@ ports up to 1.6 A in all; the Sample may charge slowly or only hold its level wh
 ## How it works
 
 The Sample (mpcui/widescreen.py) answers on its USB network, 192.168.155.1 port 8737: `/wide` (what's going on, as
-JSON) and `/frame` (its screen). This program (wide.py) asks about 15 times a second and draws with Pillow, shown
-with pygame. `python3 wide.py --test out.png` draws every page from made-up data, without a screen.
+JSON) and `/frame` (its screen). This program (wide.py) asks about 15 times a second and draws with Pillow straight
+into the screen's framebuffer. `python3 wide.py --test out.png` draws every page from made-up data, without a screen.

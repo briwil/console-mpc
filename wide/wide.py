@@ -541,41 +541,109 @@ def render(st, link, lock, dots=0):
 
 # ------------------------------------------------------------------ the screen
 
+class Screen:
+    """The Pi's screen, drawn straight into its framebuffer (/dev/fb0): no desktop, no OpenGL needed."""
+
+    def __init__(self, dev="/dev/fb0"):
+        import mmap
+        import numpy as np
+        self.np = np
+        base = "/sys/class/graphics/%s/" % os.path.basename(dev)
+        self.w, self.h = (int(v) for v in open(base + "virtual_size").read().split(","))
+        self.bpp = int(open(base + "bits_per_pixel").read())
+        self.stride = int(open(base + "stride").read())
+        self.fd = os.open(dev, os.O_RDWR)
+        self.mem = mmap.mmap(self.fd, self.stride * self.h)
+        self.rot = int(os.environ.get("CONSOLE_WIDE_ROTATE", "0") or 0)
+        if not self.rot and self.h > self.w:
+            self.rot = 90                                  # (a screen standing up: the drawing turned to fit it)
+        self._quiet_console()
+
+    def _quiet_console(self):
+        """Stop the text console drawing (its cursor, its login prompt) over us."""
+        try:
+            import fcntl
+            self.tty = os.open("/dev/tty1", os.O_RDWR)
+            fcntl.ioctl(self.tty, 0x4B3A, 1)              # KDSETMODE, KD_GRAPHICS
+        except OSError:
+            pass
+
+    def show(self, im):
+        np = self.np
+        if self.rot:
+            im = im.rotate(self.rot, expand=True)
+        if im.size != (self.w, self.h):
+            im = im.resize((self.w, self.h))
+        a = np.asarray(im, dtype=np.uint8)
+        if self.bpp == 32:
+            px = np.empty((self.h, self.w, 4), np.uint8)
+            px[..., 0], px[..., 1], px[..., 2], px[..., 3] = a[..., 2], a[..., 1], a[..., 0], 255
+            row = self.w * 4
+        else:                                              # 16 bits: RGB565
+            r, g, b = a[..., 0].astype(np.uint16), a[..., 1].astype(np.uint16), a[..., 2].astype(np.uint16)
+            px = (((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)).astype("<u2")
+            row = self.w * 2
+        buf = px.tobytes()
+        if self.stride == row:
+            self.mem[:len(buf)] = buf
+        else:
+            for y in range(self.h):
+                self.mem[y * self.stride:y * self.stride + row] = buf[y * row:(y + 1) * row]
+
+
+class Taps:
+    """Touches on the screen (any input device that reports a touch or a click), counted on their own thread."""
+
+    def __init__(self):
+        self.n = 0
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        import glob
+        import select
+        import struct
+        fmt = "llHHi"
+        size = struct.calcsize(fmt)
+        fds = {}
+        last = 0.0
+        while True:
+            for path in glob.glob("/dev/input/event*"):
+                if path not in fds.values():
+                    try:
+                        fds[os.open(path, os.O_RDONLY | os.O_NONBLOCK)] = path
+                    except OSError:
+                        pass
+            ready, _, _ = select.select(list(fds), [], [], 2.0)
+            for fd in ready:
+                try:
+                    data = os.read(fd, size * 64)
+                except OSError:
+                    os.close(fd)
+                    fds.pop(fd, None)
+                    continue
+                for i in range(0, len(data) - size + 1, size):
+                    _s, _u, typ, code, val = struct.unpack(fmt, data[i:i + size])
+                    if typ == 1 and code in (330, 272) and val == 1:     # BTN_TOUCH, BTN_LEFT: down
+                        now = time.monotonic()
+                        if now - last > 0.35:                            # (one tap can come as both)
+                            self.n += 1
+                        last = now
+
+
 def run():
-    os.environ.setdefault("SDL_VIDEODRIVER", "kmsdrm")
-    import pygame
-    pygame.display.init()
-    pygame.mouse.set_visible(False)
-    info = pygame.display.Info()
-    sw, sh = info.current_w, info.current_h
-    screen = pygame.display.set_mode((sw, sh), pygame.FULLSCREEN)
-    pygame.mouse.set_visible(False)
-    rot = int(os.environ.get("CONSOLE_WIDE_ROTATE", "0") or 0)
-    if not rot and sh > sw:
-        rot = 90                                           # (a screen standing up: the drawing turned to fit it)
-    _from = getattr(pygame.image, "frombytes", None) or pygame.image.fromstring     # (older pygame: fromstring)
+    screen = Screen()
+    taps = Taps()
     link = Link()
+    seen = 0
     lock = False
-    last_tap = 0.0
-    clock = pygame.time.Clock()
     while True:
-        for ev in pygame.event.get():
-            if ev.type in (pygame.MOUSEBUTTONDOWN, getattr(pygame, "FINGERDOWN", -1)):
-                now = time.monotonic()
-                if now - last_tap > 0.35:                  # (one tap can come as both a touch and a click)
-                    lock = not lock
-                last_tap = now
-            elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and os.environ.get("CONSOLE_WIDE_ESC"):
-                return
-        im = render(link.state, link, lock, int(time.monotonic() * 2) % 4)
-        surf = _from(im.tobytes(), im.size, "RGB")
-        if rot:
-            surf = pygame.transform.rotate(surf, rot)
-        if surf.get_size() != (sw, sh):
-            surf = pygame.transform.scale(surf, (sw, sh))
-        screen.blit(surf, (0, 0))
-        pygame.display.flip()
-        clock.tick(30)
+        t0 = time.monotonic()
+        if taps.n != seen:
+            if (taps.n - seen) % 2:
+                lock = not lock
+            seen = taps.n
+        screen.show(render(link.state, link, lock, int(t0 * 2) % 4))
+        time.sleep(max(0.0, 1 / 30 - (time.monotonic() - t0)))
 
 
 def test(out):

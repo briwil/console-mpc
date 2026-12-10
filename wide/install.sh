@@ -3,7 +3,7 @@
 # Run it on the Pi (it needs the internet once, for the download):
 #   curl -fsSL https://raw.githubusercontent.com/briwil/console-mpc/main/wide/install.sh | sudo bash
 # Running it again updates it. What it does:
-#   - installs pygame and Pillow (the drawing), and the wide screen's program into /opt/console-wide
+#   - installs Pillow and numpy (the drawing), and the wide screen's program into /opt/console-wide
 #   - a network on the USB cable to the Sample (the Pi is 192.168.155.200 there; the Sample is 192.168.155.1)
 #   - starts the wide screen at power-on (the service console-wide)
 set -e
@@ -11,7 +11,7 @@ if [ "$(id -u)" != 0 ]; then echo "Run it with sudo (see the top of this file)."
 DEST=/opt/console-wide
 echo "== Installing what it needs (a few minutes the first time)"
 apt-get update -qq
-apt-get install -y -qq python3-pygame python3-pil curl >/dev/null
+apt-get install -y -qq python3-pil python3-numpy curl >/dev/null
 echo "== Downloading the wide screen"
 T=$(mktemp -d)
 curl -fsSL https://github.com/briwil/console-mpc/archive/refs/heads/main.tar.gz | tar -xz -C "$T" --wildcards '*/wide/*'
@@ -41,7 +41,7 @@ After=systemd-user-sessions.service network.target
 
 [Service]
 EnvironmentFile=-/etc/default/console-wide
-Environment=SDL_VIDEODRIVER=kmsdrm PYTHONUNBUFFERED=1
+Environment=PYTHONUNBUFFERED=1
 ExecStart=/usr/bin/python3 /opt/console-wide/wide.py
 Restart=always
 RestartSec=2
