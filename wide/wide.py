@@ -389,7 +389,7 @@ def draw_sound(p, st):
     pads = s.get("pads")
     if pads:                                              # a drum machine: its voices down the left
         for i, pd in enumerate(pads[:16]):
-            col, row = i % 4, i // 4
+            col, row = i % 4, 3 - i // 4                      # (pad 1 bottom left, as on the Sample)
             px, py = 22 + col * 122, 160 + row * 52
             hit = float(pd.get("hit", 9)) < 0.15
             p.fill(px, py, 114, 44, AMBER if hit else (G4 if pd.get("on") else G2))

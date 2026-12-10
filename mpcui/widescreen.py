@@ -18,6 +18,23 @@ import nobigscreen
 PORT = 8737               # (not 8080: kept clear of anything of the Sample's own)
 
 
+def _slow_waves(sv):
+    """screenview works a checksum over every channel's whole waveform on each state (slow on a long tape). The wide screen
+    asks 15 times a second, so the checksums are only redone about twice a second."""
+    real = sv._wave_id
+    seen = {}
+
+    def wave_id(c):
+        now = time.monotonic()
+        hit = seen.get(c)
+        if hit and now - hit[0] < 0.5:
+            return hit[1]
+        tag = real(c)
+        seen[c] = (now, tag)
+        return tag
+    sv._wave_id = wave_id
+
+
 def install(menu_mod):
     try:
         sys.setswitchinterval(0.0002)                     # (threads swap over more often, so the Pi's thread isn't kept waiting)
@@ -36,6 +53,7 @@ def install(menu_mod):
         nobigscreen.install(menu_mod)
         return
     screenview._screen_b64 = lambda: ""                   # (never used here: /frame has the screen)
+    _slow_waves(screenview)
     _patch(screenview)
 
 
