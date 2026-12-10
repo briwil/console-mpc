@@ -39,6 +39,19 @@ def _slow_waves(sv):
         seen[c] = (now, tag)
         return tag
     sv._wave_id = wave_id
+    try:                                                 # the list of instruments installed: looked up on the disk (576 file checks) for each of
+        import drums                                     # the 8 tracks, on every state. It only changes when one is installed: keep it a minute.
+        real_m = drums.available_machines
+        kept = {}
+
+        def available_machines():
+            now = time.monotonic()
+            if not kept or now - kept["t"] > 60:
+                kept["v"], kept["t"] = real_m(), now
+            return list(kept["v"])
+        drums.available_machines = available_machines
+    except Exception:                                    # noqa: BLE001
+        pass
 
 
 def install(menu_mod):
