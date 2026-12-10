@@ -535,9 +535,94 @@ def lane_step(live, lane, trip, got, st):
     return a + a // 3 if trip else a
 
 
+def draw_notes(p, st, link, static, live):
+    """A synth's sequencer (all notes in one pattern): a piano roll of the 16 steps shown. The scale's notes have a lighter row, the root a mark,
+    a note is as tall as it is loud, the playing step has a white column and the steps held down / picked are outlined."""
+    title = str(static.get("title", "")).upper()
+    length = int(static.get("length", 16))
+    first = int(live.get("first") or 0)
+    header(p, "SEQ   %s   %s" % (title, "PER NOTE" if static.get("per_note") else "UNIFIED"), st)
+    p.text(22, 30, 40, WHITE, title)
+    pat = "PAT %s" % live.get("pattern", 1)
+    if live.get("queued"):
+        pat += " > %s" % live["queued"]
+    p.text(W - 30, 36, 28, AMBER, pat, "right")
+    notes_ = static.get("notes") or []
+    pitches = [int(n[1]) for n in notes_]
+    lo, hi = (min(pitches), max(pitches)) if pitches else (60, 72)
+    lo, hi = lo - 1, hi + 1
+    if hi - lo < 11:                                       # (at least an octave of rows)
+        mid_ = (hi + lo) // 2
+        lo, hi = mid_ - 6, mid_ + 5
+    span = hi - lo + 1
+    top, avail = 112, 236
+    rh = max(4, min(22, avail // span))
+    gx, cw = 170, 66
+    degrees = set(static.get("degrees") or [])
+    root = None
+    for nm_i, nm in enumerate(("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")):
+        if nm == static.get("root"):
+            root = nm_i
+    trip = bool(static.get("trip"))
+    for s_ in range(16):
+        k = first + s_
+        if k < length:
+            p.text(gx + s_ * cw + (cw - 6) / 2, 92, 11, WHITE if s_ % 4 == 0 else G5, str(k + 1), "center")
+    names = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+    y_of = lambda pitch: top + (hi - pitch) * rh
+    for pitch in range(lo, hi + 1):                        # the rows, high notes on top
+        y = y_of(pitch)
+        inscale = (pitch % 12) in degrees
+        p.fill(gx, y, 16 * cw - 6, rh - 1, G2 if inscale else _dim(G1, 0.55))
+        if rh >= 8 and (pitch % 12 == root or (inscale and rh >= 14)):
+            p.text(22, y + rh / 2 - 5, 10 if rh < 12 else 12, AMBER if pitch % 12 == root else G5, "%s%d" % (names[pitch % 12], pitch // 12 - 1))
+    for s_ in range(16):                                   # the beats: a slightly lighter line every 4 steps
+        if s_ % 4 == 0:
+            p.fill(gx + s_ * cw - 3, top, 2, span * rh, G3)
+    held = set(live.get("selected") or []) | set(live.get("down") or [])
+    for n in notes_:
+        step, pitch, ln_, vel = int(n[0]), int(n[1]), int(n[2] or 1), int(n[3] or 100)
+        s_ = step - first
+        if s_ < -64 or s_ > 15 or step >= length or not (lo <= pitch <= hi):
+            continue
+        x = gx + max(0, s_) * cw
+        wdt = min(16 - max(0, s_), max(1, ln_ if s_ >= 0 else ln_ + s_)) * cw - 6
+        if s_ < 0 and ln_ + s_ <= 0:
+            continue
+        v = max(0.35, min(1.0, vel / 127.0))
+        col = tuple(int(c * v) for c in AMBER) if step in held else tuple(int(c * v) for c in G6)
+        p.fill(x, y_of(pitch), wdt, rh - 1, col)
+        if len(n) > 4 and n[4]:
+            p.fill(x + 3, y_of(pitch) + 2, 4, 4, AMBER)    # (a chance on this note)
+    for s_ in range(16):
+        k = first + s_
+        if k in held and k < length:
+            p.frame(gx + s_ * cw - 2, top - 2, cw - 2, span * rh + 3, AMBER, 2)
+    lane = {"straight": bool(static.get("straight", True)), "length": length, "spb": static.get("spb", 4)}
+    at = lane_step(live, lane, trip, link.got, st)
+    if at is None and isinstance(live.get("at"), int):
+        at = live["at"]
+    if at is not None and first <= at < first + 16:
+        p.frame(gx + (at - first) * cw - 2, top - 2, cw - 2, span * rh + 3, WHITE, 2)
+    for pg in range((length + 15) // 16):                  # the pages of steps
+        w_ = (16 * cw - 6 - 8 * ((length + 15) // 16 - 1)) / max(1, (length + 15) // 16)
+        p.fill(gx + pg * (w_ + 8), 354, w_, 3, WHITE if pg == first // 16 else G2)
+    p.fill(0, 358, W, 2, G3)
+    info = (("LENGTH", length), ("RATE", static.get("rate", "")), ("SCALE", "%s %s" % (static.get("root", ""), static.get("scale", ""))),
+            ("NOTES", len(notes_)))
+    for k, (n_, v_) in enumerate(info):
+        p.text(22 + k * 250, 360, 12, GREY, n_)
+        p.text(22 + k * 250, 374, 20, WHITE, str(v_).upper())
+    if live.get("rec"):
+        p.text(W - 24, 374, 20, RED, "REC", "right")
+
+
 def draw_seq(p, st, link):
     static = st.get("seq_static") or {}
     live = st.get("seq") or {}
+    if static.get("kind") == "notes":
+        draw_notes(p, st, link, static, live)
+        return
     lanes = static.get("lanes") or []
     title = str(static.get("title", "")).upper()
     sel = int(live.get("lane") or 0)
@@ -1042,7 +1127,8 @@ def which(st, lock):
     w = st.get("wide", "other")
     if w == "sound" and (st.get("sound") or {}).get("knobs") is not None and not st["sound"].get("error"):
         return "sound"
-    if w == "seq" and (st.get("seq_static") or {}).get("kind") == "drums" and (st.get("seq_static") or {}).get("lanes"):
+    ss = st.get("seq_static") or {}
+    if w == "seq" and ((ss.get("kind") == "drums" and ss.get("lanes")) or ss.get("kind") == "notes"):
         return "seq"
     if w == "mixer" and st.get("mix"):
         return "mixer"
@@ -1283,6 +1369,12 @@ def test(out):
                                                  "view": {"kind": "catch", "peaks": [int(100 * abs(math.sin(i / 14)) * (0.2 + 0.8 * rnd.random())) for i in range(240)],
                                                           "start": .15, "end": .8, "secs": 3.2, "attack": .02, "release": .4, "mode": 1}}),
         "plain": dict(base, wide="sound", sound={"title": "OB-XD", "slot": 5, "pages": ["OSC", "FILTER", "ENV"], "tab": 1, "knobs": knobs, "synth": True, "octave": 1}),
+        "synthseq": dict(base, wide="seq", playing=True,
+                         seq_static={"kind": "notes", "title": "OB-XD", "slot": 5, "length": 32, "rate": "1/16", "root": "C", "scale": "MINOR",
+                                     "degrees": [0, 2, 3, 5, 7, 8, 10], "spb": 4, "trip": False, "straight": True, "per_note": False,
+                                     "notes": [[0, 48, 2, 110, 0, 1, 0, 0], [2, 55, 1, 90, 1, 1, 0, 0], [4, 51, 4, 100, 0, 1, 0, 0], [4, 58, 4, 70, 0, 1, 0, 0],
+                                               [8, 60, 1, 120, 0, 1, 0, 0], [10, 63, 2, 80, 0, 1, 0, 0], [12, 67, 1, 100, 0, 1, 0, 0], [14, 55, 1, 60, 0, 1, 0, 0]]},
+                         seq={"pattern": 2, "queued": None, "rec": False, "clock": 1.6, "anchor": 0.0, "first": 0, "selected": [4], "down": [], "at": 5, "lane": None}),
         "seq": dict(base, wide="seq", playing=True, seq_static={"kind": "drums", "title": "CW-78", "lanes": lanes, "trip": False},
                     seq={"pattern": 1, "clock": 11.0, "anchor": 0.0, "lane": 0, "first": 0, "selected": []}),
         "mixer": dict(base, wide="mixer"),
