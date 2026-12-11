@@ -6,12 +6,13 @@
 #   - installs Pillow and numpy (the drawing), and the wide screen's program into /opt/console-wide
 #   - a network on the USB cable to the Sample (the Sample hands the Pi its address, and is itself 192.168.155.1)
 #   - starts the wide screen at power-on (the service console-wide)
+#   - Ableton Link for the Sample, over the Pi's Wi-Fi: builds Ableton's Link once (a few minutes), and the service console-link
 set -e
 if [ "$(id -u)" != 0 ]; then echo "Run it with sudo (see the top of this file)."; exit 1; fi
 DEST=/opt/console-wide
 echo "== Installing what it needs (a few minutes the first time)"
 apt-get update -qq
-apt-get install -y -qq python3-pil python3-numpy curl >/dev/null
+apt-get install -y -qq python3-pil python3-numpy curl g++ git >/dev/null
 echo "== Downloading the wide screen"
 T=$(mktemp -d)
 curl -fsSL https://github.com/briwil/console-mpc/archive/refs/heads/main.tar.gz | tar -xz -C "$T" --wildcards '*/wide/*'
@@ -34,6 +35,33 @@ fi
 # Turn the picture: 0 = as the screen says, 90 or 270 = a quarter turn (if it shows sideways or upside down)
 CONSOLE_WIDE_ROTATE=0
 CONF
+LINKLIB=/opt/console-link/liblink-3.1.3.so
+if [ ! -f "$LINKLIB" ]; then
+  echo "== Building Ableton Link (once: a few minutes)"
+  L=$(mktemp -d)
+  git clone -q --depth 1 --branch Link-3.1.3 --recursive https://github.com/Ableton/link.git "$L/link"
+  mkdir -p /opt/console-link
+  g++ -std=c++14 -O2 -shared -fPIC -w -DLINK_PLATFORM_UNIX=1 -DLINK_PLATFORM_LINUX=1 -I"$L/link/include" \
+    -I"$L/link/modules/asio-standalone/asio/include" -I"$L/link/extensions/abl_link/include" \
+    "$L/link/extensions/abl_link/src/abl_link.cpp" -o "$LINKLIB.new" -lpthread
+  mv "$LINKLIB.new" "$LINKLIB"
+  rm -rf "$L"
+fi
+cat > /etc/systemd/system/console-link.service <<UNIT
+[Unit]
+Description=Ableton Link for the MPC Sample (over the Pi's Wi-Fi)
+After=network.target
+
+[Service]
+Environment=PYTHONUNBUFFERED=1
+Environment=CONSOLE_LINK_LIB=$LINKLIB
+ExecStart=/usr/bin/python3 /opt/console-wide/linkd.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 cat > /etc/systemd/system/console-wide.service <<'UNIT'
 [Unit]
 Description=Console wide screen
@@ -50,6 +78,6 @@ RestartSec=2
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable console-wide >/dev/null 2>&1
-systemctl restart console-wide
+systemctl enable console-wide console-link >/dev/null 2>&1
+systemctl restart console-wide console-link
 echo "== Done. The screen shows CONSOLE; plug the Sample's USB-C into a USB port on the Pi."

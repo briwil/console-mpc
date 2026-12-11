@@ -19,6 +19,14 @@ Sample again.
 The same command updates it later. If the picture is sideways or upside down: `sudo nano /etc/default/console-wide`,
 set `CONSOLE_WIDE_ROTATE=90` (or 270), then `sudo systemctl restart console-wide`.
 
+## Ableton Link
+
+The Pi also gives the Sample Ableton Link, over the Pi's Wi-Fi: on the Sample, SETTINGS > SYNC > LINK. Tempo, bars and
+start / stop are then shared with Ableton Live, phone apps and anything else with Link on the same Wi-Fi, as on the Move.
+The installer builds Ableton's Link on the Pi once (a few minutes) and runs it as the service console-link
+(linkd.py). It tells the Sample where Link's timeline is about 100 times a second over the cable; the Sample
+(mpcui/pilink.py) works the beat out for its own clock. Without the Pi plugged in, LINK on the Sample leads alone.
+
 ## Power
 
 The Pi powers the Sample over the same cable (and the screen too). With the official 27 W supply the Pi gives its USB

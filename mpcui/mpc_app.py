@@ -47,8 +47,8 @@ try:
     freerec.load()
     freerec.install(_seq2.Sequencer, _notes2.NoteSequencer, _seq2)   # recording into a sequencer keeps your timing (the steps' NUDGE)
     freerec.install_menu(_menu2)                                     # SETTINGS > REC TIMING: FREE / GRID
-    import nolink
-    nolink.install(_menu2)                                           # SETTINGS > SYNC: no Link on the MPC
+    import pilink
+    pilink.install(_menu2)                                           # SETTINGS > SYNC: LINK, through the wide screen's Pi (its Wi-Fi)
     import inputsrc
     inputsrc.install_menu(_menu2)                                    # SETTINGS > INPUT: REAR / MIC / USB
     import screenrec

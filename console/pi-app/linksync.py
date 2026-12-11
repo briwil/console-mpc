@@ -83,6 +83,9 @@ except Exception:
     aalink = None
     AVAILABLE = os.path.exists(LIB)
 
+JOIN_WAIT = 1.5               # seconds after joining to see who's there before deciding whose tempo wins
+FACTORY = None                # a stand-in for Link (the MPC: Link through the wide screen's Pi, mpcui/pilink.py)
+
 POLL = 0.004                  # seconds between looks at Link
 NUDGE_AT = 64                 # frames of drift before the tape is nudged back (about 1.5 ms)
 JUMP_AT = 0.25                # beats: more than this off and it's a jump (a loop, a move), not drift
@@ -124,7 +127,7 @@ class LinkSync:
 
     async def _main(self):
         e = self.engine
-        self.link = link = aalink.Link(e.bpm) if aalink else _Abl(e.bpm)
+        self.link = link = FACTORY(e.bpm) if FACTORY else aalink.Link(e.bpm) if aalink else _Abl(e.bpm)
         link.start_stop_sync_enabled = True
         while True:
             await asyncio.sleep(POLL)
@@ -148,7 +151,7 @@ class LinkSync:
         e = self.engine
         tempo = link.tempo
         if self._sent_bpm is None:
-            if time.monotonic() - self._joined < 1.5:
+            if time.monotonic() - self._joined < JOIN_WAIT:
                 return
             if link.num_peers == 0:
                 link.tempo = e.bpm                 # on our own: our tempo is the session's
