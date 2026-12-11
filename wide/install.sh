@@ -6,6 +6,8 @@
 #   - installs Pillow and numpy (the drawing), and the wide screen's program into /opt/console-wide
 #   - a network on the USB cable to the Sample (the Sample hands the Pi its address, and is itself 192.168.155.1)
 #   - starts the wide screen at power-on (the service console-wide)
+#   - a quiet start: no text, logos or login prompt on the screen while the Pi starts (the originals are kept as
+#     cmdline.txt.before-console and config.txt.before-console in /boot/firmware)
 #   - Ableton Link for the Sample, over the Pi's Wi-Fi: builds Ableton's Link once (a few minutes), and the service console-link
 set -e
 if [ "$(id -u)" != 0 ]; then echo "Run it with sudo (see the top of this file)."; exit 1; fi
@@ -77,6 +79,21 @@ RestartSec=2
 [Install]
 WantedBy=multi-user.target
 UNIT
+echo "== A quiet start (no text on the screen while the Pi starts up)"
+BOOT=/boot/firmware; [ -f $BOOT/cmdline.txt ] || BOOT=/boot
+if [ -f $BOOT/cmdline.txt ]; then
+  cp -n $BOOT/cmdline.txt $BOOT/cmdline.txt.before-console 2>/dev/null || true
+  C=$(head -n 1 $BOOT/cmdline.txt | sed 's/console=tty1/console=tty3/')
+  for w in quiet loglevel=3 logo.nologo vt.global_cursor_default=0; do
+    case " $C " in *" $w "*) ;; *) C="$C $w";; esac
+  done
+  echo "$C" > $BOOT/cmdline.txt
+fi
+if [ -f $BOOT/config.txt ] && ! grep -q '^disable_splash=1' $BOOT/config.txt; then
+  cp -n $BOOT/config.txt $BOOT/config.txt.before-console 2>/dev/null || true
+  echo "disable_splash=1" >> $BOOT/config.txt
+fi
+systemctl disable getty@tty1 >/dev/null 2>&1 || true     # (no login prompt on the screen: log in over SSH)
 systemctl daemon-reload
 systemctl enable console-wide console-link >/dev/null 2>&1
 systemctl restart console-wide console-link
