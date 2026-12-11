@@ -13,5 +13,5 @@ D=$($SSH "ls -dt /media/*/ConsoleRecordings/*_replay $C/recordings/*_replay 2>/d
 [ -n "$D" ] || { echo "no replay recording found"; exit 1; }
 N=$(basename "$D")
 mkdir -p "$HOME/Desktop/$N"
-scp -P 2222 -i "$KEY" "root@192.168.155.1:$D/replay-check.txt" "root@192.168.155.1:$D/audio-for-video.wav" "$HOME/Desktop/$N/" \
+scp -O -P 2222 -i "$KEY" "root@192.168.155.1:$D/replay-check.txt" "root@192.168.155.1:$D/audio-for-video.wav" "$HOME/Desktop/$N/" \
   && echo "" && echo "Copied to your Desktop: $N (audio-for-video.wav and replay-check.txt)"
