@@ -941,4 +941,35 @@ def install(pages):
                 print("native screen error:\n" + traceback.format_exc(), flush=True)
         remove()
 
-    pages.draw = draw
+    tm = {"last": 0.0, "n": {}, "sum": {}, "max": {}, "gap": {}, "out": 0.0}
+
+    def timed(f, T, menu=None):
+        """While /tmp/console-drawtime exists: how long each page takes to draw, and how often it is drawn, written to
+        /tmp/console-drawtime.txt every 2 seconds."""
+        if not os.path.exists("/tmp/console-drawtime"):
+            draw(f, T, menu)
+            return
+        t0 = time.perf_counter()
+        draw(f, T, menu)
+        t1 = time.perf_counter()
+        k = WIDE
+        tm["n"][k] = tm["n"].get(k, 0) + 1
+        tm["sum"][k] = tm["sum"].get(k, 0.0) + (t1 - t0)
+        tm["max"][k] = max(tm["max"].get(k, 0.0), t1 - t0)
+        if tm["last"]:
+            tm["gap"][k] = tm["gap"].get(k, 0.0) + (t0 - tm["last"])
+        tm["last"] = t0
+        if t1 - tm["out"] >= 2.0:
+            playing = bool(getattr(getattr(T, "engine", None), "playing", False))
+            lines = ["%-8s %s  draw %.1f ms (worst %.1f)  every %.1f ms (%d frames)%s" % (
+                k2, "playing" if playing else "stopped", 1000 * tm["sum"][k2] / tm["n"][k2], 1000 * tm["max"][k2],
+                1000 * tm["gap"].get(k2, 0.0) / max(1, tm["n"][k2] - 1), tm["n"][k2],
+                "  (old way: less text)" if os.path.exists("/tmp/console-seq-quiet") else "") for k2 in tm["n"]]
+            try:
+                with open("/tmp/console-drawtime.txt", "a") as fh:
+                    fh.write(time.strftime("%H:%M:%S ") + "\n         ".join(lines) + "\n")
+            except OSError:
+                pass
+            tm.update(n={}, sum={}, max={}, gap={}, out=t1)
+
+    pages.draw = timed

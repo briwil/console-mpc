@@ -380,6 +380,51 @@ def rec_stop():
         pass
 
 
+def loudest(path, last=None):
+    """The loudest sample (0..1) of a recording's 32-bit float audio.wav: of its last `last` seconds, or of one second in every eight."""
+    import array
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            head = f.read(4096)
+            i = head.find(b"data")
+            if i < 0:
+                return 0.0
+            at, sec = i + 8, 44100 * 8
+            n = (size - at) // 4 * 4
+            spots = [max(0, n - last * sec)] if last else range(0, n, sec * 8)
+            top = 0.0
+            for pos in spots:
+                f.seek(at + pos)
+                b = f.read(min(n - pos, (last or 1) * sec))
+                a = array.array("f")
+                a.frombytes(b[:len(b) // 4 * 4])
+                if a:
+                    top = max(top, max(a), -min(a))
+            return top
+    except OSError:
+        return 0.0
+
+
+def sound_guard(d):
+    """While recording: once the music has played for 20 seconds, the recording must have sound in it. If it is pure silence,
+    the run is stopped at once (Ctrl+C), so a silent take is never mistaken for a good one."""
+    import _thread
+    played = 0.0
+    while os.path.exists(REC_CTL):
+        time.sleep(2.0)
+        if get("engine.playing"):
+            played += 2.0
+        if played >= 20.0:
+            if loudest(os.path.join(d, "audio.wav"), last=20) <= 0.0:
+                log("")
+                log("!!! NO SOUND IS BEING RECORDED (the music has been playing for 20 s and the recording is silent). Stopping.")
+                log("")
+                _thread.interrupt_main()
+                return
+            played = -1e9                                            # (checked once: it works)
+
+
 # ---------------------------------------------------------------- running the scenes
 T0 = time.monotonic()
 
@@ -418,6 +463,9 @@ def main():
                 log("  Console shows: page=%r menu=%r instp=%r keys=%r" % (st.get("page"), st.get("menu"), st.get("instp"), sorted(st)))
                 sys.exit(1)
         d = rec_start("demo") if record else None
+        if d:
+            import threading
+            threading.Thread(target=sound_guard, args=(d,), daemon=True).start()
         wait(1.0)
         marks = []
         try:
@@ -456,6 +504,9 @@ def main():
             with open(os.path.join(d, "demo-log.txt"), "w") as f:
                 f.write("\n".join(LOG) + "\n")
             log("saved to", d)
+            top = loudest(os.path.join(d, "audio.wav"))
+            log("")
+            log("SOUND: loudest point %.3f%s" % (top, "   <<< THE RECORDING IS SILENT: don't use it" if top <= 0.0 else ""))
     finally:
         rec_stop()
         for p in (FLAG, INJECT):

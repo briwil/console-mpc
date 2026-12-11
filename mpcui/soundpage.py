@@ -5,6 +5,7 @@ to 64 px) while the others turn dark and slide out of its way; when it is let go
 Everything moves: each setting keeps its own position, text sizes and colour and, every frame, eases toward where it should be
 now (exponentially, about a fifth of a second). Silkscreen is only sharp at whole multiples of 8 px, so the sizes step through
 8 / 16 / 24 / ... as they grow and shrink (a quick pop-zoom, not a soft smooth one)."""
+import os
 import math
 import time
 
@@ -857,7 +858,7 @@ def draw_seq(T, nat):
                 c.rect(x, y, 17, 40, WHITE)
             if at is not None and i == at:
                 c.rect(x, y + 42, 17, 3, WHITE)
-            if not e.playing:                                       # while it plays the numbers go: less to draw, the bar moves smoother
+            if not (e.playing and _quiet()):                        # (the step numbers stay while it plays; /tmp/console-seq-quiet: the old way)
                 num = str(i + 1)
                 c.text_px(x + 8 - c_w(c, 8, num) // 2, y + 54, num, WHITE if k % 4 == 0 else colour.GREENS[4], 8, 0)
         if cur is not None and getattr(ms, "cur_on", False) and first <= cur < first + 16 and cur < ln.length:
@@ -918,7 +919,7 @@ def draw_seq(T, nat):
         if active is not None and active >= len(items):
             active = None
         gkey = ("seqlane", lane)
-    if e.playing and not selected and active is None:                # playing and nothing being turned: no knob text
+    if e.playing and _quiet() and not selected and active is None:   # (the old way, for comparing: no knob text while playing)
         items = [("", "", 1.0) for _ in items]
         gkey = gkey + ("playing",)
     items, active = by_pad_rows(items, active)
@@ -926,6 +927,12 @@ def draw_seq(T, nat):
 
 
 SYN = {"prev": None, "when": {}}
+
+
+def _quiet():
+    """The old way (less text on the sequencer pages while playing, from when text was slow to draw): only while
+    /tmp/console-seq-quiet exists, to compare the speed."""
+    return os.path.exists("/tmp/console-seq-quiet")
 
 
 def draw_synth_seq(T, nat):
@@ -989,7 +996,7 @@ def draw_synth_seq(T, nat):
                 c.frame(x - 1, y - 1, 19, 42, WHITE)
             if at is not None and i == at:
                 c.rect(x, y + 42, 17, 3, WHITE)
-            if not e.playing:
+            if not (e.playing and _quiet()):
                 num = str(i + 1)
                 c.text_px(x + 8 - c_w(c, 8, num) // 2, y + 54, num, WHITE if k % 4 == 0 else colour.GREENS[4], 8, 0)
         npages = max(1, (length + 15) // 16)
