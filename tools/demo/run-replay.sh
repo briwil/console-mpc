@@ -9,7 +9,7 @@ KEY=${MPC_CLIENT_KEY:-$HOME/.ssh/mpc_sample_client_ed25519}
 SSH="ssh -p 2222 -i $KEY root@192.168.155.1"
 C=/data/UserData/console
 $SSH -t "cd $C/demo && $C/python/bin/python3 replay.py $*" || exit 1
-D=$($SSH "ls -dt /media/*/ConsoleRecordings/*_replay $C/recordings/*_replay 2>/dev/null | head -1")
+D=$($SSH "ls -dt /media/*/ConsoleRecordings/*_replay $C/recordings/*_replay 2>/dev/null | head -n 1")
 [ -n "$D" ] || { echo "no replay recording found"; exit 1; }
 N=$(basename "$D")
 mkdir -p "$HOME/Desktop/$N"
