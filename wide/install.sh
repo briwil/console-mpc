@@ -8,13 +8,14 @@
 #   - starts the wide screen at power-on (the service console-wide)
 #   - a quiet start: no text, logos or login prompt on the screen while the Pi starts (the originals are kept as
 #     cmdline.txt.before-console and config.txt.before-console in /boot/firmware)
+#   - Bluetooth MIDI keyboards for the Sample: found and connected by themselves (the service console-btmidi)
 #   - Ableton Link for the Sample, over the Pi's Wi-Fi: builds Ableton's Link once (a few minutes), and the service console-link
 set -e
 if [ "$(id -u)" != 0 ]; then echo "Run it with sudo (see the top of this file)."; exit 1; fi
 DEST=/opt/console-wide
 echo "== Installing what it needs (a few minutes the first time)"
 apt-get update -qq
-apt-get install -y -qq python3-pil python3-numpy curl g++ git >/dev/null
+apt-get install -y -qq python3-pil python3-numpy curl g++ git bluez python3-dbus python3-gi >/dev/null
 echo "== Downloading the wide screen"
 T=$(mktemp -d)
 curl -fsSL https://github.com/briwil/console-mpc/archive/refs/heads/main.tar.gz | tar -xz -C "$T" --wildcards '*/wide/*'
@@ -64,6 +65,23 @@ RestartSec=2
 [Install]
 WantedBy=multi-user.target
 UNIT
+rfkill unblock bluetooth 2>/dev/null || true
+systemctl enable --now bluetooth >/dev/null 2>&1 || true
+cat > /etc/systemd/system/console-btmidi.service <<'UNIT'
+[Unit]
+Description=Bluetooth MIDI keyboards for the MPC Sample
+After=bluetooth.service network.target
+Wants=bluetooth.service
+
+[Service]
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/console-wide/btmidi.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 cat > /etc/systemd/system/console-wide.service <<'UNIT'
 [Unit]
 Description=Console wide screen
@@ -95,6 +113,6 @@ if [ -f $BOOT/config.txt ] && ! grep -q '^disable_splash=1' $BOOT/config.txt; th
 fi
 systemctl disable getty@tty1 >/dev/null 2>&1 || true     # (no login prompt on the screen: log in over SSH)
 systemctl daemon-reload
-systemctl enable console-wide console-link >/dev/null 2>&1
-systemctl restart console-wide console-link
+systemctl enable console-wide console-link console-btmidi >/dev/null 2>&1
+systemctl restart console-wide console-link console-btmidi
 echo "== Done. The screen shows CONSOLE; plug the Sample's USB-C into a USB port on the Pi."

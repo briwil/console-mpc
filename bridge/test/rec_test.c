@@ -94,7 +94,7 @@ int main(int argc, char **argv)
     unlink("/tmp/console-rec");
     usleep(300000);
     /* the volume knob all the way down: you hear nothing, but the recording still has the sound (it is taken before the knob) */
-    char dir2[512]; snprintf(dir2, sizeof dir2, "%s-quiet", dir);
+    char dir2[1100]; snprintf(dir2, sizeof dir2, "%s-quiet", dir);
     snprintf(cmd, sizeof cmd, "rm -rf %s && mkdir -p %s", dir2, dir2); if (system(cmd)) return 2;
     as_core = 1;
     usleep(100000);

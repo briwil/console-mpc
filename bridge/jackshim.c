@@ -26,6 +26,9 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #define EXPORT __attribute__((visibility("default")))
 #else
 #define EXPORT __attribute__((visibility("default")))
@@ -372,8 +375,55 @@ static void dbg(char dir, const uint8_t *b, int n) { (void)dir; (void)b; (void)n
 static void to_console(const uint8_t *m, int n);
 static int extfd = -1;
 static long ext_tries;
-static uint8_t ext_st, ext_d[2];
-static int ext_n;
+
+/* a MIDI byte stream to Note On / Note Off for Console (running status, realtime and sysex skipped); one per source,
+   so the TRS port and the Pi (Bluetooth MIDI, below) never mix a message's bytes */
+struct ext_parse { uint8_t st, d[2]; int n; };
+static struct ext_parse ext_trs, ext_net;
+
+static void ext_feed(struct ext_parse *p, const uint8_t *b, long r)
+{
+    for (long i = 0; i < r; i++) {
+        uint8_t x = b[i];
+        if (x >= 0xF8) continue;                               /* clock, active sensing ... */
+        if (x & 0x80) { p->st = x >= 0xF0 ? 0 : x; p->n = 0; continue; }
+        if (!p->st) continue;
+        p->d[p->n++] = x;
+        int need = ((p->st & 0xF0) == 0xC0 || (p->st & 0xF0) == 0xD0) ? 1 : 2;
+        if (p->n < need) continue;
+        p->n = 0;
+        uint8_t k = p->st & 0xF0;
+        if (k == 0x90 || k == 0x80) {
+            uint8_t m[3] = { (uint8_t)(k == 0x90 && p->d[1] ? 0x90 : 0x80), p->d[0], k == 0x90 ? p->d[1] : 0 };
+            to_console(m, 3);
+        }
+    }
+}
+
+/* MIDI from the wide screen's Pi over the USB cable (Bluetooth MIDI keyboards it is connected to: wide/btmidi.py):
+   plain MIDI bytes in UDP packets to port 8739, treated as the MIDI IN port's */
+#define NET_MIDI_PORT 8739
+static int netfd = -2;
+
+static void net_poll(void)
+{
+    if (netfd == -2) {
+        netfd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
+        if (netfd >= 0) {
+            struct sockaddr_in a;
+            memset(&a, 0, sizeof a);
+            a.sin_family = AF_INET;
+            a.sin_port = htons(NET_MIDI_PORT);
+            a.sin_addr.s_addr = htonl(INADDR_ANY);
+            if (bind(netfd, (struct sockaddr *)&a, sizeof a) < 0) { close(netfd); netfd = -1; }
+        }
+    }
+    if (netfd < 0) return;
+    uint8_t b[512];
+    long r;
+    while ((r = recv(netfd, b, sizeof b, 0)) > 0)
+        ext_feed(&ext_net, b, r);
+}
 
 static int ext_card(void)
 {
@@ -396,6 +446,7 @@ static int ext_card(void)
 
 static void ext_poll(void)
 {
+    net_poll();
 #ifndef HOST_TEST
     if (extfd < 0) {
         if (ext_tries++ % 700) return;                       /* (about every 2 s until it is there) */
@@ -414,23 +465,8 @@ static void ext_poll(void)
     }
     uint8_t b[64];
     long r;
-    while ((r = read(extfd, b, sizeof b)) > 0) {
-        for (long i = 0; i < r; i++) {
-            uint8_t x = b[i];
-            if (x >= 0xF8) continue;                           /* clock, active sensing ... */
-            if (x & 0x80) { ext_st = x >= 0xF0 ? 0 : x; ext_n = 0; continue; }
-            if (!ext_st) continue;
-            ext_d[ext_n++] = x;
-            int need = ((ext_st & 0xF0) == 0xC0 || (ext_st & 0xF0) == 0xD0) ? 1 : 2;
-            if (ext_n < need) continue;
-            ext_n = 0;
-            uint8_t k = ext_st & 0xF0;
-            if (k == 0x90 || k == 0x80) {
-                uint8_t m[3] = { (uint8_t)(k == 0x90 && ext_d[1] ? 0x90 : 0x80), ext_d[0], k == 0x90 ? ext_d[1] : 0 };
-                to_console(m, 3);
-            }
-        }
-    }
+    while ((r = read(extfd, b, sizeof b)) > 0)
+        ext_feed(&ext_trs, b, r);
 #endif
 }
 

@@ -27,6 +27,15 @@ The installer builds Ableton's Link on the Pi once (a few minutes) and runs it a
 (linkd.py). It tells the Sample where Link's timeline is about 100 times a second over the cable; the Sample
 (mpcui/pilink.py) works the beat out for its own clock. Without the Pi plugged in, LINK on the Sample leads alone.
 
+## Bluetooth MIDI
+
+The Pi connects Bluetooth MIDI keyboards and controllers for the Sample: switch one on (in its Bluetooth or pairing mode,
+if it has one) and within half a minute it plays the instrument you're on, as a keyboard on the Sample's MIDI IN port
+does (a synth: the notes as played; a drum machine: notes 36-51 are drums 1-16; SEQ RECORD records them). It reconnects by
+itself. The service console-btmidi (btmidi.py) reads the keyboard through BlueZ and sends plain MIDI to the Sample over
+the cable (UDP port 8739, read by the bridge). While nothing is connected it looks for 8 seconds in every 30, so the
+Wi-Fi (and Link) is left alone. To see what it's doing: `journalctl -u console-btmidi -f`.
+
 ## Power
 
 The Pi powers the Sample over the same cable (and the screen too). With the official 27 W supply the Pi gives its USB

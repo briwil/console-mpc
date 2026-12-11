@@ -12,6 +12,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#define send sys_send                     /* (this file has its own send(): the system's is renamed while its header is read) */
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#undef send
 
 typedef struct { uint32_t time; size_t size; unsigned char *buffer; } jack_midi_event_t;
 typedef int (*JackProcess)(uint32_t, void *);
@@ -565,6 +570,29 @@ int main(int argc, char **argv)
         jf = fopen("/tmp/console-inject", "a"); fputs("89 25 00\n", jf); fclose(jf);
         usleep(150000);
         remove("/tmp/console-inject");
+    }
+    {   /* Bluetooth MIDI through the wide screen's Pi: MIDI bytes in UDP packets to port 8739 play as the MIDI IN port's */
+        int s = socket(AF_INET, SOCK_DGRAM, 0);
+        struct sockaddr_in a;
+        memset(&a, 0, sizeof a);
+        a.sin_family = AF_INET; a.sin_port = htons(8739); a.sin_addr.s_addr = htonl(0x7F000001);
+        int b0 = ngot;
+        unsigned char m1[] = { 0x93, 60, 100, 62, 90 };          /* note on, channel 4, then running status */
+        unsigned char m2[] = { 0xF8, 0x83, 60, 0, 0x93, 62, 0 }; /* clock (skipped), note off, a note on at 0 = off */
+        sendto(s, m1, sizeof m1, 0, (struct sockaddr *)&a, sizeof a);
+        usleep(100000);
+        sendto(s, m2, sizeof m2, 0, (struct sockaddr *)&a, sizeof a);
+        usleep(150000);
+        close(s);
+        int on60 = 0, on62 = 0, off60 = 0, off62 = 0;
+        for (int i = b0; i < ngot; i++) {
+            if (expect(i, 0x90, 60, 100)) on60 = 1;
+            if (expect(i, 0x90, 62, 90)) on62 = 1;
+            if (expect(i, 0x80, 60, 0)) off60 = 1;
+            if (expect(i, 0x80, 62, 0)) off62 = 1;
+        }
+        CHECK(on60 && on62, "NET MIDI: notes from the Pi reach Console on channel 1 (running status too)");
+        CHECK(off60 && off62, "NET MIDI: note off, and note on at velocity 0, become note offs");
     }
     CHECK(c_deactivate(cl) == 0, "A: deactivate");
 
