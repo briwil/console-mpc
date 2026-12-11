@@ -314,6 +314,8 @@ except Exception:
 try:
     import exitmenu
     main.__globals__["quit_hook"] = exitmenu.hook       # Shift + STOP: back to the MPC OS / shut down / cancel
+    import powerkey
+    powerkey.install()                                  # ... and a short press of the power button
     _MB = G["MoveBoard"]
     _wrapped = {k: getattr(_MB, k) for k in ("cc", "note", "pad")}
 
