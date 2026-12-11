@@ -40,6 +40,19 @@ def _plain(v, depth=0):
 _SKIP = object()
 
 
+def _fresh():
+    """The runner is still there: it sent a press in the last two minutes, or only just started. (A run stopped hard can leave the
+    flag behind; the state is then no longer written, so it doesn't slow the screen.)"""
+    now = time.time()
+    for p in ("/tmp/console-inject", FLAG):
+        try:
+            if now - os.path.getmtime(p) < 120:
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def _dump(obj):
     """An object's plain attributes."""
     if obj is None:
@@ -65,7 +78,7 @@ def write(T):
     if now - _last["t"] < EVERY:
         return
     _last["t"] = now
-    on = os.path.exists(FLAG)
+    on = os.path.exists(FLAG) and _fresh()
     if not on:
         if _last["on"]:
             try:
@@ -112,8 +125,9 @@ def write(T):
         except Exception:                                        # noqa: BLE001
             pass
         tmp = PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(st, f, default=str)
+        text = json.dumps(st, default=str)                       # (dumps: Python's fast encoder; dump() into a file took the slow one,
+        with open(tmp, "w") as f:                                #  half of every frame on the Sample)
+            f.write(text)
         os.replace(tmp, PATH)
     except Exception as ex:                                      # noqa: BLE001
         print("demostate:", ex, flush=True)

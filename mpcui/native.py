@@ -116,9 +116,12 @@ _masks8 = {}
 _cdraw = None
 
 
+_cfill = None
+
+
 def _load_cdraw():
     """libdrawtext.so (mpcui/drawtext.c) next to this file: the text drawn in C. None if it isn't there (numpy then)."""
-    global _cdraw
+    global _cdraw, _cfill
     if _cdraw is None:
         _cdraw = False
         if not os.environ.get("CONSOLE_NO_CDRAW"):
@@ -129,8 +132,16 @@ def _load_cdraw():
                                          ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
                 lib.dt_blend.restype = None
                 _cdraw = lib.dt_blend
+                try:                                            # (boxes too, in a newer library)
+                    lib.dt_fill.argtypes = [ctypes.c_void_p] + [ctypes.c_int] * 8
+                    lib.dt_fill.restype = None
+                    _cfill = lib.dt_fill
+                except AttributeError:
+                    pass
             except Exception:                                   # noqa: BLE001
                 _cdraw = False
+    if _cfill is None:
+        _cfill = False                                          # (no box drawing in C: numpy)
     return _cdraw
 
 
@@ -164,7 +175,12 @@ class Canvas:
         x0, y0 = max(0, int(x) + self.ox), max(0, int(y))
         x1, y1 = min(W, int(x + w) + self.ox), min(H, int(y + h))
         if x1 > x0 and y1 > y0:
-            self.px[y0:y1, x0:x1] = c
+            if _cfill is None:
+                _load_cdraw()
+            if _cfill:
+                _cfill(self._pxp, W, x0, y0, x1, y1, int(c[0]), int(c[1]), int(c[2]))     # (in C: numpy took 0.7 ms a box on the Sample)
+            else:
+                self.px[y0:y1, x0:x1] = c
 
     def frame(self, x, y, w, h, c):
         self.rect(x, y, w, 1, c)
@@ -989,8 +1005,7 @@ def install(pages):
             lines = ["%-8s %s  draw %.1f ms (worst %.1f; the Move page under it %.1f)  every %.1f ms (%d frames)%s" % (
                 k2, "playing" if playing else "stopped", 1000 * tm["sum"][k2] / tm["n"][k2], 1000 * tm["max"][k2],
                 1000 * tm["orig"] / max(1, frames),
-                1000 * tm["gap"].get(k2, 0.0) / max(1, tm["n"][k2] - 1), tm["n"][k2],
-                "  (old way: less text)" if os.path.exists("/tmp/console-seq-quiet") else "") for k2 in tm["n"]]
+                1000 * tm["gap"].get(k2, 0.0) / max(1, tm["n"][k2] - 1), tm["n"][k2], "") for k2 in tm["n"]]
             try:
                 with open("/tmp/console-drawtime.txt", "a") as fh:
                     fh.write(time.strftime("%H:%M:%S ") + "\n         ".join(lines) + "\n")

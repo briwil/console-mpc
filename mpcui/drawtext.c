@@ -24,3 +24,12 @@ void dt_blend(uint8_t *px, int W, int H, int x, int y, const uint8_t *m, int mw,
         }
     }
 }
+
+/* a filled box (already clipped to the screen by the caller: x0 < x1 <= W, y0 < y1 <= H) */
+void dt_fill(uint8_t *px, int W, int x0, int y0, int x1, int y1, int r, int g, int b)
+{
+    for (int y = y0; y < y1; y++) {
+        uint8_t *d = px + ((long)y * W + x0) * 3;
+        for (int x = x0; x < x1; x++, d += 3) { d[0] = (uint8_t)r; d[1] = (uint8_t)g; d[2] = (uint8_t)b; }
+    }
+}
