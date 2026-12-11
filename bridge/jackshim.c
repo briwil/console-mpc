@@ -27,8 +27,6 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
 #define EXPORT __attribute__((visibility("default")))
 #else
 #define EXPORT __attribute__((visibility("default")))
@@ -55,6 +53,9 @@ extern int snd_pcm_prepare(void *);
 extern void *memcpy(void *, const void *, unsigned long);
 extern void *memset(void *, int, unsigned long);
 extern int memcmp(const void *, const void *, unsigned long);
+extern int socket(int, int, int);
+extern int bind(int, const void *, unsigned);
+extern long recv(int, void *, unsigned long, int);
 #endif
 
 #define O_RDWR_ 2
@@ -404,18 +405,19 @@ static void ext_feed(struct ext_parse *p, const uint8_t *b, long r)
    plain MIDI bytes in UDP packets to port 8739, treated as the MIDI IN port's */
 #define NET_MIDI_PORT 8739
 static int netfd = -2;
+struct net_addr { uint16_t family, port; uint32_t addr; uint8_t zero[8]; };   /* (an IPv4 socket address, as Linux lays it out) */
 
 static void net_poll(void)
 {
     if (netfd == -2) {
-        netfd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
+        netfd = socket(2 /* AF_INET */, 2 /* SOCK_DGRAM */ | 04000 /* SOCK_NONBLOCK */, 0);
         if (netfd >= 0) {
-            struct sockaddr_in a;
+            struct net_addr a;
             memset(&a, 0, sizeof a);
-            a.sin_family = AF_INET;
-            a.sin_port = htons(NET_MIDI_PORT);
-            a.sin_addr.s_addr = htonl(INADDR_ANY);
-            if (bind(netfd, (struct sockaddr *)&a, sizeof a) < 0) { close(netfd); netfd = -1; }
+            a.family = 2;
+            a.port = (uint16_t)((NET_MIDI_PORT >> 8) | ((NET_MIDI_PORT & 0xFF) << 8));     /* (big-endian) */
+            a.addr = 0;                                                                  /* any address */
+            if (bind(netfd, (void *)&a, sizeof a) < 0) { close(netfd); netfd = -1; }
         }
     }
     if (netfd < 0) return;
