@@ -803,11 +803,14 @@ def install(pages):
     """Wraps pages.draw: the original always runs (it draws the Move screen); then, on the tape page, ours replaces it."""
     original = pages.draw
     state = {"errors": 0}
+    tm = {"last": 0.0, "n": {}, "sum": {}, "max": {}, "gap": {}, "out": 0.0, "orig": 0.0}
 
     def draw(f, T, menu=None):
         global _popT
         _popT = T
+        t_o = time.perf_counter()
         original(f, T, menu)
+        tm["orig"] = tm.get("orig", 0.0) + time.perf_counter() - t_o
         try:
             import metronome
             import stepentry
@@ -941,11 +944,32 @@ def install(pages):
                 print("native screen error:\n" + traceback.format_exc(), flush=True)
         remove()
 
-    tm = {"last": 0.0, "n": {}, "sum": {}, "max": {}, "gap": {}, "out": 0.0}
-
     def timed(f, T, menu=None):
         """While /tmp/console-drawtime exists: how long each page takes to draw, and how often it is drawn, written to
         /tmp/console-drawtime.txt every 2 seconds."""
+        if os.path.exists("/tmp/console-drawprof"):           # where a frame's time goes: 40 frames, then /tmp/console-drawprof.txt
+            import cProfile
+            if "prof" not in tm:
+                tm["prof"], tm["pn"] = cProfile.Profile(), 0
+            tm["prof"].enable()
+            draw(f, T, menu)
+            tm["prof"].disable()
+            tm["pn"] += 1
+            if tm["pn"] >= 40:
+                import io
+                import pstats
+                out = io.StringIO()
+                st = pstats.Stats(tm["prof"], stream=out)
+                st.sort_stats("cumulative").print_stats(45)
+                st.sort_stats("tottime").print_stats(25)
+                try:
+                    with open("/tmp/console-drawprof.txt", "w") as fh:
+                        fh.write("40 frames of %s\n" % WIDE + out.getvalue())
+                    os.remove("/tmp/console-drawprof")
+                except OSError:
+                    pass
+                tm.pop("prof", None)
+            return
         if not os.path.exists("/tmp/console-drawtime"):
             draw(f, T, menu)
             return
@@ -961,8 +985,10 @@ def install(pages):
         tm["last"] = t0
         if t1 - tm["out"] >= 2.0:
             playing = bool(getattr(getattr(T, "engine", None), "playing", False))
-            lines = ["%-8s %s  draw %.1f ms (worst %.1f)  every %.1f ms (%d frames)%s" % (
+            frames = sum(tm["n"].values())
+            lines = ["%-8s %s  draw %.1f ms (worst %.1f; the Move page under it %.1f)  every %.1f ms (%d frames)%s" % (
                 k2, "playing" if playing else "stopped", 1000 * tm["sum"][k2] / tm["n"][k2], 1000 * tm["max"][k2],
+                1000 * tm["orig"] / max(1, frames),
                 1000 * tm["gap"].get(k2, 0.0) / max(1, tm["n"][k2] - 1), tm["n"][k2],
                 "  (old way: less text)" if os.path.exists("/tmp/console-seq-quiet") else "") for k2 in tm["n"]]
             try:
@@ -970,6 +996,6 @@ def install(pages):
                     fh.write(time.strftime("%H:%M:%S ") + "\n         ".join(lines) + "\n")
             except OSError:
                 pass
-            tm.update(n={}, sum={}, max={}, gap={}, out=t1)
+            tm.update(n={}, sum={}, max={}, gap={}, out=t1, orig=0.0)
 
     pages.draw = timed
