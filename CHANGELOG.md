@@ -1,3 +1,13 @@
+## 0.0.36
+
+- New: Ableton Link, through the wide screen's Pi (its Wi-Fi). SETTINGS > SYNC > LINK: tempo, bars and start / stop shared with Ableton Live, phone apps and anything else with Link on the same Wi-Fi, as on the Move. Without the Pi plugged in, LINK leads alone.
+- New: Bluetooth MIDI keyboards, through the wide screen's Pi. Switch one on and the Pi connects it by itself; it plays the instrument you're on, as a keyboard on the MIDI IN port does.
+- New: a short press of the power button opens the leave menu (BACK TO MPC OS / SHUT DOWN / CANCEL), as Shift + STOP does.
+- The sequencer pages keep their settings and step numbers on the screen while playing.
+- A smoother screen: a frame takes about a fifth of the time it did (boxes are drawn in C; the demo runner's helper no longer slows every frame).
+- SCREEN REC records the sound before the volume knob: a recording is never quieter, or silent, because the knob was down. The demo runner stops at once if its recording has no sound.
+- The wide screen's Pi starts up quietly: no text, logos or login prompt on the screen.
+
 ## 0.0.35
 
 - New: the WIDE SCREEN. A Raspberry Pi 5 with a Waveshare 7.9" 1280 x 400 touch screen, plugged into the Sample's USB-C, shows Console wider, in the Sample's colours. It has its own layout for the tape, the tape zoom, the sound pages (the turned setting grows where it is; pictures for SCULPT, CATCH, MrSample and the Sampler), the instruments, the song, the mixer, FX and inserts, LFOs, automation, and the drum and synth sequencers. Every other page is the Sample's screen made bigger, with the tape beside it. Tap the screen to keep it on the tape (TAPE LOCK); tap again to follow the Sample. Set it up with the one command in wide/README.md; the same command updates it.
