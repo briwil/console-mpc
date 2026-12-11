@@ -823,6 +823,19 @@ static void *display_main(void *arg)
 
 static int32_t outbuf32[PERIOD * 2];
 
+/* The sound core hands over its sound before the volume knob (and the knob's level) each block: the screen recorder records that,
+   so a recording is never quieter, or silent, because the volume knob was down. The metronome follows the knob only in what you hear. */
+static float pre_l[PERIOD], pre_r[PERIOD], pre_master = 1.f;
+static int pre_ok;
+EXPORT void mpcshim_rec_premaster(const float *l, const float *r, int n, float master)
+{
+    if (n != PERIOD || !l || !r) return;
+    memcpy(pre_l, l, sizeof pre_l);
+    memcpy(pre_r, r, sizeof pre_r);
+    pre_master = master;
+    pre_ok = 1;
+}
+
 static void handle_outputs(void)
 {
     struct port *lights = find("lights_out"), *disp = find("display_out");
@@ -912,10 +925,20 @@ static void *audio_main(void *arg)
             }
             npend = 0;
         }
+        pre_ok = 0;
         if (callback) callback(PERIOD, callback_arg);
         handle_outputs();
 
-        metro_mix(ol ? ol->audio : 0, orr ? orr->audio : 0);
+        static float clk[PERIOD];
+        memset(clk, 0, sizeof clk);
+        metro_mix(clk, 0);                                   /* the click alone, at its own level */
+        {
+            float g = pre_ok ? pre_master : 1.f;             /* (what you hear: under the volume knob, as the instruments are) */
+            for (int i = 0; i < PERIOD; i++) {
+                if (ol) ol->audio[i] += clk[i] * g;
+                if (orr) orr->audio[i] += clk[i] * g;
+            }
+        }
         for (int i = 0; i < PERIOD; i++) {
             float l = ol ? ol->audio[i] : 0, r = orr ? orr->audio[i] : 0;
             if (l > 1.f) l = 1.f; else if (l < -1.f) l = -1.f;
@@ -925,7 +948,16 @@ static void *audio_main(void *arg)
             if (ol) ol->audio[i] = l;
             if (orr) orr->audio[i] = r;
         }
-        rec_audio(ol ? ol->audio : 0, orr ? orr->audio : 0, PERIOD);
+        if (pre_ok) {                                        /* record the sound before the volume knob */
+            static float rl[PERIOD], rr[PERIOD];
+            for (int i = 0; i < PERIOD; i++) {
+                float l = pre_l[i] + clk[i], r = pre_r[i] + clk[i];
+                rl[i] = l > 1.f ? 1.f : l < -1.f ? -1.f : l;
+                rr[i] = r > 1.f ? 1.f : r < -1.f ? -1.f : r;
+            }
+            rec_audio(rl, rr, PERIOD);
+        } else
+            rec_audio(ol ? ol->audio : 0, orr ? orr->audio : 0, PERIOD);
         hw_audio_write(outbuf32, PERIOD);
     }
     return 0;

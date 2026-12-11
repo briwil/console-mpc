@@ -144,6 +144,9 @@ static void (*dly_process)(void *, const float *, const float *, float *, float 
 static void *reverb, *delay;
 static float rev_level = 0.0f, dly_level = 0.0f;
 static float master = 1.0f, mix_gain = 0.6f;
+/* the MPC bridge's screen recorder takes the sound before the volume knob (so a recording never depends on how loud you listen) */
+static void (*rec_pre)(const float *l, const float *r, int n, float master);
+
 static void (*ins_fn)(void *, float *, float *, int);   /* an instrument's insert effect (Schwung audio_fx): sh_fx_process */
 static float send_l[2][MAX_BLOCK], fx_out[4][MAX_BLOCK], mix[2][MAX_BLOCK];
 static float send_d[2][MAX_BLOCK];
@@ -704,10 +707,14 @@ static int process(jack_nframes_t n, void *arg) {
         cap_pos += n;
     }
     float *ol = J.port_get_buffer(out_l, n), *orr = J.port_get_buffer(out_r, n);
+    static float pre_l[8192], pre_r[8192];
     for (jack_nframes_t i = 0; i < n; i++) {
-        ol[i] = tanhf(mix[0][i] * mix_gain) * master;              /* tanh: gentle limiting, as the Pi does */
-        orr[i] = tanhf(mix[1][i] * mix_gain) * master;
+        float a = tanhf(mix[0][i] * mix_gain), b = tanhf(mix[1][i] * mix_gain);     /* tanh: gentle limiting, as the Pi does */
+        ol[i] = a * master;
+        orr[i] = b * master;
+        if (i < 8192) { pre_l[i] = a; pre_r[i] = b; }
     }
+    if (rec_pre && n <= 8192) rec_pre(pre_l, pre_r, (int)n, master);    /* the MPC's screen recorder: the sound before the volume knob */
 
     /* lights and the screen */
     void *cout = J.port_get_buffer(ctl_out, n);
@@ -748,6 +755,7 @@ int core_open(const char *libjack, const char *name) {
     GET("midi_get_event_count", midi_get_event_count); GET("midi_event_get", midi_event_get);
     GET("midi_clear_buffer", midi_clear_buffer); GET("midi_event_write", midi_event_write);
     J.cpu_load = dlsym(lib, "jack_cpu_load");
+    rec_pre = (void (*)(const float *, const float *, int, float))dlsym(lib, "mpcshim_rec_premaster");     /* (only the MPC bridge has it) */
     int status = 0;
     client = J.client_open(name, NO_START_SERVER, &status);
     if (!client) return -3;

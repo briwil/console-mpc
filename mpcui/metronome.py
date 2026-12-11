@@ -54,7 +54,7 @@ def _master():
 
 def _send(vol, bpm, bar, t0):
     BEAT["n"] += 1
-    vol = int(round(vol * _master()))
+    vol = int(round(vol))                    # (the bridge puts the click under the volume knob itself, and records it without)
     _write("1 %d %d %d %d %d" % (vol, round(bpm * 100), bar, t0, BEAT["n"]))
 
 

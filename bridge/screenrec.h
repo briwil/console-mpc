@@ -7,7 +7,7 @@
  *   screen.cvr     every frame the screen shows: "CVR1", width, height (16 bits each), then one record per frame:
  *                  'F', time (64 bits), number of runs (32), then each run: first pixel (32), pixel count (32), RGB bytes.
  *                  The first frame is whole; after that only the pixels that changed (nearby changes are merged into one run).
- *   audio.wav      what you hear (Console's output, after the metronome): 32-bit float, stereo, 44100 Hz.
+ *   audio.wav      the sound (Console's output before the volume knob, with the metronome): 32-bit float, stereo, 44100 Hz.
  *   controls.txt   every message from the control panel (pads, buttons, knobs, wheel, fader): "time byte byte ...", in hex.
  *   lights.txt     every light Console sends to the panel: "time P pad red green blue" (pad 0-15, 0-127 each) or
  *                  "time B note level" (a button's light, by its note number; 0 = off). The first lines are the lights as
