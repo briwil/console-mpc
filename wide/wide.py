@@ -758,11 +758,36 @@ def draw_frame(p, st, link, lock):
     p.text(xr0, 14, 16, AMBER if lock else G5, "TAP: TAPE" if not lock else "TAPE LOCK")
 
 
-def draw_waiting(p, dots):
-    p.text(W // 2, 120, 64, WHITE, "CONSOLE", "center")
-    p.band(230)
-    p.text(W // 2, 290, 20, G6, "PLUG IN THE SAMPLE" + "." * dots, "center")
-    p.text(W // 2, 330, 14, DIM, "USB-C ON THE SAMPLE  ->  A USB PORT ON THE PI", "center")
+_clock_fonts = {}
+
+
+def clock_font(name, size):
+    f = _clock_fonts.get((name, size))
+    if f is None:
+        try:
+            f = ImageFont.truetype(os.path.join(HERE, "fonts", name), size)
+        except OSError:
+            f = F(min(size, 64))
+        _clock_fonts[(name, size)] = f
+    return f
+
+
+def draw_waiting(p, dots, now=None):
+    """No Sample plugged in: a clock. The day and the date, small, and the time, big, beneath (12-hour)."""
+    t = time.localtime(now)
+    d = ImageDraw.Draw(p.im)
+    d.fontmode = "L"                                       # (smooth type, unlike the pixel font)
+    day = time.strftime("%A, %B ", t) + str(t.tm_mday)
+    hour = t.tm_hour % 12 or 12
+    clock = "%d:%02d" % (hour, t.tm_min)
+    fd, ft = clock_font("RockSalt-Regular.ttf", 30), clock_font("MuktaMalar-Light.ttf", 300)
+    bd = d.textbbox((0, 0), day, font=fd)
+    bt = d.textbbox((0, 0), clock, font=ft)
+    hd, ht = bd[3] - bd[1], bt[3] - bt[1]
+    gap = 34
+    top = (H - (hd + gap + ht)) // 2 - 6
+    d.text(((W - (bd[2] - bd[0])) // 2 - bd[0], top - bd[1]), day, fill=G6, font=fd)
+    d.text(((W - (bt[2] - bt[0])) // 2 - bt[0], top + hd + gap - bt[1]), clock, fill=WHITE, font=ft)
 
 
 
@@ -1294,12 +1319,21 @@ def run():
     link = Link()
     seen = 0
     lock = False
+    shown = None
     while True:
         t0 = time.monotonic()
         if taps.n != seen:
             if (taps.n - seen) % 2:
                 lock = not lock
             seen = taps.n
+        if link.state is None and not DEBUG:                # the clock: drawn again only when the minute changes
+            key = time.strftime("%Y%m%d%H%M")
+            if key == shown:
+                time.sleep(0.25)
+                continue
+            shown = key
+        else:
+            shown = None
         im = render(link.state, link, lock, int(t0 * 2) % 4)
         if DEBUG:
             dd = ImageDraw.Draw(im)
@@ -1404,6 +1438,9 @@ def test(out):
     for name, st in pages.items():
         render(st, link, False).save("%s-%s.png" % (stem, name))
     render(None, link, False, 3).save("%s-waiting.png" % stem)
+    pc = Pen()
+    draw_waiting(pc, 0, time.mktime((2026, 12, 13, 21, 18, 0, 0, 0, -1)))
+    pc.im.save("%s-clock.png" % stem)
     for z, nm in ((0.45, "zoom-mid"), (1.0, "zoom")):                 # (a setting being turned: half way up, and all the way)
         zs = dict(pages["sound"])
         zs["sound"] = dict(zs["sound"], knobs=[dict(k, turning=(k["n"] == 2)) for k in zs["sound"]["knobs"]])
