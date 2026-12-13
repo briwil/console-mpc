@@ -758,6 +758,7 @@ def draw_frame(p, st, link, lock):
     p.text(xr0, 14, 16, AMBER if lock else G5, "TAP: TAPE" if not lock else "TAPE LOCK")
 
 
+CLOCK_FONT = os.environ.get("CONSOLE_CLOCK_FONT", "MuktaMalar-ExtraBold.ttf")    # (or Cantarell-Bold.ttf)
 _clock_fonts = {}
 
 
@@ -773,18 +774,18 @@ def clock_font(name, size):
 
 
 def draw_waiting(p, dots, now=None):
-    """No Sample plugged in: a clock (Mukta Malar ExtraBold). The day and the date, small, and the time, as big as fits, beneath."""
+    """No Sample plugged in: a clock (CLOCK_FONT). The day and the date, small, and the time, as big as fits, beneath."""
     t = time.localtime(now)
     d = ImageDraw.Draw(p.im)
     d.fontmode = "L"                                       # (smooth type, unlike the pixel font)
     day = time.strftime("%A, %B ", t) + str(t.tm_mday)
     clock = "%d:%02d" % (t.tm_hour % 12 or 12, t.tm_min)
-    fd = clock_font("MuktaMalar-ExtraBold.ttf", 18)
+    fd = clock_font(CLOCK_FONT, 18)
     bd = d.textbbox((0, 0), day, font=fd)
     hd, gap = bd[3] - bd[1], 22
     size = 640                                             # the time: as big as fits (the widest, 12:58, sets it)
     while size > 100:
-        ft = clock_font("MuktaMalar-ExtraBold.ttf", size)
+        ft = clock_font(CLOCK_FONT, size)
         bw = d.textbbox((0, 0), "12:58", font=ft)
         bt = d.textbbox((0, 0), clock, font=ft)
         if bw[2] - bw[0] <= W - 80 and hd + gap + (bt[3] - bt[1]) <= H - 40:
