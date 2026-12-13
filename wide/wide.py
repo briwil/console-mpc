@@ -773,22 +773,27 @@ def clock_font(name, size):
 
 
 def draw_waiting(p, dots, now=None):
-    """No Sample plugged in: a clock. The day and the date, small, and the time, big, beneath (12-hour)."""
+    """No Sample plugged in: a clock (Mukta Malar ExtraBold). The day and the date, small, and the time, as big as fits, beneath."""
     t = time.localtime(now)
     d = ImageDraw.Draw(p.im)
     d.fontmode = "L"                                       # (smooth type, unlike the pixel font)
     day = time.strftime("%A, %B ", t) + str(t.tm_mday)
-    hour = t.tm_hour % 12 or 12
-    clock = "%d:%02d" % (hour, t.tm_min)
-    fd, ft = clock_font("RockSalt-Regular.ttf", 30), clock_font("MuktaMalar-Light.ttf", 300)
+    clock = "%d:%02d" % (t.tm_hour % 12 or 12, t.tm_min)
+    fd = clock_font("MuktaMalar-ExtraBold.ttf", 18)
     bd = d.textbbox((0, 0), day, font=fd)
-    bt = d.textbbox((0, 0), clock, font=ft)
-    hd, ht = bd[3] - bd[1], bt[3] - bt[1]
-    gap = 34
-    top = (H - (hd + gap + ht)) // 2 - 6
-    d.text(((W - (bd[2] - bd[0])) // 2 - bd[0], top - bd[1]), day, fill=G6, font=fd)
+    hd, gap = bd[3] - bd[1], 22
+    size = 640                                             # the time: as big as fits (the widest, 12:58, sets it)
+    while size > 100:
+        ft = clock_font("MuktaMalar-ExtraBold.ttf", size)
+        bw = d.textbbox((0, 0), "12:58", font=ft)
+        bt = d.textbbox((0, 0), clock, font=ft)
+        if bw[2] - bw[0] <= W - 80 and hd + gap + (bt[3] - bt[1]) <= H - 40:
+            break
+        size -= 10
+    ht = bt[3] - bt[1]
+    top = (H - (hd + gap + ht)) // 2
+    d.text(((W - (bd[2] - bd[0])) // 2 - bd[0], top - bd[1]), day, fill=WHITE, font=fd)
     d.text(((W - (bt[2] - bt[0])) // 2 - bt[0], top + hd + gap - bt[1]), clock, fill=WHITE, font=ft)
-
 
 
 # ------------------------------------------------------------------ more pages
@@ -1441,6 +1446,9 @@ def test(out):
     pc = Pen()
     draw_waiting(pc, 0, time.mktime((2026, 12, 13, 21, 18, 0, 0, 0, -1)))
     pc.im.save("%s-clock.png" % stem)
+    pc = Pen()
+    draw_waiting(pc, 0, time.mktime((2026, 12, 9, 12, 58, 0, 0, 0, -1)))
+    pc.im.save("%s-clock2.png" % stem)
     for z, nm in ((0.45, "zoom-mid"), (1.0, "zoom")):                 # (a setting being turned: half way up, and all the way)
         zs = dict(pages["sound"])
         zs["sound"] = dict(zs["sound"], knobs=[dict(k, turning=(k["n"] == 2)) for k in zs["sound"]["knobs"]])
