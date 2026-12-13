@@ -29,6 +29,9 @@ The installer builds Ableton's Link on the Pi once (a few minutes) and runs it a
 
 ## Bluetooth MIDI
 
+**Off for now.** Its looking for keyboards took the Pi off the Wi-Fi (the Pi's Bluetooth and Wi-Fi share one radio), so the
+installer leaves it switched off until that's fixed.
+
 The Pi connects Bluetooth MIDI keyboards and controllers for the Sample: switch one on (in its Bluetooth or pairing mode,
 if it has one) and within half a minute it plays the instrument you're on, as a keyboard on the Sample's MIDI IN port
 does (a synth: the notes as played; a drum machine: notes 36-51 are drums 1-16; SEQ RECORD records them). It reconnects by

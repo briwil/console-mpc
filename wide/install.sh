@@ -8,7 +8,7 @@
 #   - starts the wide screen at power-on (the service console-wide)
 #   - a quiet start: no text or logos on the screen while the Pi starts (the originals are kept as
 #     cmdline.txt.before-console and config.txt.before-console in /boot/firmware)
-#   - Bluetooth MIDI keyboards for the Sample: found and connected by themselves (the service console-btmidi)
+#   - Bluetooth MIDI keyboards for the Sample (the service console-btmidi, installed but OFF: it took the Pi off the Wi-Fi)
 #   - Ableton Link for the Sample, over the Pi's Wi-Fi: builds Ableton's Link once (a few minutes), and the service console-link
 set -e
 if [ "$(id -u)" != 0 ]; then echo "Run it with sudo (see the top of this file)."; exit 1; fi
@@ -115,6 +115,9 @@ systemctl enable getty@tty1 >/dev/null 2>&1 || true      # (the login prompt sta
 mkdir -p /etc/NetworkManager/conf.d                      # Wi-Fi power saving off: a Pi with it on can stop answering on the Wi-Fi
 printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/console-wifi-powersave.conf
 systemctl daemon-reload
-systemctl enable console-wide console-link console-btmidi >/dev/null 2>&1
-systemctl restart console-wide console-link console-btmidi
+systemctl enable console-wide console-link >/dev/null 2>&1
+systemctl restart console-wide console-link
+# Bluetooth MIDI stays off: its looking for keyboards (the Pi's Bluetooth and Wi-Fi share one radio) took the Pi off the
+# Wi-Fi. Until that's fixed: on only by hand (sudo systemctl enable --now console-btmidi).
+systemctl disable --now console-btmidi >/dev/null 2>&1 || true
 echo "== Done. The screen shows CONSOLE; plug the Sample's USB-C into a USB port on the Pi."
