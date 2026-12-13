@@ -758,7 +758,7 @@ def draw_frame(p, st, link, lock):
     p.text(xr0, 14, 16, AMBER if lock else G5, "TAP: TAPE" if not lock else "TAPE LOCK")
 
 
-CLOCK_FONT = os.environ.get("CONSOLE_CLOCK_FONT", "MuktaMalar-ExtraBold.ttf")    # (or Cantarell-Bold.ttf)
+CLOCK_FONT = "MuktaMalar-ExtraBold.ttf"
 _clock_fonts = {}
 
 
