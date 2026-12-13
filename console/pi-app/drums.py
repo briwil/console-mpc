@@ -1018,7 +1018,87 @@ class Snap(Cyc):
         return _snap_build()
 
 
-MACHINES = [("lxr", "LXR-02"), ("606", "TR-606"), ("808", "TR-808"), ("md", "MACHINEDRUM"), ("cyc", "CYC"), ("snap", "SNAP")]
+# ---------------------------------------------------------------- DUO (two-oscillator analog-style percussion, Console's own)
+
+DUO_DIR = os.path.join(DIR, "duo")
+DUO_ENGINE = 12                      # settings the engine takes (drums/duo/glue_duo.cpp); then REVERB and DELAY
+DUO_PER_PAD = 14
+DUO_LEVEL, DUO_REV, DUO_DLY = 11, 12, 13
+
+
+def _duo_build():
+    return _native_build(DUO_DIR, "libduo.so", "glue_duo.cpp")
+
+
+class Duo(Cyc):
+    """DUO: sixteen pads, each one voice of a two-oscillator analog-style percussion synth (Console's own, after Fors'
+    Dyad: through-zero FM between two slightly imperfect oscillators, noise, a pitch drop, a 4-pole lowpass, decay,
+    drive and a DJ filter), set up as a kit: kicks, snares, hats, toms, rim, cowbell, zap, metal, blip, noise, bass, chaos.
+
+    Settings: each pad has 14, at pad * 14: TUNE, FM, RATIO, NOISE, BEND, CUTOFF, DECAY, DRIVE (the SOUND page) and RES,
+    BEND TIME, COLOR, LEVEL, REVERB, DELAY (the MORE page)."""
+
+    ID, TITLE, PREFIX = "duo", "DUO", "duo_"
+
+    @staticmethod
+    def _build():
+        return _duo_build()
+
+    def __init__(self):
+        self.id, self.title = self.ID, self.TITLE
+        self.available = False
+        lib = self._build()
+        self._lib = _cyc_load(lib, self.PREFIX) if lib else None
+        live_path = lib[:-3] + "_live.so" if lib else None
+        if self._lib and live_path:
+            try:
+                if stale_copy(lib, live_path):
+                    make_copy(lib, live_path)
+            except OSError:
+                live_path = None
+        self._live = (_cyc_load(live_path, self.PREFIX) if live_path else None) or self._lib
+        if not self._lib:
+            return
+        L = self._lib
+        self.voices = L.sw_init(44100.0)
+        if self._live is not L:
+            self._live.sw_init(44100.0)
+        self.available = self.voices == 16
+        self.names = [L.duo_name(v).decode() for v in range(self.voices)]
+        self.short = [L.duo_short(v).decode() for v in range(self.voices)]
+        self.params = []
+        for lane in range(self.voices):
+            for k in range(DUO_ENGINE):
+                self.params.append({"key": "p%d" % k, "label": L.duo_label(lane, k).decode(), "voice": lane,
+                                    "kind": "num", "options": [], "default": L.duo_default(lane, k)})
+            for key, label in (("rev", "REVERB"), ("dly", "DELAY")):
+                self.params.append({"key": key, "label": label, "voice": lane, "kind": "num", "options": [], "default": 0})
+        self.index = {}
+        self.lane_voice = list(range(self.voices))
+        self.lanes = self.voices
+        self.lane_names, self.lane_short = self.names, self.short
+        self.param_count = self.engine_params = len(self.params)
+        self.init_values = [p["default"] for p in self.params]
+        self.values = list(self.init_values)
+        self._send_keys = [(lane * DUO_PER_PAD + DUO_REV, lane * DUO_PER_PAD + DUO_DLY) for lane in range(self.voices)]
+        self._pages = []
+        for lane in range(self.voices):
+            b = lane * DUO_PER_PAD
+            self._pages.append([("SOUND", list(range(b, b + 8))), ("MORE", list(range(b + 8, b + DUO_PER_PAD)))])
+        self._lock = threading.Lock()
+        self._pending = []
+        self._locked = [set() for _ in range(self.voices)]
+        self.load_kit(self.init_values)
+
+    def _set(self, lib, index, value):
+        lane, k = divmod(index, DUO_PER_PAD)
+        if k < DUO_ENGINE:
+            lib.duo_set(lane, k, int(value))
+        # REVERB and DELAY are Console's sends, read by sends()
+
+
+MACHINES = [("lxr", "LXR-02"), ("606", "TR-606"), ("808", "TR-808"), ("md", "MACHINEDRUM"), ("cyc", "CYC"), ("snap", "SNAP"),
+            ("duo", "DUO")]
 
 
 def _prebuild():
@@ -1029,6 +1109,7 @@ def _prebuild():
     _md_build()
     _cyc_build()
     _snap_build()
+    _duo_build()
     if schwung_modules:
         schwung_modules.build_missing()      # the Schwung modules (fetched from GitHub the first time)
 
@@ -1067,7 +1148,7 @@ class Drums:
                     ms[machine] = schwung_modules.make(machine)       # a Schwung module (schwung/)
                 else:
                     ms[machine] = (LXR() if machine == "lxr" else Machinedrum() if machine == "md"
-                                   else Cyc() if machine == "cyc" else Snap() if machine == "snap" else _sampler() if machine == "sampler" else Schwung(machine))
+                                   else Cyc() if machine == "cyc" else Snap() if machine == "snap" else Duo() if machine == "duo" else _sampler() if machine == "sampler" else Schwung(machine))
             except Exception as e:
                 print("Drums: the %s isn't available: %s" % (machine, e))
                 return None
@@ -1148,6 +1229,8 @@ def available_machines():
         out.append(("cyc", "CYC"))
     if os.path.exists(os.path.join(SNAP_DIR, "libsnap.so")) or (shutil.which("g++") and os.path.exists(os.path.join(SNAP_DIR, "glue_snap.cpp"))):
         out.append(("snap", "SNAP"))
+    if os.path.exists(os.path.join(DUO_DIR, "libduo.so")) or (shutil.which("g++") and os.path.exists(os.path.join(DUO_DIR, "glue_duo.cpp"))):
+        out.append(("duo", "DUO"))
     if schwung_modules:                      # Schwung modules built by schwung/build.py
         out += [(mid, schwung_modules.catalog.BY_ID[mid]["title"]) for mid in schwung_modules.built_ids()]
     return out

@@ -312,6 +312,38 @@ def snap(name="SNAP"):
     return p
 
 
+def duo(name="DUO"):
+    """DUO: two oscillators, one bending the other (the FM arrow), and the hit they make; sixteen pads."""
+    p = Pic()
+    p.rect(2, 2, 125, 61)
+    p.heading(6, 4, name)
+    for k, y0 in enumerate((18, 40)):                        # the two oscillators: a box with a sine in it each
+        p.rect(8, y0, 34, y0 + 16)
+        prev = None
+        for x in range(10, 33):
+            y = round(y0 + 8 - 5 * math.sin(2 * math.pi * (x - 10) / 22.0 * (1 if k == 0 else 2)))
+            if prev is not None:
+                p.line(x - 1, prev, x, y)
+            prev = y
+    p.line(21, 39, 21, 35)                                   # B bends A: the arrow up
+    p.line(19, 37, 21, 35)
+    p.line(23, 37, 21, 35)
+    p.rect(40, 18, 80, 56)                                   # the hit: FM, the pitch dropping, dying away
+    prev = None
+    ph = 0.0
+    for x in range(41, 80):
+        t = (x - 41) / 38.0
+        ph += 0.42 * (1 + 2.5 * math.exp(-t * 5)) * (1 + 0.5 * math.sin(ph * 2))
+        y = round(37 + 15 * math.exp(-t * 2.6) * math.sin(ph))
+        if prev is not None:
+            p.line(x - 1, prev, x, y)
+        prev = y
+    for i in range(16):                                      # the 16 pads
+        gx, gy = i % 4, i // 4
+        p.rect(84 + gx * 10, 22 + gy * 9, 90 + gx * 10, 28 + gy * 9, fill=(i in (0, 3, 6, 9, 15)))
+    return p
+
+
 def catch(name="CATCH"):
     """CATCH: a caught take with its trim marks and envelope over it (what a pad's page shows)."""
     p = Pic()
@@ -450,7 +482,7 @@ OP1_INSTRUMENTS = {"op1-cluster": "CLUSTER", "op1-dbox": "DBOX", "op1-digital": 
 OP1_FX = {"op1-cwo": "CWO", "op1-delay": "DELAY", "op1-grid": "GRID", "op1-nitro": "NITRO", "op1-phone": "PHONE", "op1-punch": "PUNCH",
           "op1-spring": "SPRING"}
 OTHERS = {"instimg": {"profit5": profit5, "jn106": jn106, "sturm": sturm, "monomodule": monomodule, "clementine": clementine,
-                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc, "modal": modal, "reso": reso, "chipfm": chipfm, "snap": snap, "catch": catch, "sculpt": sculpt},
+                      "oxzygen": oxzygen, "vitaleon": vitaleon, "guitar": guitar, "cyc": cyc, "modal": modal, "reso": reso, "chipfm": chipfm, "snap": snap, "duo": duo, "catch": catch, "sculpt": sculpt},
           "fximg": {"vhs-vibes": vhs, "boris": boris, "monomodule-fx": lambda: monomodule("MONOMODULE FX")}}
 
 

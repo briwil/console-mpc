@@ -23,3 +23,4 @@ console/pi-app/schwung/modules/catch/dsp*.so
 console/pi-app/schwung/modules/sculpt/dsp*.so
 console/pi-app/schwung/libschwunghost.so
 console/pi-app/drums/snap/libsnap*.so
+console/pi-app/drums/duo/libduo*.so
