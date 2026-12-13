@@ -791,6 +791,8 @@ def draw_waiting(p, dots, now=None):
         if bw[2] - bw[0] <= W - 80 and hd + gap + (bt[3] - bt[1]) <= H - 40:
             break
         size -= 10
+    ft = clock_font(CLOCK_FONT, int(size * 0.9))          # (a little under the most that fits)
+    bt = d.textbbox((0, 0), clock, font=ft)
     ht = bt[3] - bt[1]
     top = (H - (hd + gap + ht)) // 2
     d.text(((W - (bd[2] - bd[0])) // 2 - bd[0], top - bd[1]), day, fill=WHITE, font=fd)
