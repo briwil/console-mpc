@@ -6,7 +6,7 @@
 #   - installs Pillow and numpy (the drawing), and the wide screen's program into /opt/console-wide
 #   - a network on the USB cable to the Sample (the Sample hands the Pi its address, and is itself 192.168.155.1)
 #   - starts the wide screen at power-on (the service console-wide)
-#   - a quiet start: no text, logos or login prompt on the screen while the Pi starts (the originals are kept as
+#   - a quiet start: no text or logos on the screen while the Pi starts (the originals are kept as
 #     cmdline.txt.before-console and config.txt.before-console in /boot/firmware)
 #   - Bluetooth MIDI keyboards for the Sample: found and connected by themselves (the service console-btmidi)
 #   - Ableton Link for the Sample, over the Pi's Wi-Fi: builds Ableton's Link once (a few minutes), and the service console-link
@@ -111,7 +111,9 @@ if [ -f $BOOT/config.txt ] && ! grep -q '^disable_splash=1' $BOOT/config.txt; th
   cp -n $BOOT/config.txt $BOOT/config.txt.before-console 2>/dev/null || true
   echo "disable_splash=1" >> $BOOT/config.txt
 fi
-systemctl disable getty@tty1 >/dev/null 2>&1 || true     # (no login prompt on the screen: log in over SSH)
+systemctl enable getty@tty1 >/dev/null 2>&1 || true      # (the login prompt stays: the way in with a keyboard, if the Wi-Fi is lost)
+mkdir -p /etc/NetworkManager/conf.d                      # Wi-Fi power saving off: a Pi with it on can stop answering on the Wi-Fi
+printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/console-wifi-powersave.conf
 systemctl daemon-reload
 systemctl enable console-wide console-link console-btmidi >/dev/null 2>&1
 systemctl restart console-wide console-link console-btmidi
