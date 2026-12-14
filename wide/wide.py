@@ -769,7 +769,8 @@ NEWS_FEEDS = [{"name": "NPR", "url": "https://feeds.npr.org/1001/rss.xml"},
 CLOCK_DEFAULT = {"font": CLOCK_FONT, "time_color": "#ffffff", "date_color": "#ffffff", "bg_color": "#000000",
                  "time_size": 90, "date_size": 18, "news_on": True, "clock_secs": 60, "news_secs": 20,
                  "feeds": NEWS_FEEDS, "date_font": CLOCK_FONT, "head_font": CLOCK_FONT, "source_font": CLOCK_FONT,
-                 "head_color": "#ffffff", "source_color": "#ffffff", "head_size": 34, "source_size": 17, "news_align": "left"}
+                 "head_color": "#ffffff", "source_color": "#ffffff", "head_size": 34, "source_size": 17, "news_align": "left",
+                 "brightness": 100}
 NEWS_FILE = os.path.join(CLOCK_DIR, "news.json")
 NEWS_EVERY = 15 * 60          # seconds between fetching the feeds
 _clock_fonts = {}
@@ -1798,8 +1799,35 @@ class Screen:
         except OSError:
             pass
 
+    def _brightness(self):
+        """The whole screen's brightness (the settings page, 10-100%): the screen's own backlight if it has one the Pi
+        can set, else the picture made darker."""
+        try:
+            b = max(10, min(100, int(clock_settings().get("brightness", 100))))
+        except (TypeError, ValueError):
+            b = 100
+        if not hasattr(self, "_bl"):
+            import glob
+            self._bl = next(iter(sorted(glob.glob("/sys/class/backlight/*"))), None)
+            self._bl_set = None
+        if self._bl:
+            if b != self._bl_set:
+                try:
+                    top = int(open(self._bl + "/max_brightness").read())
+                    with open(self._bl + "/brightness", "w") as f:
+                        f.write(str(max(1, round(top * b / 100))))
+                    self._bl_set = b
+                except (OSError, ValueError):
+                    self._bl = None                        # (it can't be set: darken the picture instead)
+            if self._bl:
+                return 100
+        return b
+
     def show(self, im):
         np = self.np
+        b = self._brightness()
+        if b < 100:
+            im = Image.eval(im, _dim_table(b))
         if self.rot:
             im = im.rotate(self.rot, expand=True)
         if im.size != (self.w, self.h):
@@ -1819,6 +1847,17 @@ class Screen:
         else:
             for y in range(self.h):
                 self.mem[y * self.stride:y * self.stride + row] = buf[y * row:(y + 1) * row]
+
+
+_dims = {}
+
+
+def _dim_table(b):
+    """A lookup for Image.eval: every value times b% (made once for each brightness)."""
+    t = _dims.get(b)
+    if t is None:
+        t = _dims[b] = [v * b // 100 for v in range(256)]
+    return lambda v: t[v]
 
 
 TOUCH_ROT = [0]                         # the screen's turn (Screen sets it): the touches are turned the same way

@@ -36,7 +36,8 @@ def clean(s):
         v = str(s.get(k, out[k]))
         if re.fullmatch(r"#[0-9a-fA-F]{6}", v):
             out[k] = v.lower()
-    for k, lo, hi in (("time_size", 20, 100), ("date_size", 8, 80), ("head_size", 16, 72), ("source_size", 10, 40)):
+    for k, lo, hi in (("time_size", 20, 100), ("date_size", 8, 80), ("head_size", 16, 72), ("source_size", 10, 40),
+                      ("brightness", 10, 100)):
         try:
             out[k] = max(lo, min(hi, int(s.get(k, out[k]))))
         except (TypeError, ValueError):
@@ -116,6 +117,7 @@ select,button{font:inherit;padding:9px 12px;border-radius:6px;border:1px solid #
 button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:600}.row{display:flex;gap:10px;margin-top:10px}
 .note{font-size:13px;color:#a9b8a0;margin-top:8px;min-height:18px}
 </style></head><body><main><h1>Clock</h1><img id="pv" alt="the clock">
+<div class="box" style="margin-top:12px"><label>Screen brightness <span id="bv"></span></label><input type="range" id="brightness" min="10" max="100"></div>
 <div class="grid">
 <div class="box col" data-id="time_color"><label>Time colour</label><div class="pair"><div class="sw"></div><input class="hex" data-for="time_color"></div><input type="hidden" id="time_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
 <div class="box col" data-id="date_color"><label>Date colour</label><div class="pair"><div class="sw"></div><input class="hex" data-for="date_color"></div><input type="hidden" id="date_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
@@ -144,11 +146,13 @@ button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:60
 <div class="row"><button class="main" id="save">Save</button><button id="reset">Back to the default</button></div>
 <div class="note" id="note"></div></main><script>
 const fontIds=["font","date_font","head_font","source_font"];
-const ids=["time_color","date_color","bg_color","time_size","date_size","clock_secs","news_secs","head_color","source_color","head_size","source_size","news_align"].concat(fontIds);const $=i=>document.getElementById(i);
+const ids=["time_color","date_color","bg_color","time_size","date_size","clock_secs","news_secs","head_color","source_color","head_size","source_size","news_align","brightness"].concat(fontIds);const $=i=>document.getElementById(i);
 let timer=null,newsView=false;
 function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);o.news_on=$("news_on").checked;
  o.feeds=$("feeds").value.split("\\n").map(l=>l.split("|")).filter(p=>p.length>1).map(p=>({name:p[0].trim(),url:p.slice(1).join("|").trim()}));return o}
-function show(){$("tsv").textContent=$("time_size").value+"%";$("dsv").textContent=$("date_size").value+" px";
+let bt=null;$("brightness").addEventListener("input",()=>{$("bv").textContent=$("brightness").value+"%";clearTimeout(bt);
+ bt=setTimeout(()=>fetch("/brightness?v="+$("brightness").value,{method:"POST"}),120)});
+function show(){$("bv").textContent=$("brightness").value+"%";$("tsv").textContent=$("time_size").value+"%";$("dsv").textContent=$("date_size").value+" px";
  $("hsv_").textContent=$("head_size").value+" px";$("ssv_").textContent=$("source_size").value+" px";
  clearTimeout(timer);timer=setTimeout(()=>{$("pv").src="/preview?s="+encodeURIComponent(JSON.stringify(vals()))+(newsView?"&news=1":"")+"&t="+Date.now()},150)}
 function hsv2hex(h,s,v){s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};
@@ -247,6 +251,15 @@ class H(BaseHTTPRequestHandler):
                     json.dump(s, f, indent=1)
                 os.replace(tmp, wide.CLOCK_FILE)
                 return self.send(200, s)
+            if u.path == "/brightness":                                 # (the slider: on the screen at once)
+                s = current()
+                s["brightness"] = clean({"brightness": parse_qs(u.query).get("v", ["100"])[0]})["brightness"]
+                os.makedirs(wide.CLOCK_DIR, exist_ok=True)
+                tmp = wide.CLOCK_FILE + ".new"
+                with open(tmp, "w") as f:
+                    json.dump(s, f, indent=1)
+                os.replace(tmp, wide.CLOCK_FILE)
+                return self.send(200, {"brightness": s["brightness"]})
             if u.path == "/font":
                 name = os.path.basename(parse_qs(u.query).get("name", [""])[0])
                 name = re.sub(r"[^A-Za-z0-9._ -]", "", name).strip() or "font.ttf"
