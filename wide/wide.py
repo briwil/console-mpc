@@ -767,7 +767,7 @@ NEWS_FEEDS = [{"name": "NPR", "url": "https://feeds.npr.org/1001/rss.xml"},
               {"name": "HACKER NEWS", "url": "https://news.ycombinator.com/rss"}]
 CLOCK_DEFAULT = {"font": CLOCK_FONT, "time_color": "#ffffff", "date_color": "#ffffff", "bg_color": "#000000",
                  "time_size": 90, "date_size": 18, "news_on": True, "clock_secs": 60, "news_secs": 20,
-                 "feeds": NEWS_FEEDS}
+                 "feeds": NEWS_FEEDS, "date_font": CLOCK_FONT, "head_font": CLOCK_FONT, "source_font": CLOCK_FONT}
 NEWS_FILE = os.path.join(CLOCK_DIR, "news.json")
 NEWS_EVERY = 15 * 60          # seconds between fetching the feeds
 _clock_fonts = {}
@@ -832,8 +832,8 @@ def draw_waiting(p, dots, now=None, settings=None):
     d.fontmode = "L"                                       # (smooth type, unlike the pixel font)
     day = time.strftime("%A, %B ", t) + str(t.tm_mday)
     clock = "%d:%02d" % (t.tm_hour % 12 or 12, t.tm_min)
-    font = s["font"]
-    fd = clock_font(font, max(8, min(80, int(s["date_size"]))))
+    font = s["font"]                                       # (the time's font; the date has its own)
+    fd = clock_font(s.get("date_font", font), max(8, min(80, int(s["date_size"]))))
     bd = d.textbbox((0, 0), day, font=fd)
     hd, gap = bd[3] - bd[1], 22
     size = 640                                             # the most that fits (the widest, 12:58, sets it)
@@ -881,7 +881,7 @@ def draw_news(p, items, settings=None):
     d = ImageDraw.Draw(p.im)
     d.rectangle((0, 0, W, H), fill=_rgb(s["bg_color"], BLK))
     d.fontmode = "L"
-    fs, fh = clock_font(s["font"], 17), clock_font(s["font"], 34)
+    fs, fh = clock_font(s.get("source_font", s["font"]), 17), clock_font(s.get("head_font", s["font"]), 34)
     blocks = []
     for it in items[:3]:
         lines = _wrap(d, it["title"], fh, W - 140)

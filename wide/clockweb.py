@@ -52,9 +52,11 @@ def clean(s):
             if name and re.fullmatch(r"https?://\S+", url):
                 ok.append({"name": name, "url": url})
         out["feeds"] = ok
-    f = os.path.basename(str(s.get("font", out["font"])))
-    if any(x["name"] == f for x in fonts()):
-        out["font"] = f
+    names = {x["name"] for x in fonts()}
+    for k in ("font", "date_font", "head_font", "source_font"):
+        f = os.path.basename(str(s.get(k, out[k])))
+        if f in names:
+            out[k] = f
     return out
 
 
@@ -97,19 +99,23 @@ img{width:100%;aspect-ratio:1280/400;border:1px solid #3a4a34;border-radius:6px;
 label{display:block;font-size:13px;color:#a9b8a0;margin-bottom:6px}.box{background:#182018;border:1px solid #2c3a28;border-radius:8px;padding:12px}
 input[type=color]{width:100%;height:42px;border:0;background:none;padding:0}
 input[type=number],textarea{font:inherit;width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid #3a4a34;background:#101410;color:#e6efe0}
-textarea{font:13px/1.5 ui-monospace,Menlo,monospace}h1+.grid{margin-top:8px}input[type=range]{width:100%}
+textarea{font:13px/1.5 ui-monospace,Menlo,monospace}
+.pair{display:flex;gap:8px;align-items:center}.pair input[type=color]{flex:1}.hex{width:96px;flex:none;font:14px ui-monospace,Menlo,monospace;padding:9px 8px;border-radius:6px;border:1px solid #3a4a34;background:#101410;color:#e6efe0}
+.fonts{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center}.fonts span{font-size:13px;color:#a9b8a0}h1+.grid{margin-top:8px}input[type=range]{width:100%}
 select,button{font:inherit;padding:9px 12px;border-radius:6px;border:1px solid #3a4a34;background:#223022;color:#e6efe0;width:100%}
 button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:600}.row{display:flex;gap:10px;margin-top:10px}
 .note{font-size:13px;color:#a9b8a0;margin-top:8px;min-height:18px}
 </style></head><body><main><h1>Clock</h1><img id="pv" alt="the clock">
 <div class="grid">
-<div class="box"><label>Time colour</label><input type="color" id="time_color"></div>
-<div class="box"><label>Date colour</label><input type="color" id="date_color"></div>
-<div class="box"><label>Background</label><input type="color" id="bg_color"></div>
+<div class="box"><label>Time colour</label><div class="pair"><input type="color" id="time_color"><input class="hex" data-for="time_color"></div></div>
+<div class="box"><label>Date colour</label><div class="pair"><input type="color" id="date_color"><input class="hex" data-for="date_color"></div></div>
+<div class="box"><label>Background</label><div class="pair"><input type="color" id="bg_color"><input class="hex" data-for="bg_color"></div></div>
 <div class="box"><label>Time size <span id="tsv"></span></label><input type="range" id="time_size" min="20" max="100"></div>
 <div class="box"><label>Date size <span id="dsv"></span></label><input type="range" id="date_size" min="8" max="80"></div>
-<div class="box"><label>Font</label><select id="font"></select>
-<div class="row"><button id="up">Upload a font…</button><button id="rm">Remove</button></div>
+<div class="box" style="grid-column:1/-1"><label>Fonts</label>
+<div class="fonts"><span>Time</span><select id="font" class="fsel"></select><span>Date</span><select id="date_font" class="fsel"></select>
+<span>Headline</span><select id="head_font" class="fsel"></select><span>Source</span><select id="source_font" class="fsel"></select></div>
+<div class="row"><button id="up">Upload a font…</button><select id="rm"></select></div>
 <input type="file" id="file" accept=".ttf,.otf" hidden></div>
 </div>
 <h1>News</h1>
@@ -122,19 +128,27 @@ button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:60
 </div>
 <div class="row"><button class="main" id="save">Save</button><button id="reset">Back to the default</button></div>
 <div class="note" id="note"></div></main><script>
-const ids=["time_color","date_color","bg_color","time_size","date_size","font","clock_secs","news_secs"];const $=i=>document.getElementById(i);
+const fontIds=["font","date_font","head_font","source_font"];
+const ids=["time_color","date_color","bg_color","time_size","date_size","clock_secs","news_secs"].concat(fontIds);const $=i=>document.getElementById(i);
 let timer=null,newsView=false;
 function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);o.news_on=$("news_on").checked;
  o.feeds=$("feeds").value.split("\\n").map(l=>l.split("|")).filter(p=>p.length>1).map(p=>({name:p[0].trim(),url:p.slice(1).join("|").trim()}));return o}
 function show(){$("tsv").textContent=$("time_size").value+"%";$("dsv").textContent=$("date_size").value+" px";
  clearTimeout(timer);timer=setTimeout(()=>{$("pv").src="/preview?s="+encodeURIComponent(JSON.stringify(vals()))+(newsView?"&news=1":"")+"&t="+Date.now()},150)}
-function setAll(s){ids.forEach(i=>{if(i!=="font")$(i).value=s[i]});$("font").value=s.font;$("news_on").checked=!!s.news_on;
+function syncHex(){document.querySelectorAll(".hex").forEach(h=>h.value=$(h.dataset.for).value.toUpperCase())}
+document.querySelectorAll(".hex").forEach(h=>h.addEventListener("input",()=>{let v=h.value.trim();if(!v.startsWith("#"))v="#"+v;
+ if(/^#[0-9a-fA-F]{6}$/.test(v)){$(h.dataset.for).value=v.toLowerCase();show()}}));
+["time_color","date_color","bg_color"].forEach(i=>$(i).addEventListener("input",syncHex));
+function setAll(s){ids.forEach(i=>$(i).value=s[i]);syncHex();$("news_on").checked=!!s.news_on;
  $("feeds").value=(s.feeds||[]).map(f=>f.name+" | "+f.url).join("\\n");show()}
 $("pvn").onclick=()=>{newsView=!newsView;$("pvn").textContent=newsView?"Preview the clock":"Preview the headlines";show()};
 ["news_on","feeds"].forEach(i=>$(i).addEventListener("input",show));
-async function loadFonts(pick){const f=await (await fetch("/fonts")).json();$("font").innerHTML="";
- f.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=x.name.replace(/\\.(ttf|otf)$/i,"")+(x.uploaded?"":" (built in)");o.dataset.up=x.uploaded;$("font").appendChild(o)});
- if(pick)$("font").value=pick}
+async function loadFonts(){const f=await (await fetch("/fonts")).json();
+ fontIds.forEach(id=>{const s=$(id),keep=s.value;s.innerHTML="";
+  f.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=x.name.replace(/\\.(ttf|otf)$/i,"")+(x.uploaded?"":" (built in)");s.appendChild(o)});
+  if(keep&&f.some(x=>x.name===keep))s.value=keep});
+ const up=f.filter(x=>x.uploaded);$("rm").innerHTML="<option value=''>Remove a font…</option>";
+ up.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=x.name;$("rm").appendChild(o)});$("rm").disabled=!up.length}
 function note(t){$("note").textContent=t}
 ids.forEach(i=>$(i).addEventListener("input",show));
 $("save").onclick=async()=>{const r=await fetch("/settings",{method:"POST",body:JSON.stringify(vals())});note(r.ok?"Saved: the clock shows it now.":"Couldn't save.")};
@@ -142,9 +156,9 @@ $("reset").onclick=async()=>{const d=await (await fetch("/default")).json();setA
 $("up").onclick=()=>$("file").click();
 $("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;note("Uploading "+f.name+"…");
  const r=await fetch("/font?name="+encodeURIComponent(f.name),{method:"POST",body:f});const j=await r.json().catch(()=>({}));
- if(r.ok){await loadFonts(j.name);show();note(j.name+" is uploaded: Save to use it.")}else note(j.error||"That font couldn't be used.");$("file").value=""};
-$("rm").onclick=async()=>{const o=$("font").selectedOptions[0];if(!o||o.dataset.up!=="true"){note("Built-in fonts stay.");return}
- const r=await fetch("/font?name="+encodeURIComponent(o.value),{method:"DELETE"});await loadFonts();show();note(r.ok?"Removed.":"Couldn't remove it.")};
+ if(r.ok){await loadFonts();show();note(j.name+" is uploaded: pick it in a font menu, then Save.")}else note(j.error||"That font couldn't be used.");$("file").value=""};
+$("rm").onchange=async()=>{const n=$("rm").value;if(!n)return;if(!confirm("Remove "+n+"?")){$("rm").value="";return}
+ const r=await fetch("/font?name="+encodeURIComponent(n),{method:"DELETE"});await loadFonts();setAll(await (await fetch("/settings")).json());note(r.ok?"Removed.":"Couldn't remove it.")};
 (async()=>{await loadFonts();setAll(await (await fetch("/settings")).json())})();
 </script></body></html>"""
 
@@ -230,8 +244,10 @@ class H(BaseHTTPRequestHandler):
             if name and os.path.isfile(path):
                 os.remove(path)
                 s = current()
-                if s["font"] == name:                                   # (the clock was using it: back to the default font)
-                    s["font"] = wide.CLOCK_FONT
+                used = [k for k in ("font", "date_font", "head_font", "source_font") if s[k] == name]
+                for k in used:                                          # (in use: back to the default font there)
+                    s[k] = wide.CLOCK_FONT
+                if used:
                     with open(wide.CLOCK_FILE, "w") as f:
                         json.dump(s, f, indent=1)
                 return self.send(200, {"removed": name})
