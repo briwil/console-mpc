@@ -768,7 +768,8 @@ NEWS_FEEDS = [{"name": "NPR", "url": "https://feeds.npr.org/1001/rss.xml"},
               {"name": "HACKER NEWS", "url": "https://news.ycombinator.com/rss"}]
 CLOCK_DEFAULT = {"font": CLOCK_FONT, "time_color": "#ffffff", "date_color": "#ffffff", "bg_color": "#000000",
                  "time_size": 90, "date_size": 18, "news_on": True, "clock_secs": 60, "news_secs": 20,
-                 "feeds": NEWS_FEEDS, "date_font": CLOCK_FONT, "head_font": CLOCK_FONT, "source_font": CLOCK_FONT}
+                 "feeds": NEWS_FEEDS, "date_font": CLOCK_FONT, "head_font": CLOCK_FONT, "source_font": CLOCK_FONT,
+                 "head_color": "#ffffff", "source_color": "#ffffff", "head_size": 34, "source_size": 17, "news_align": "left"}
 NEWS_FILE = os.path.join(CLOCK_DIR, "news.json")
 NEWS_EVERY = 15 * 60          # seconds between fetching the feeds
 _clock_fonts = {}
@@ -786,7 +787,11 @@ def clock_settings():
         if m is not None:
             try:
                 with open(CLOCK_FILE) as f:
-                    s.update({k: v for k, v in json.load(f).items() if k in CLOCK_DEFAULT})
+                    got = json.load(f)
+                s.update({k: v for k, v in got.items() if k in CLOCK_DEFAULT})
+                for k, was in (("head_color", "time_color"), ("source_color", "date_color")):
+                    if k not in got and was in got:        # (saved before the headlines had colours of their own)
+                        s[k] = got[was]
             except (OSError, ValueError):
                 pass
         _clock_set.update(mtime=m, set=s)
@@ -877,27 +882,38 @@ def _wrap(d, text, font, width, lines=2):
 
 
 def draw_news(p, items, settings=None):
-    """Three headlines, each under its source (in the clock's font and colours)."""
+    """Three headlines, each under its source: their own fonts, colours, sizes and lining up (left, centre, right).
+    Made smaller, if they must be, to fit the screen."""
     s = settings or clock_settings()
     d = ImageDraw.Draw(p.im)
     d.rectangle((0, 0, W, H), fill=_rgb(s["bg_color"], BLK))
     d.fontmode = "L"
-    fs, fh = clock_font(s.get("source_font", s["font"]), 17), clock_font(s.get("head_font", s["font"]), 34)
-    blocks = []
-    for it in items[:3]:
-        lines = _wrap(d, it["title"], fh, W - 140)
-        blocks.append((it["source"].upper(), lines))
-    sh = d.textbbox((0, 0), "NPR", font=fs)[3]
-    lh = d.textbbox((0, 0), "Hg", font=fh)[3] + 6
-    heights = [sh + 8 + lh * len(l) for _, l in blocks]
-    gap = 26
-    y = (H - (sum(heights) + gap * (len(blocks) - 1))) // 2
+    align = s.get("news_align", "left")
+    hs0 = max(16, min(72, int(s.get("head_size", 34))))
+    ss0 = max(10, min(40, int(s.get("source_size", 17))))
+    for k in range(40):                                    # (a little smaller each time until it fits)
+        f = 1 - k * 0.025
+        fs = clock_font(s.get("source_font", s["font"]), max(8, int(ss0 * f)))
+        fh = clock_font(s.get("head_font", s["font"]), max(12, int(hs0 * f)))
+        blocks = [(it["source"].upper(), _wrap(d, it["title"], fh, W - 140)) for it in items[:3]]
+        sh = d.textbbox((0, 0), "NPR", font=fs)[3]
+        lh = d.textbbox((0, 0), "Hg", font=fh)[3] + 6
+        heights = [sh + 8 + lh * len(l) for _, l in blocks]
+        gap = max(10, int(26 * f))
+        total = sum(heights) + gap * (len(blocks) - 1)
+        if total <= H - 24:
+            break
+
+    def x_for(t, font):
+        w = d.textlength(t, font=font)
+        return 70 if align == "left" else int(W - 70 - w) if align == "right" else int((W - w) // 2)
+    y = (H - total) // 2
     rows = []
     for (src, lines), h in zip(blocks, heights):
-        d.text((70, y), src, fill=_rgb(s["date_color"], WHITE), font=fs)
+        d.text((x_for(src, fs), y), src, fill=_rgb(s.get("source_color", s["date_color"]), WHITE), font=fs)
         yy = y + sh + 8
         for ln in lines:
-            d.text((70, yy), ln, fill=_rgb(s["time_color"], WHITE), font=fh)
+            d.text((x_for(ln, fh), yy), ln, fill=_rgb(s.get("head_color", s["time_color"]), WHITE), font=fh)
             yy += lh
         rows.append((y, y + h))
         y += h + gap
@@ -1036,8 +1052,8 @@ def draw_settings_qr(p, url, settings=None):
         return False
     fs = clock_font(s.get("source_font", s["font"]), 20)
     fh = clock_font(s.get("head_font", s["font"]), 40)
-    lines = [("CLOCK SETTINGS", fs, s["date_color"]), ("Scan it with your phone", fh, s["time_color"]),
-             ("on the home Wi-Fi", fh, s["time_color"]), (url.replace("http://", ""), fs, s["date_color"])]
+    lines = [("CLOCK SETTINGS", fs, s["source_color"]), ("Scan it with your phone", fh, s["head_color"]),
+             ("on the home Wi-Fi", fh, s["head_color"]), (url.replace("http://", ""), fs, s["source_color"])]
     tw = int(max(d.textlength(t, font=f) for t, f, _ in lines))
     x = (W - (q.width + 50 + tw)) // 2
     p.im.paste(q, (x, (H - q.height) // 2))
@@ -1087,22 +1103,22 @@ class Reader:
         out = []
         x0 = 70 + (self.qr.width + 40 if self.qr else 0)
         y = 40
-        out.append((x0, y, self.item.get("source", "").upper(), fs, s["date_color"]))
+        out.append((x0, y, self.item.get("source", "").upper(), fs, s["source_color"]))
         y += d.textbbox((0, 0), "NPR", font=fs)[3] + 12
         lh = d.textbbox((0, 0), "Hg", font=fh)[3] + 6
         for ln in _wrap(d, self.item.get("title", ""), fh, W - x0 - 70, lines=4):
-            out.append((x0, y, ln, fh, s["time_color"]))
+            out.append((x0, y, ln, fh, s["head_color"]))
             y += lh
         y += 14
         hint = ("SCAN TO OPEN IT ON YOUR PHONE  ·  " if self.qr else "") + "SWIPE TO SCROLL  ·  TAP TO CLOSE"
-        out.append((x0, y, hint, fs, s["date_color"]))
+        out.append((x0, y, hint, fs, s["source_color"]))
         y += 40
         top = max(y, 40 + (self.qr.height if self.qr else 0) + 30)
         y = top
         lb = d.textbbox((0, 0), "Hg", font=fb)[3] + 9
         for para in (self.paras if self.paras is not None else ["Loading the article…"]):
             for ln in _wrap(d, para, fb, W - 140, lines=10_000):
-                out.append((70, y, ln, fb, s["date_color"]))
+                out.append((70, y, ln, fb, s["source_color"]))
                 y += lb
             y += 16
         return out, y + 40
@@ -1125,7 +1141,7 @@ class Reader:
         if self.max_scroll:                                # (where we are in it: a thin bar on the right)
             h = max(30, H * H // (self.max_scroll + H))
             y = (H - h) * self.scroll // self.max_scroll
-            d.rectangle((W - 8, y, W - 4, y + h), fill=_rgb(s["date_color"], WHITE))
+            d.rectangle((W - 8, y, W - 4, y + h), fill=_rgb(s["source_color"], WHITE))
         return im
 
 

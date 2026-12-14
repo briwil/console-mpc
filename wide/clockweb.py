@@ -28,15 +28,21 @@ def fonts():
 def clean(s):
     """Settings from the page, checked."""
     out = dict(wide.CLOCK_DEFAULT)
-    for k in ("time_color", "date_color", "bg_color"):
+    s = dict(s)
+    for k, was in (("head_color", "time_color"), ("source_color", "date_color")):
+        if k not in s and was in s:                        # (saved before the headlines had colours of their own)
+            s[k] = s[was]
+    for k in ("time_color", "date_color", "bg_color", "head_color", "source_color"):
         v = str(s.get(k, out[k]))
         if re.fullmatch(r"#[0-9a-fA-F]{6}", v):
             out[k] = v.lower()
-    for k, lo, hi in (("time_size", 20, 100), ("date_size", 8, 80)):
+    for k, lo, hi in (("time_size", 20, 100), ("date_size", 8, 80), ("head_size", 16, 72), ("source_size", 10, 40)):
         try:
             out[k] = max(lo, min(hi, int(s.get(k, out[k]))))
         except (TypeError, ValueError):
             pass
+    if s.get("news_align") in ("left", "center", "right"):
+        out["news_align"] = s["news_align"]
     out["news_on"] = bool(s.get("news_on", out["news_on"]))
     for k, lo, hi in (("clock_secs", 10, 600), ("news_secs", 5, 120)):
         try:
@@ -127,17 +133,23 @@ button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:60
 <div class="box"><label><input type="checkbox" id="news_on"> Show headlines</label>
 <label style="margin-top:10px">Clock for (seconds)</label><input type="number" id="clock_secs" min="10" max="600">
 <label style="margin-top:10px">Headlines for (seconds)</label><input type="number" id="news_secs" min="5" max="120"></div>
+<div class="box col nl" data-id="head_color"><label>Headline colour</label><div class="pair"><div class="sw"></div><input class="hex" data-for="head_color"></div><input type="hidden" id="head_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
+<div class="box col nl" data-id="source_color"><label>Source colour</label><div class="pair"><div class="sw"></div><input class="hex" data-for="source_color"></div><input type="hidden" id="source_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
+<div class="box nl"><label>Headline size <span id="hsv_"></span></label><input type="range" id="head_size" min="16" max="72">
+<label style="margin-top:10px">Source size <span id="ssv_"></span></label><input type="range" id="source_size" min="10" max="40"></div>
+<div class="box nl"><label>Line up</label><select id="news_align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div>
 <div class="box" style="grid-column:1/-1"><label>Feeds: one a line, NAME | address</label><textarea id="feeds" rows="5"></textarea>
 <div class="row"><button id="pvn">Preview the headlines</button></div></div>
 </div>
 <div class="row"><button class="main" id="save">Save</button><button id="reset">Back to the default</button></div>
 <div class="note" id="note"></div></main><script>
 const fontIds=["font","date_font","head_font","source_font"];
-const ids=["time_color","date_color","bg_color","time_size","date_size","clock_secs","news_secs"].concat(fontIds);const $=i=>document.getElementById(i);
+const ids=["time_color","date_color","bg_color","time_size","date_size","clock_secs","news_secs","head_color","source_color","head_size","source_size","news_align"].concat(fontIds);const $=i=>document.getElementById(i);
 let timer=null,newsView=false;
 function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);o.news_on=$("news_on").checked;
  o.feeds=$("feeds").value.split("\\n").map(l=>l.split("|")).filter(p=>p.length>1).map(p=>({name:p[0].trim(),url:p.slice(1).join("|").trim()}));return o}
 function show(){$("tsv").textContent=$("time_size").value+"%";$("dsv").textContent=$("date_size").value+" px";
+ $("hsv_").textContent=$("head_size").value+" px";$("ssv_").textContent=$("source_size").value+" px";
  clearTimeout(timer);timer=setTimeout(()=>{$("pv").src="/preview?s="+encodeURIComponent(JSON.stringify(vals()))+(newsView?"&news=1":"")+"&t="+Date.now()},150)}
 function hsv2hex(h,s,v){s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};
  return "#"+[f(5),f(3),f(1)].map(x=>Math.round(x*255).toString(16).padStart(2,"0")).join("")}
@@ -160,6 +172,8 @@ cols.forEach(b=>{b.querySelectorAll(".hsv input").forEach(r=>r.addEventListener(
   if(/^#[0-9a-fA-F]{6}$/.test(v)){$(b.dataset.id).value=v.toLowerCase();paint(b,false);show()}})});
 function setAll(s){ids.forEach(i=>$(i).value=s[i]);syncHex();$("news_on").checked=!!s.news_on;
  $("feeds").value=(s.feeds||[]).map(f=>f.name+" | "+f.url).join("\\n");show()}
+function newsPreview(){if(!newsView){newsView=true;$("pvn").textContent="Preview the clock"}}
+document.querySelectorAll(".nl input,.nl select,#head_font,#source_font").forEach(e=>e.addEventListener("input",newsPreview,true));
 $("pvn").onclick=()=>{newsView=!newsView;$("pvn").textContent=newsView?"Preview the clock":"Preview the headlines";show()};
 ["news_on","feeds"].forEach(i=>$(i).addEventListener("input",show));
 async function loadFonts(){const f=await (await fetch("/fonts")).json();
