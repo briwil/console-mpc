@@ -1,0 +1,199 @@
+"""The clock's settings page: http://<the Pi>:8080 on the home Wi-Fi. Colours for the time, the date and the background, the
+sizes, and the font (upload a .ttf or .otf). A preview is drawn by the clock's own code (wide.py), so it is what the screen
+will show. Saving writes clock.json, which the clock reads again within a second. Run by the console-clockweb service.
+"""
+import io
+import json
+import os
+import re
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import wide                                                    # noqa: E402  (the clock's drawing)
+
+PORT = int(os.environ.get("CONSOLE_CLOCK_PORT", "8080"))
+FONTS = os.path.join(wide.CLOCK_DIR, "fonts")
+MAX_FONT = 20 * 1024 * 1024
+
+
+def fonts():
+    ours = sorted(f for f in os.listdir(os.path.join(HERE, "fonts")) if f.lower().endswith((".ttf", ".otf")) and "Silkscreen" not in f)
+    up = sorted(f for f in os.listdir(FONTS) if f.lower().endswith((".ttf", ".otf"))) if os.path.isdir(FONTS) else []
+    return [{"name": f, "uploaded": False} for f in ours] + [{"name": f, "uploaded": True} for f in up if f not in ours]
+
+
+def clean(s):
+    """Settings from the page, checked."""
+    out = dict(wide.CLOCK_DEFAULT)
+    for k in ("time_color", "date_color", "bg_color"):
+        v = str(s.get(k, out[k]))
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+            out[k] = v.lower()
+    for k, lo, hi in (("time_size", 20, 100), ("date_size", 8, 80)):
+        try:
+            out[k] = max(lo, min(hi, int(s.get(k, out[k]))))
+        except (TypeError, ValueError):
+            pass
+    f = os.path.basename(str(s.get("font", out["font"])))
+    if any(x["name"] == f for x in fonts()):
+        out["font"] = f
+    return out
+
+
+def current():
+    try:
+        with open(wide.CLOCK_FILE) as f:
+            return clean(json.load(f))
+    except (OSError, ValueError):
+        return dict(wide.CLOCK_DEFAULT)
+
+
+def preview(settings):
+    p = wide.Pen()
+    wide.draw_waiting(p, 0, settings=settings)
+    b = io.BytesIO()
+    p.im.save(b, "PNG")
+    return b.getvalue()
+
+
+PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clock</title><style>
+:root{color-scheme:dark}body{margin:0;background:#101410;color:#e6efe0;font:15px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 40px}h1{font-size:20px;margin:0 0 14px}
+img{width:100%;aspect-ratio:1280/400;border:1px solid #3a4a34;border-radius:6px;background:#000;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}
+label{display:block;font-size:13px;color:#a9b8a0;margin-bottom:6px}.box{background:#182018;border:1px solid #2c3a28;border-radius:8px;padding:12px}
+input[type=color]{width:100%;height:42px;border:0;background:none;padding:0}input[type=range]{width:100%}
+select,button{font:inherit;padding:9px 12px;border-radius:6px;border:1px solid #3a4a34;background:#223022;color:#e6efe0;width:100%}
+button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:600}.row{display:flex;gap:10px;margin-top:10px}
+.note{font-size:13px;color:#a9b8a0;margin-top:8px;min-height:18px}
+</style></head><body><main><h1>Clock</h1><img id="pv" alt="the clock">
+<div class="grid">
+<div class="box"><label>Time colour</label><input type="color" id="time_color"></div>
+<div class="box"><label>Date colour</label><input type="color" id="date_color"></div>
+<div class="box"><label>Background</label><input type="color" id="bg_color"></div>
+<div class="box"><label>Time size <span id="tsv"></span></label><input type="range" id="time_size" min="20" max="100"></div>
+<div class="box"><label>Date size <span id="dsv"></span></label><input type="range" id="date_size" min="8" max="80"></div>
+<div class="box"><label>Font</label><select id="font"></select>
+<div class="row"><button id="up">Upload a font…</button><button id="rm">Remove</button></div>
+<input type="file" id="file" accept=".ttf,.otf" hidden></div>
+</div>
+<div class="row"><button class="main" id="save">Save</button><button id="reset">Back to the default</button></div>
+<div class="note" id="note"></div></main><script>
+const ids=["time_color","date_color","bg_color","time_size","date_size","font"];const $=i=>document.getElementById(i);
+let timer=null;function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);return o}
+function show(){$("tsv").textContent=$("time_size").value+"%";$("dsv").textContent=$("date_size").value+" px";
+ clearTimeout(timer);timer=setTimeout(()=>{$("pv").src="/preview?s="+encodeURIComponent(JSON.stringify(vals()))+"&t="+Date.now()},150)}
+function setAll(s){ids.forEach(i=>{if(i!=="font")$(i).value=s[i]});$("font").value=s.font;show()}
+async function loadFonts(pick){const f=await (await fetch("/fonts")).json();$("font").innerHTML="";
+ f.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=x.name.replace(/\\.(ttf|otf)$/i,"")+(x.uploaded?"":" (built in)");o.dataset.up=x.uploaded;$("font").appendChild(o)});
+ if(pick)$("font").value=pick}
+function note(t){$("note").textContent=t}
+ids.forEach(i=>$(i).addEventListener("input",show));
+$("save").onclick=async()=>{const r=await fetch("/settings",{method:"POST",body:JSON.stringify(vals())});note(r.ok?"Saved: the clock shows it now.":"Couldn't save.")};
+$("reset").onclick=async()=>{const d=await (await fetch("/default")).json();setAll(d);note("The default is in the preview: Save to use it.")};
+$("up").onclick=()=>$("file").click();
+$("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;note("Uploading "+f.name+"…");
+ const r=await fetch("/font?name="+encodeURIComponent(f.name),{method:"POST",body:f});const j=await r.json().catch(()=>({}));
+ if(r.ok){await loadFonts(j.name);show();note(j.name+" is uploaded: Save to use it.")}else note(j.error||"That font couldn't be used.");$("file").value=""};
+$("rm").onclick=async()=>{const o=$("font").selectedOptions[0];if(!o||o.dataset.up!=="true"){note("Built-in fonts stay.");return}
+ const r=await fetch("/font?name="+encodeURIComponent(o.value),{method:"DELETE"});await loadFonts();show();note(r.ok?"Removed.":"Couldn't remove it.")};
+(async()=>{await loadFonts();setAll(await (await fetch("/settings")).json())})();
+</script></body></html>"""
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, kind="application/json"):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self, limit):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > limit:
+            raise ValueError("too big")
+        return self.rfile.read(n)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path == "/":
+            return self.send(200, PAGE, "text/html; charset=utf-8")
+        if u.path == "/settings":
+            return self.send(200, current())
+        if u.path == "/default":
+            return self.send(200, dict(wide.CLOCK_DEFAULT))
+        if u.path == "/fonts":
+            return self.send(200, fonts())
+        if u.path == "/preview":
+            try:
+                s = clean(json.loads(parse_qs(u.query).get("s", ["{}"])[0]))
+            except ValueError:
+                s = current()
+            return self.send(200, preview(s), "image/png")
+        self.send(404, {"error": "not here"})
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        try:
+            if u.path == "/settings":
+                s = clean(json.loads(self.body(10000) or b"{}"))
+                os.makedirs(wide.CLOCK_DIR, exist_ok=True)
+                tmp = wide.CLOCK_FILE + ".new"
+                with open(tmp, "w") as f:
+                    json.dump(s, f, indent=1)
+                os.replace(tmp, wide.CLOCK_FILE)
+                return self.send(200, s)
+            if u.path == "/font":
+                name = os.path.basename(parse_qs(u.query).get("name", [""])[0])
+                name = re.sub(r"[^A-Za-z0-9._ -]", "", name).strip() or "font.ttf"
+                if not name.lower().endswith((".ttf", ".otf")):
+                    return self.send(400, {"error": "Use a .ttf or .otf font file."})
+                data = self.body(MAX_FONT)
+                os.makedirs(FONTS, exist_ok=True)
+                path = os.path.join(FONTS, name)
+                tmp = path + ".new"
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                try:
+                    wide.ImageFont.truetype(tmp, 40)                    # (it must be a font the clock can draw with)
+                except OSError:
+                    os.remove(tmp)
+                    return self.send(400, {"error": "That file isn't a font the clock can use."})
+                os.replace(tmp, path)
+                return self.send(200, {"name": name})
+        except ValueError as ex:
+            return self.send(400, {"error": str(ex)})
+        self.send(404, {"error": "not here"})
+
+    def do_DELETE(self):
+        u = urlparse(self.path)
+        if u.path == "/font":
+            name = os.path.basename(parse_qs(u.query).get("name", [""])[0])
+            path = os.path.join(FONTS, name)
+            if name and os.path.isfile(path):
+                os.remove(path)
+                s = current()
+                if s["font"] == name:                                   # (the clock was using it: back to the default font)
+                    s["font"] = wide.CLOCK_FONT
+                    with open(wide.CLOCK_FILE, "w") as f:
+                        json.dump(s, f, indent=1)
+                return self.send(200, {"removed": name})
+        self.send(404, {"error": "no such font"})
+
+
+if __name__ == "__main__":
+    print("console-clockweb: the clock's settings on port %d" % PORT, flush=True)
+    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()

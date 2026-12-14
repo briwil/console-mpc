@@ -759,44 +759,90 @@ def draw_frame(p, st, link, lock):
 
 
 CLOCK_FONT = "MuktaMalar-ExtraBold.ttf"
+CLOCK_DIR = os.environ.get("CONSOLE_CLOCK_DIR", "/var/lib/console-wide")      # the clock's settings and uploaded fonts
+CLOCK_FILE = os.path.join(CLOCK_DIR, "clock.json")
+CLOCK_DEFAULT = {"font": CLOCK_FONT, "time_color": "#ffffff", "date_color": "#ffffff", "bg_color": "#000000",
+                 "time_size": 90, "date_size": 18}
 _clock_fonts = {}
+_clock_set = {"mtime": None, "set": dict(CLOCK_DEFAULT)}
+
+
+def clock_settings():
+    """The clock's look, from clock.json (written by the settings page, clockweb.py), read again when it changes."""
+    try:
+        m = os.path.getmtime(CLOCK_FILE)
+    except OSError:
+        m = None
+    if m != _clock_set["mtime"]:
+        s = dict(CLOCK_DEFAULT)
+        if m is not None:
+            try:
+                with open(CLOCK_FILE) as f:
+                    s.update({k: v for k, v in json.load(f).items() if k in CLOCK_DEFAULT})
+            except (OSError, ValueError):
+                pass
+        _clock_set.update(mtime=m, set=s)
+    return _clock_set["set"]
+
+
+def font_path(name):
+    """A font by its file name: one uploaded on the settings page, or one of ours."""
+    name = os.path.basename(str(name))
+    for d in (os.path.join(CLOCK_DIR, "fonts"), os.path.join(HERE, "fonts")):
+        if os.path.isfile(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return os.path.join(HERE, "fonts", CLOCK_FONT)
 
 
 def clock_font(name, size):
     f = _clock_fonts.get((name, size))
     if f is None:
         try:
-            f = ImageFont.truetype(os.path.join(HERE, "fonts", name), size)
+            f = ImageFont.truetype(font_path(name), size)
         except OSError:
-            f = F(min(size, 64))
+            f = ImageFont.truetype(os.path.join(HERE, "fonts", CLOCK_FONT), size)
+        if len(_clock_fonts) > 200:
+            _clock_fonts.clear()
         _clock_fonts[(name, size)] = f
     return f
 
 
-def draw_waiting(p, dots, now=None):
-    """No Sample plugged in: a clock (CLOCK_FONT). The day and the date, small, and the time, as big as fits, beneath."""
+def _rgb(c, default):
+    try:
+        c = str(c).lstrip("#")
+        return (int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16))
+    except (ValueError, IndexError):
+        return default
+
+
+def draw_waiting(p, dots, now=None, settings=None):
+    """No Sample plugged in: a clock. The day and the date, small, and the time, big, beneath (12-hour). Its font, colours and
+    sizes come from the settings page (clock.json): time_size is a share of the most that fits (the widest time, 12:58)."""
+    s = settings or clock_settings()
     t = time.localtime(now)
     d = ImageDraw.Draw(p.im)
+    d.rectangle((0, 0, W, H), fill=_rgb(s["bg_color"], BLK))
     d.fontmode = "L"                                       # (smooth type, unlike the pixel font)
     day = time.strftime("%A, %B ", t) + str(t.tm_mday)
     clock = "%d:%02d" % (t.tm_hour % 12 or 12, t.tm_min)
-    fd = clock_font(CLOCK_FONT, 18)
+    font = s["font"]
+    fd = clock_font(font, max(8, min(80, int(s["date_size"]))))
     bd = d.textbbox((0, 0), day, font=fd)
     hd, gap = bd[3] - bd[1], 22
-    size = 640                                             # the time: as big as fits (the widest, 12:58, sets it)
+    size = 640                                             # the most that fits (the widest, 12:58, sets it)
     while size > 100:
-        ft = clock_font(CLOCK_FONT, size)
+        ft = clock_font(font, size)
         bw = d.textbbox((0, 0), "12:58", font=ft)
         bt = d.textbbox((0, 0), clock, font=ft)
         if bw[2] - bw[0] <= W - 80 and hd + gap + (bt[3] - bt[1]) <= H - 40:
             break
         size -= 10
-    ft = clock_font(CLOCK_FONT, int(size * 0.9))          # (a little under the most that fits)
+    ft = clock_font(font, max(20, int(size * max(20, min(100, int(s["time_size"]))) / 100)))
     bt = d.textbbox((0, 0), clock, font=ft)
     ht = bt[3] - bt[1]
     top = (H - (hd + gap + ht)) // 2
-    d.text(((W - (bd[2] - bd[0])) // 2 - bd[0], top - bd[1]), day, fill=WHITE, font=fd)
-    d.text(((W - (bt[2] - bt[0])) // 2 - bt[0], top + hd + gap - bt[1]), clock, fill=WHITE, font=ft)
+    d.text(((W - (bd[2] - bd[0])) // 2 - bd[0], top - bd[1]), day, fill=_rgb(s["date_color"], WHITE), font=fd)
+    d.text(((W - (bt[2] - bt[0])) // 2 - bt[0], top + hd + gap - bt[1]), clock, fill=_rgb(s["time_color"], WHITE), font=ft)
 
 
 # ------------------------------------------------------------------ more pages
@@ -1335,7 +1381,8 @@ def run():
                 lock = not lock
             seen = taps.n
         if link.state is None and not DEBUG:                # the clock: drawn again only when the minute changes
-            key = time.strftime("%Y%m%d%H%M")
+            clock_settings()                                # (a change on the settings page draws it again too)
+            key = time.strftime("%Y%m%d%H%M") + str(_clock_set["mtime"])
             if key == shown:
                 time.sleep(0.25)
                 continue

@@ -19,6 +19,12 @@ Sample again.
 The same command updates it later. If the picture is sideways or upside down: `sudo nano /etc/default/console-wide`,
 set `CONSOLE_WIDE_ROTATE=90` (or 270), then `sudo systemctl restart console-wide`.
 
+## The clock
+
+Without the Sample plugged in, the screen is a clock. Its settings page is at http://consolepi.local:8080 (or the Pi's
+address, :8080) on the home Wi-Fi: colours for the time, the date and the background, the sizes, and the font (upload a
+.ttf or .otf). The settings and fonts live in /var/lib/console-wide, kept through updates.
+
 ## Ableton Link
 
 The Pi also gives the Sample Ableton Link, over the Pi's Wi-Fi: on the Sample, SETTINGS > SYNC > LINK. Tempo, bars and

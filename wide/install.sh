@@ -6,6 +6,7 @@
 #   - installs Pillow and numpy (the drawing), and the wide screen's program into /opt/console-wide
 #   - a network on the USB cable to the Sample (the Sample hands the Pi its address, and is itself 192.168.155.1)
 #   - starts the wide screen at power-on (the service console-wide)
+#   - the clock's settings page, http://<the Pi>:8080 (the service console-clockweb)
 #   - a quiet start: no text or logos on the screen while the Pi starts (the originals are kept as
 #     cmdline.txt.before-console and config.txt.before-console in /boot/firmware)
 #   - Bluetooth MIDI keyboards for the Sample (the service console-btmidi, installed but OFF: it took the Pi off the Wi-Fi)
@@ -82,6 +83,21 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 UNIT
+mkdir -p /var/lib/console-wide/fonts                     # the clock's settings and uploaded fonts (kept through updates)
+cat > /etc/systemd/system/console-clockweb.service <<'UNIT'
+[Unit]
+Description=The wide screen clock's settings page (port 8080)
+After=network.target
+
+[Service]
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/console-wide/clockweb.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 cat > /etc/systemd/system/console-wide.service <<'UNIT'
 [Unit]
 Description=Console wide screen
@@ -115,8 +131,8 @@ systemctl enable getty@tty1 >/dev/null 2>&1 || true      # (the login prompt sta
 mkdir -p /etc/NetworkManager/conf.d                      # Wi-Fi power saving off: a Pi with it on can stop answering on the Wi-Fi
 printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/console-wifi-powersave.conf
 systemctl daemon-reload
-systemctl enable console-wide console-link >/dev/null 2>&1
-systemctl restart console-wide console-link
+systemctl enable console-wide console-link console-clockweb >/dev/null 2>&1
+systemctl restart console-wide console-link console-clockweb
 # Bluetooth MIDI stays off: its looking for keyboards (the Pi's Bluetooth and Wi-Fi share one radio) took the Pi off the
 # Wi-Fi. Until that's fixed: on only by hand (sudo systemctl enable --now console-btmidi).
 systemctl disable --now console-btmidi >/dev/null 2>&1 || true
