@@ -37,6 +37,21 @@ def clean(s):
             out[k] = max(lo, min(hi, int(s.get(k, out[k]))))
         except (TypeError, ValueError):
             pass
+    out["news_on"] = bool(s.get("news_on", out["news_on"]))
+    for k, lo, hi in (("clock_secs", 10, 600), ("news_secs", 5, 120)):
+        try:
+            out[k] = max(lo, min(hi, int(s.get(k, out[k]))))
+        except (TypeError, ValueError):
+            pass
+    feeds = s.get("feeds", out["feeds"])
+    if isinstance(feeds, list):
+        ok = []
+        for fd in feeds[:10]:
+            name = re.sub(r"[^\w &.'-]", "", str(fd.get("name", "")))[:24].strip() if isinstance(fd, dict) else ""
+            url = str(fd.get("url", "")).strip() if isinstance(fd, dict) else ""
+            if name and re.fullmatch(r"https?://\S+", url):
+                ok.append({"name": name, "url": url})
+        out["feeds"] = ok
     f = os.path.basename(str(s.get("font", out["font"])))
     if any(x["name"] == f for x in fonts()):
         out["font"] = f
@@ -51,9 +66,23 @@ def current():
         return dict(wide.CLOCK_DEFAULT)
 
 
-def preview(settings):
+def headlines():
+    """Three of the headlines the screen has fetched (news.json), for the preview."""
+    try:
+        with open(wide.NEWS_FILE) as f:
+            items = json.load(f).get("items", {})
+    except (OSError, ValueError):
+        items = {}
+    out = [{"source": k, "title": v[0]} for k, v in items.items() if v][:3]
+    return out or [{"source": "NEWS", "title": "No headlines fetched yet: the screen fetches them every 15 minutes"}]
+
+
+def preview(settings, news=False):
     p = wide.Pen()
-    wide.draw_waiting(p, 0, settings=settings)
+    if news:
+        wide.draw_news(p, headlines(), settings)
+    else:
+        wide.draw_waiting(p, 0, settings=settings)
     b = io.BytesIO()
     p.im.save(b, "PNG")
     return b.getvalue()
@@ -66,7 +95,9 @@ main{max-width:760px;margin:0 auto;padding:20px 16px 40px}h1{font-size:20px;marg
 img{width:100%;aspect-ratio:1280/400;border:1px solid #3a4a34;border-radius:6px;background:#000;display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}
 label{display:block;font-size:13px;color:#a9b8a0;margin-bottom:6px}.box{background:#182018;border:1px solid #2c3a28;border-radius:8px;padding:12px}
-input[type=color]{width:100%;height:42px;border:0;background:none;padding:0}input[type=range]{width:100%}
+input[type=color]{width:100%;height:42px;border:0;background:none;padding:0}
+input[type=number],textarea{font:inherit;width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid #3a4a34;background:#101410;color:#e6efe0}
+textarea{font:13px/1.5 ui-monospace,Menlo,monospace}h1+.grid{margin-top:8px}input[type=range]{width:100%}
 select,button{font:inherit;padding:9px 12px;border-radius:6px;border:1px solid #3a4a34;background:#223022;color:#e6efe0;width:100%}
 button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:600}.row{display:flex;gap:10px;margin-top:10px}
 .note{font-size:13px;color:#a9b8a0;margin-top:8px;min-height:18px}
@@ -81,13 +112,26 @@ button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:60
 <div class="row"><button id="up">Upload a font…</button><button id="rm">Remove</button></div>
 <input type="file" id="file" accept=".ttf,.otf" hidden></div>
 </div>
+<h1>News</h1>
+<div class="grid">
+<div class="box"><label><input type="checkbox" id="news_on"> Show headlines</label>
+<label style="margin-top:10px">Clock for (seconds)</label><input type="number" id="clock_secs" min="10" max="600">
+<label style="margin-top:10px">Headlines for (seconds)</label><input type="number" id="news_secs" min="5" max="120"></div>
+<div class="box" style="grid-column:1/-1"><label>Feeds: one a line, NAME | address</label><textarea id="feeds" rows="5"></textarea>
+<div class="row"><button id="pvn">Preview the headlines</button></div></div>
+</div>
 <div class="row"><button class="main" id="save">Save</button><button id="reset">Back to the default</button></div>
 <div class="note" id="note"></div></main><script>
-const ids=["time_color","date_color","bg_color","time_size","date_size","font"];const $=i=>document.getElementById(i);
-let timer=null;function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);return o}
+const ids=["time_color","date_color","bg_color","time_size","date_size","font","clock_secs","news_secs"];const $=i=>document.getElementById(i);
+let timer=null,newsView=false;
+function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);o.news_on=$("news_on").checked;
+ o.feeds=$("feeds").value.split("\\n").map(l=>l.split("|")).filter(p=>p.length>1).map(p=>({name:p[0].trim(),url:p.slice(1).join("|").trim()}));return o}
 function show(){$("tsv").textContent=$("time_size").value+"%";$("dsv").textContent=$("date_size").value+" px";
- clearTimeout(timer);timer=setTimeout(()=>{$("pv").src="/preview?s="+encodeURIComponent(JSON.stringify(vals()))+"&t="+Date.now()},150)}
-function setAll(s){ids.forEach(i=>{if(i!=="font")$(i).value=s[i]});$("font").value=s.font;show()}
+ clearTimeout(timer);timer=setTimeout(()=>{$("pv").src="/preview?s="+encodeURIComponent(JSON.stringify(vals()))+(newsView?"&news=1":"")+"&t="+Date.now()},150)}
+function setAll(s){ids.forEach(i=>{if(i!=="font")$(i).value=s[i]});$("font").value=s.font;$("news_on").checked=!!s.news_on;
+ $("feeds").value=(s.feeds||[]).map(f=>f.name+" | "+f.url).join("\\n");show()}
+$("pvn").onclick=()=>{newsView=!newsView;$("pvn").textContent=newsView?"Preview the clock":"Preview the headlines";show()};
+["news_on","feeds"].forEach(i=>$(i).addEventListener("input",show));
 async function loadFonts(pick){const f=await (await fetch("/fonts")).json();$("font").innerHTML="";
  f.forEach(x=>{const o=document.createElement("option");o.value=x.name;o.textContent=x.name.replace(/\\.(ttf|otf)$/i,"")+(x.uploaded?"":" (built in)");o.dataset.up=x.uploaded;$("font").appendChild(o)});
  if(pick)$("font").value=pick}
@@ -142,7 +186,7 @@ class H(BaseHTTPRequestHandler):
                 s = clean(json.loads(parse_qs(u.query).get("s", ["{}"])[0]))
             except ValueError:
                 s = current()
-            return self.send(200, preview(s), "image/png")
+            return self.send(200, preview(s, parse_qs(u.query).get("news", ["0"])[0] == "1"), "image/png")
         self.send(404, {"error": "not here"})
 
     def do_POST(self):

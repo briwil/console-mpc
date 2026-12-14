@@ -761,8 +761,15 @@ def draw_frame(p, st, link, lock):
 CLOCK_FONT = "MuktaMalar-ExtraBold.ttf"
 CLOCK_DIR = os.environ.get("CONSOLE_CLOCK_DIR", "/var/lib/console-wide")      # the clock's settings and uploaded fonts
 CLOCK_FILE = os.path.join(CLOCK_DIR, "clock.json")
+NEWS_FEEDS = [{"name": "NPR", "url": "https://feeds.npr.org/1001/rss.xml"},
+              {"name": "BBC", "url": "https://feeds.bbci.co.uk/news/rss.xml"},
+              {"name": "LA TIMES", "url": "https://www.latimes.com/world-nation/rss2.0.xml"},
+              {"name": "HACKER NEWS", "url": "https://news.ycombinator.com/rss"}]
 CLOCK_DEFAULT = {"font": CLOCK_FONT, "time_color": "#ffffff", "date_color": "#ffffff", "bg_color": "#000000",
-                 "time_size": 90, "date_size": 18}
+                 "time_size": 90, "date_size": 18, "news_on": True, "clock_secs": 60, "news_secs": 20,
+                 "feeds": NEWS_FEEDS}
+NEWS_FILE = os.path.join(CLOCK_DIR, "news.json")
+NEWS_EVERY = 15 * 60          # seconds between fetching the feeds
 _clock_fonts = {}
 _clock_set = {"mtime": None, "set": dict(CLOCK_DEFAULT)}
 
@@ -843,6 +850,178 @@ def draw_waiting(p, dots, now=None, settings=None):
     top = (H - (hd + gap + ht)) // 2
     d.text(((W - (bd[2] - bd[0])) // 2 - bd[0], top - bd[1]), day, fill=_rgb(s["date_color"], WHITE), font=fd)
     d.text(((W - (bt[2] - bt[0])) // 2 - bt[0], top + hd + gap - bt[1]), clock, fill=_rgb(s["time_color"], WHITE), font=ft)
+
+
+def _wrap(d, text, font, width, lines=2):
+    """text in at most `lines` lines of `width` pixels (the last one cut with an ellipsis)."""
+    words, out, cur = text.split(), [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if d.textlength(t, font=font) <= width:
+            cur = t
+            continue
+        if cur:
+            out.append(cur)
+        cur = w
+        if len(out) == lines:
+            break
+    if cur and len(out) < lines:
+        out.append(cur)
+    if len(out) == lines and " ".join(out) != " ".join(words):
+        last = out[-1]
+        while last and d.textlength(last + "…", font=font) > width:
+            last = last[:-1]
+        out[-1] = last.rstrip() + "…"
+    return out
+
+
+def draw_news(p, items, settings=None):
+    """Three headlines, each under its source (in the clock's font and colours)."""
+    s = settings or clock_settings()
+    d = ImageDraw.Draw(p.im)
+    d.rectangle((0, 0, W, H), fill=_rgb(s["bg_color"], BLK))
+    d.fontmode = "L"
+    fs, fh = clock_font(s["font"], 17), clock_font(s["font"], 34)
+    blocks = []
+    for it in items[:3]:
+        lines = _wrap(d, it["title"], fh, W - 140)
+        blocks.append((it["source"].upper(), lines))
+    sh = d.textbbox((0, 0), "NPR", font=fs)[3]
+    lh = d.textbbox((0, 0), "Hg", font=fh)[3] + 6
+    heights = [sh + 8 + lh * len(l) for _, l in blocks]
+    gap = 26
+    y = (H - (sum(heights) + gap * (len(blocks) - 1))) // 2
+    for (src, lines), h in zip(blocks, heights):
+        d.text((70, y), src, fill=_rgb(s["date_color"], WHITE), font=fs)
+        yy = y + sh + 8
+        for ln in lines:
+            d.text((70, yy), ln, fill=_rgb(s["time_color"], WHITE), font=fh)
+            yy += lh
+        y += h + gap
+
+
+class News:
+    """The headlines: the feeds fetched every 15 minutes (and when the list changes) on a thread of their own, kept in
+    news.json (the settings page's preview reads it too); three at a time, a different source for each where it can."""
+
+    def __init__(self):
+        self.items = {}                 # source -> [titles]
+        self.at = {}                    # source -> where we are in its titles
+        self.turn = 0
+        self.feeds_key = None
+        try:
+            with open(NEWS_FILE) as f:
+                self.items = json.load(f).get("items", {})
+        except (OSError, ValueError):
+            pass
+        threading.Thread(target=self._fetching, daemon=True, name="news").start()
+
+    def _fetch(self, feeds):
+        import xml.etree.ElementTree as ET
+        got = {}
+        for fd in feeds[:10]:
+            try:
+                rq = urllib.request.Request(fd["url"], headers={"User-Agent": "Mozilla/5.0 (Console wide screen clock)"})
+                with urllib.request.urlopen(rq, timeout=12) as r:
+                    root = ET.fromstring(r.read())
+                titles = []
+                for it in root.iter():
+                    tag = it.tag.rsplit("}", 1)[-1]
+                    if tag in ("item", "entry"):
+                        t = next((c.text for c in it if c.tag.rsplit("}", 1)[-1] == "title"), None)
+                        t = " ".join((t or "").split())
+                        if t and t not in titles:
+                            titles.append(t)
+                if titles:
+                    got[fd["name"]] = titles[:20]
+            except Exception as ex:                          # noqa: BLE001  (one feed down: the others carry on)
+                print("news: %s: %s" % (fd.get("name"), ex), flush=True)
+        return got
+
+    def _fetching(self):
+        last = 0.0
+        while True:
+            s = clock_settings()
+            key = json.dumps(s.get("feeds"))
+            if s.get("news_on") and (time.monotonic() - last > NEWS_EVERY or key != self.feeds_key):
+                got = self._fetch(s.get("feeds") or [])
+                last, self.feeds_key = time.monotonic(), key
+                if got:
+                    self.items = got
+                    try:
+                        os.makedirs(CLOCK_DIR, exist_ok=True)
+                        with open(NEWS_FILE + ".new", "w") as f:
+                            json.dump({"when": time.time(), "items": got}, f)
+                        os.replace(NEWS_FILE + ".new", NEWS_FILE)
+                    except OSError:
+                        pass
+            time.sleep(20)
+
+    def next3(self):
+        srcs = [k for k, v in self.items.items() if v]
+        if not srcs:
+            return []
+        out = []
+        for i in range(3):
+            src = srcs[(self.turn + i) % len(srcs)]
+            titles = self.items[src]
+            k = self.at.get(src, 0) % len(titles)
+            out.append({"source": src, "title": titles[k]})
+            self.at[src] = k + 1
+        self.turn += 1
+        return out
+
+
+def _ease(x):
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+class Idle:
+    """No Sample: the clock for clock_secs, a slide over to three headlines for news_secs, a slide back."""
+
+    SLIDE = 0.8
+
+    def __init__(self):
+        self.news = News()
+        self.phase, self.since = "clock", time.monotonic()
+        self.clock_im = self.news_im = None
+
+    def frame(self):
+        """(the picture, a key that changes when it must be drawn again, moving or not)"""
+        s = clock_settings()
+        now = time.monotonic()
+        t = now - self.since
+        if self.phase == "clock" and s.get("news_on") and t >= float(s.get("clock_secs", 60)):
+            items = self.news.next3()
+            if items:
+                pn = Pen()
+                draw_news(pn, items, s)
+                self.news_im = pn.im
+                self.clock_im = render(None, None, False)
+                self.phase, self.since, t = "out", now, 0.0
+            else:
+                self.since = now
+        if self.phase == "out" and t >= self.SLIDE:
+            self.phase, self.since, t = "news", now, 0.0
+        if self.phase == "news" and (t >= float(s.get("news_secs", 20)) or not s.get("news_on")):
+            self.clock_im = render(None, None, False)
+            self.phase, self.since, t = "back", now, 0.0
+        if self.phase == "back" and t >= self.SLIDE:
+            self.phase, self.since, t = "clock", now, 0.0
+        if self.phase == "clock":
+            return None, "clock" + time.strftime("%Y%m%d%H%M") + str(_clock_set["mtime"]), False
+        if self.phase == "news":
+            return self.news_im, "news%d" % id(self.news_im), False
+        x = int(_ease(t / self.SLIDE) * W)
+        im = Image.new("RGB", (W, H))
+        if self.phase == "out":                           # the clock goes off to the left, the news comes in from the right
+            im.paste(self.clock_im, (-x, 0))
+            im.paste(self.news_im, (W - x, 0))
+        else:                                             # and back: the news off to the right, the clock in from the left
+            im.paste(self.news_im, (x, 0))
+            im.paste(self.clock_im, (x - W, 0))
+        return im, None, True
 
 
 # ------------------------------------------------------------------ more pages
@@ -1374,22 +1553,27 @@ def run():
     seen = 0
     lock = False
     shown = None
+    idle = Idle()
     while True:
         t0 = time.monotonic()
         if taps.n != seen:
             if (taps.n - seen) % 2:
                 lock = not lock
             seen = taps.n
-        if link.state is None and not DEBUG:                # the clock: drawn again only when the minute changes
-            clock_settings()                                # (a change on the settings page draws it again too)
-            key = time.strftime("%Y%m%d%H%M") + str(_clock_set["mtime"])
-            if key == shown:
-                time.sleep(0.25)
-                continue
-            shown = key
+        im = None
+        if link.state is None and not DEBUG:                # no Sample: the clock (and the news); drawn only when it changes
+            im, key, moving = idle.frame()
+            if not moving:
+                if key == shown:
+                    time.sleep(0.1)
+                    continue
+                shown = key
+            else:
+                shown = None
         else:
             shown = None
-        im = render(link.state, link, lock, int(t0 * 2) % 4)
+        if im is None:
+            im = render(link.state, link, lock, int(t0 * 2) % 4)
         if DEBUG:
             dd = ImageDraw.Draw(im)
             dd.rectangle([400, 372, 880, 399], fill=(0, 0, 0), outline=(255, 255, 0))       # (a box of its own, over whatever is there)
@@ -1499,6 +1683,11 @@ def test(out):
     pc = Pen()
     draw_waiting(pc, 0, time.mktime((2026, 12, 9, 12, 58, 0, 0, 0, -1)))
     pc.im.save("%s-clock2.png" % stem)
+    pc = Pen()
+    draw_news(pc, [{"source": "NPR", "title": "Senate passes a short-term spending bill hours before a shutdown deadline, sending it to the president"},
+                   {"source": "BBC", "title": "Scientists find the oldest known star map carved into a mammoth tusk"},
+                   {"source": "LA Times", "title": "Rain returns to Southern California this week"}], dict(CLOCK_DEFAULT))
+    pc.im.save("%s-news.png" % stem)
     for z, nm in ((0.45, "zoom-mid"), (1.0, "zoom")):                 # (a setting being turned: half way up, and all the way)
         zs = dict(pages["sound"])
         zs["sound"] = dict(zs["sound"], knobs=[dict(k, turning=(k["n"] == 2)) for k in zs["sound"]["knobs"]])

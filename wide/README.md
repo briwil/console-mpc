@@ -25,6 +25,10 @@ Without the Sample plugged in, the screen is a clock. Its settings page is at ht
 address, :8080) on the home Wi-Fi: colours for the time, the date and the background, the sizes, and the font (upload a
 .ttf or .otf). The settings and fonts live in /var/lib/console-wide, kept through updates.
 
+News: every minute (by default) the clock slides over to three headlines for 20 seconds, each under its source, then
+slides back; the next three are different. The feeds (NPR, BBC, the LA Times and Hacker News to start) are fetched
+every 15 minutes; on the same page: news on or off, the two timings, and the feeds (NAME | address, one a line).
+
 ## Ableton Link
 
 The Pi also gives the Sample Ableton Link, over the Pi's Wi-Fi: on the Sample, SETTINGS > SYNC > LINK. Tempo, bars and
