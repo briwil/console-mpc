@@ -22,12 +22,18 @@ set `CONSOLE_WIDE_ROTATE=90` (or 270), then `sudo systemctl restart console-wide
 ## The clock
 
 Without the Sample plugged in, the screen is a clock. Its settings page is at http://consolepi.local:8080 (or the Pi's
-address, :8080) on the home Wi-Fi: colours for the time, the date and the background, the sizes, and the font (upload a
-.ttf or .otf). The settings and fonts live in /var/lib/console-wide, kept through updates.
+address, :8080) on the home Wi-Fi: colours for the time, the date and the background, the sizes, and the fonts (upload a
+.ttf or .otf; the time, the date, the headline and its source each have their own). The settings and fonts live in /var/lib/console-wide, kept through updates.
 
 News: every minute (by default) the clock slides over to three headlines for 20 seconds, each under its source, then
 slides back; the next three are different. The feeds (NPR, BBC, the LA Times and Hacker News to start) are fetched
 every 15 minutes; on the same page: news on or off, the two timings, and the feeds (NAME | address, one a line).
+
+Tap a headline to read it on the screen: a QR code at the top opens it on your phone, a swipe up or down scrolls it,
+a tap closes it (it closes on its own after 3 minutes untouched). Every third time, the headlines go back to the clock
+by way of a QR code to the settings page. If taps land in the wrong place: /tmp/console-touch.txt on the Pi shows
+the first touches; `CONSOLE_WIDE_TOUCH=0/90/180/270` (and `CONSOLE_WIDE_TOUCH_FLIP=x` or `y`) in
+/etc/default/console-wide turns them.
 
 ## Ableton Link
 

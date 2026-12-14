@@ -16,6 +16,7 @@ import json
 import math
 import os
 import random
+import re
 import sys
 import threading
 import time
@@ -891,13 +892,241 @@ def draw_news(p, items, settings=None):
     heights = [sh + 8 + lh * len(l) for _, l in blocks]
     gap = 26
     y = (H - (sum(heights) + gap * (len(blocks) - 1))) // 2
+    rows = []
     for (src, lines), h in zip(blocks, heights):
         d.text((70, y), src, fill=_rgb(s["date_color"], WHITE), font=fs)
         yy = y + sh + 8
         for ln in lines:
             d.text((70, yy), ln, fill=_rgb(s["time_color"], WHITE), font=fh)
             yy += lh
+        rows.append((y, y + h))
         y += h + gap
+    return rows                                            # (where each headline is, top to bottom: for a tap)
+
+
+def _plain(html):
+    """Text from a bit of HTML (a feed's summary)."""
+    import html as H
+    return " ".join(H.unescape(re.sub(r"<[^>]+>", " ", html or "")).split())
+
+
+def news_item(x):
+    """A headline as {title, link, summary} (news.json from before kept titles only)."""
+    if isinstance(x, str):
+        return {"title": x, "link": "", "summary": ""}
+    return {"title": str(x.get("title", "")), "link": str(x.get("link", "")), "summary": str(x.get("summary", ""))}
+
+
+def article_text(url, limit=40000):
+    """An article's paragraphs, from its web page (the <p>s, those in its <article> if it has one)."""
+    from html.parser import HTMLParser
+    if not url.startswith(("http://", "https://")):
+        return []
+    rq = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) Console wide screen",
+                                              "Accept": "text/html"})
+    with urllib.request.urlopen(rq, timeout=15) as r:
+        raw = r.read(4_000_000)
+        cs = r.headers.get_content_charset() or "utf-8"
+    page = raw.decode(cs, "replace")
+    skip_tags = {"script", "style", "noscript", "nav", "footer", "aside", "figure", "figcaption", "form", "button", "svg", "template"}
+
+    class P(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.skip = self.inp = self.inart = 0
+            self.cur, self.paras = [], []
+
+        def handle_starttag(self, tag, a):
+            if tag in skip_tags:
+                self.skip += 1
+            elif tag == "article":
+                self.inart += 1
+            elif tag == "p":
+                self.inp, self.cur = 1, []
+            elif tag == "br" and self.inp:
+                self.cur.append(" ")
+
+        def handle_endtag(self, tag):
+            if tag in skip_tags:
+                self.skip = max(0, self.skip - 1)
+            elif tag == "article":
+                self.inart = max(0, self.inart - 1)
+            elif tag == "p" and self.inp:
+                self.inp = 0
+                t = " ".join("".join(self.cur).split())
+                if t:
+                    self.paras.append((t, self.inart > 0))
+
+        def handle_data(self, d):
+            if self.inp and not self.skip:
+                self.cur.append(d)
+
+    p = P()
+    p.feed(page)
+    art = [t for t, a in p.paras if a]
+    paras = art if sum(len(t) for t in art) > 300 else [t for t, _ in p.paras]
+    out, seen, n = [], set(), 0
+    for t in paras:
+        if len(t) < 30 or t in seen:
+            continue
+        seen.add(t)
+        out.append(t)
+        n += len(t)
+        if n > limit:
+            break
+    return out
+
+
+def qr_image(text, size, fg=(0, 0, 0), bg=(255, 255, 255)):
+    """A QR code for `text`, about `size` pixels square (with its white border), or None without a QR maker."""
+    m = None
+    try:
+        import qrcode                                      # (python3-qrcode, on the Pi)
+        q = qrcode.QRCode(border=0, error_correction=qrcode.constants.ERROR_CORRECT_M)
+        q.add_data(text)
+        q.make(fit=True)
+        m = [[bool(v) for v in row] for row in q.get_matrix()]
+    except ImportError:
+        try:
+            import cv2                                     # (elsewhere: OpenCV's, if it's there)
+            a = cv2.QRCodeEncoder.create().encode(text)
+            dark = [[v < 128 for v in row] for row in a]
+            ys = [y for y, row in enumerate(dark) if any(row)]
+            xs = [x for x in range(len(dark[0])) if any(row[x] for row in dark)]
+            m = [row[xs[0]:xs[-1] + 1] for row in dark[ys[0]:ys[-1] + 1]]
+        except Exception:                                  # noqa: BLE001
+            return None
+    n = len(m) + 8                                         # (4 modules of white all round)
+    k = max(1, size // n)
+    im = Image.new("RGB", (n * k, n * k), bg)
+    d = ImageDraw.Draw(im)
+    for y, row in enumerate(m):
+        for x, v in enumerate(row):
+            if v:
+                d.rectangle(((x + 4) * k, (y + 4) * k, (x + 5) * k - 1, (y + 5) * k - 1), fill=fg)
+    return im
+
+
+def my_address():
+    """The Pi's address on the home Wi-Fi (the way to the internet), or None."""
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))                   # (nothing is sent: it only picks the way out)
+        ip = s.getsockname()[0]
+        s.close()
+        return None if ip.startswith(("127.", "192.168.155.")) else ip
+    except OSError:
+        return None
+
+
+def settings_url():
+    ip = my_address()
+    return ip and "http://%s:%s" % (ip, os.environ.get("CONSOLE_CLOCK_PORT", "8080"))
+
+
+def draw_settings_qr(p, url, settings=None):
+    """Between the headlines and the clock now and then: a QR code to the clock's settings page."""
+    s = settings or clock_settings()
+    d = ImageDraw.Draw(p.im)
+    d.rectangle((0, 0, W, H), fill=_rgb(s["bg_color"], BLK))
+    d.fontmode = "L"
+    q = qr_image(url, 340)
+    if q is None:
+        return False
+    fs = clock_font(s.get("source_font", s["font"]), 20)
+    fh = clock_font(s.get("head_font", s["font"]), 40)
+    lines = [("CLOCK SETTINGS", fs, s["date_color"]), ("Scan it with your phone", fh, s["time_color"]),
+             ("on the home Wi-Fi", fh, s["time_color"]), (url.replace("http://", ""), fs, s["date_color"])]
+    tw = int(max(d.textlength(t, font=f) for t, f, _ in lines))
+    x = (W - (q.width + 50 + tw)) // 2
+    p.im.paste(q, (x, (H - q.height) // 2))
+    hs = [d.textbbox((0, 0), "Hg", font=f)[3] for _, f, _ in lines]
+    y = (H - (sum(hs) + 12 * 3 + 10)) // 2
+    for (t, f, col), h in zip(lines, hs):
+        d.text((x + q.width + 50, y), t, fill=_rgb(col, WHITE), font=f)
+        y += h + (22 if f is fh and t.startswith("on") else 12)
+    return True
+
+
+class Reader:
+    """A headline opened with a tap: its article on the screen, a QR code at the top for the phone; a swipe up or
+    down scrolls it, a tap closes it. The article's page is fetched on a thread (its feed summary if that fails)."""
+
+    def __init__(self, item):
+        self.item = item
+        self.paras = None
+        self.version = 0
+        self.scroll = 0
+        self.max_scroll = 0
+        self.layout = None
+        self._key = None
+        self.qr = qr_image(item.get("link") or "", 300) if item.get("link") else None
+        threading.Thread(target=self._load, daemon=True, name="article").start()
+
+    def _load(self):
+        paras = []
+        try:
+            paras = article_text(self.item.get("link", ""))
+        except Exception as ex:                            # noqa: BLE001
+            print("article: %s: %s" % (self.item.get("link"), ex), flush=True)
+        if not paras and self.item.get("summary"):
+            paras = [self.item["summary"]]
+        self.paras = paras or ["This one couldn't be read here: scan the code to open it on your phone."]
+        self.version += 1
+
+    def scroll_to(self, v):
+        self.scroll = max(0, min(self.max_scroll, int(v)))
+
+    def _lay_out(self, s):
+        """Where every line goes, top to bottom, the whole article long: [(y, text, font, colour)], and its height."""
+        d = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+        fs = clock_font(s.get("source_font", s["font"]), 20)
+        fh = clock_font(s.get("head_font", s["font"]), 38)
+        fb = clock_font(s.get("head_font", s["font"]), 27)
+        out = []
+        x0 = 70 + (self.qr.width + 40 if self.qr else 0)
+        y = 40
+        out.append((x0, y, self.item.get("source", "").upper(), fs, s["date_color"]))
+        y += d.textbbox((0, 0), "NPR", font=fs)[3] + 12
+        lh = d.textbbox((0, 0), "Hg", font=fh)[3] + 6
+        for ln in _wrap(d, self.item.get("title", ""), fh, W - x0 - 70, lines=4):
+            out.append((x0, y, ln, fh, s["time_color"]))
+            y += lh
+        y += 14
+        hint = ("SCAN TO OPEN IT ON YOUR PHONE  ·  " if self.qr else "") + "SWIPE TO SCROLL  ·  TAP TO CLOSE"
+        out.append((x0, y, hint, fs, s["date_color"]))
+        y += 40
+        top = max(y, 40 + (self.qr.height if self.qr else 0) + 30)
+        y = top
+        lb = d.textbbox((0, 0), "Hg", font=fb)[3] + 9
+        for para in (self.paras if self.paras is not None else ["Loading the article…"]):
+            for ln in _wrap(d, para, fb, W - 140, lines=10_000):
+                out.append((70, y, ln, fb, s["date_color"]))
+                y += lb
+            y += 16
+        return out, y + 40
+
+    def frame(self, s):
+        key = (self.version, _clock_set["mtime"])
+        if key != self._key:
+            self.layout, height = self._lay_out(s)
+            self.max_scroll = max(0, height - H)
+            self._key = key
+            self.scroll_to(self.scroll)
+        im = Image.new("RGB", (W, H), _rgb(s["bg_color"], BLK))
+        d = ImageDraw.Draw(im)
+        d.fontmode = "L"
+        if self.qr and self.scroll < 40 + self.qr.height:
+            im.paste(self.qr, (70, 40 - self.scroll))
+        for x, y, t, f, col in self.layout:
+            if -60 < y - self.scroll < H:
+                d.text((x, y - self.scroll), t, fill=_rgb(col, WHITE), font=f)
+        if self.max_scroll:                                # (where we are in it: a thin bar on the right)
+            h = max(30, H * H // (self.max_scroll + H))
+            y = (H - h) * self.scroll // self.max_scroll
+            d.rectangle((W - 8, y, W - 4, y + h), fill=_rgb(s["date_color"], WHITE))
+        return im
 
 
 class News:
@@ -924,14 +1153,19 @@ class News:
                 rq = urllib.request.Request(fd["url"], headers={"User-Agent": "Mozilla/5.0 (Console wide screen clock)"})
                 with urllib.request.urlopen(rq, timeout=12) as r:
                     root = ET.fromstring(r.read())
-                titles = []
+                titles, seen = [], set()
                 for it in root.iter():
                     tag = it.tag.rsplit("}", 1)[-1]
                     if tag in ("item", "entry"):
-                        t = next((c.text for c in it if c.tag.rsplit("}", 1)[-1] == "title"), None)
-                        t = " ".join((t or "").split())
-                        if t and t not in titles:
-                            titles.append(t)
+                        kids = {c.tag.rsplit("}", 1)[-1]: c for c in it}
+                        t = " ".join(((kids.get("title") is not None and kids["title"].text) or "").split())
+                        ln = kids.get("link")
+                        link = "" if ln is None else (ln.get("href") or ln.text or "").strip()
+                        sm = kids.get("description") if kids.get("description") is not None else kids.get("summary")
+                        summary = _plain(sm.text if sm is not None else "")
+                        if t and t not in seen:
+                            seen.add(t)
+                            titles.append({"title": t, "link": link, "summary": summary[:1500]})
                 if titles:
                     got[fd["name"]] = titles[:20]
             except Exception as ex:                          # noqa: BLE001  (one feed down: the others carry on)
@@ -966,7 +1200,7 @@ class News:
             src = srcs[(self.turn + i) % len(srcs)]
             titles = self.items[src]
             k = self.at.get(src, 0) % len(titles)
-            out.append({"source": src, "title": titles[k]})
+            out.append(dict(news_item(titles[k]), source=src))
             self.at[src] = k + 1
         self.turn += 1
         return out
@@ -978,49 +1212,116 @@ def _ease(x):
 
 
 class Idle:
-    """No Sample: the clock for clock_secs, a slide over to three headlines for news_secs, a slide back."""
+    """No Sample: the clock for clock_secs, a slide over to three headlines for news_secs, a slide back (every third
+    time by way of a QR code to the settings page). A tap on a headline opens it (Reader); a tap there closes it."""
 
     SLIDE = 0.8
+    QR_EVERY = 3
+    QR_SECS = 15
+    READ_IDLE = 180                     # (an article left alone this long closes)
 
-    def __init__(self):
+    def __init__(self, taps=None):
         self.news = News()
+        self.taps = taps
         self.phase, self.since = "clock", time.monotonic()
-        self.clock_im = self.news_im = None
+        self.slide = None               # (from, to, 1 = to the left / -1 = to the right, the phase after)
+        self.news_im = self.qr_im = None
+        self.items, self.rows = [], []
+        self.rounds = 0
+        self.reader = None
+        self.touch = None               # [x, y, scroll then, dragging] while a finger is down
+        self.touched = time.monotonic()
+
+    def _go(self, frm, to, direction, then):
+        self.slide = (frm, to, direction, then)
+        self.phase, self.since = "slide", time.monotonic()
+
+    def _touches(self, now):
+        if self.taps is None:
+            return
+        for kind, x, y in self.taps.take():
+            self.touched = now
+            if kind == "down":
+                self.touch = [x, y, self.reader.scroll if self.reader else 0, False]
+            elif kind == "move" and self.touch:
+                if y is not None and self.touch[1] is not None and abs(y - self.touch[1]) > 14:
+                    self.touch[3] = True
+                if self.touch[3] and self.reader is not None and self.phase == "read":
+                    self.reader.scroll_to(self.touch[2] + (self.touch[1] - y))
+            elif kind == "up" and self.touch:
+                x0, y0, _, dragged = self.touch
+                self.touch = None
+                if not dragged:
+                    self._tap(x0, y0)
+
+    def _tap(self, x, y):
+        s = clock_settings()
+        if self.phase == "news" and self.items:
+            k = 0
+            if y is not None and self.rows:                # (the headline under the finger, or the nearest)
+                k = min(range(len(self.rows)), key=lambda i: 0 if self.rows[i][0] - 13 <= y <= self.rows[i][1] + 13
+                        else min(abs(y - self.rows[i][0]), abs(y - self.rows[i][1])))
+            self.reader = Reader(self.items[min(k, len(self.items) - 1)])
+            self.phase, self.since = "read", time.monotonic()
+        elif self.phase == "read":
+            im = self.reader.frame(s)
+            self.reader = None
+            self._go(im, render(None, None, False), -1, "clock")
+        elif self.phase == "qr":
+            self._go(self.qr_im, render(None, None, False), -1, "clock")
 
     def frame(self):
         """(the picture, a key that changes when it must be drawn again, moving or not)"""
         s = clock_settings()
         now = time.monotonic()
+        self._touches(now)
         t = now - self.since
+        if self.phase == "slide" and t >= self.SLIDE:
+            self.phase, self.since, t = self.slide[3], now, 0.0
         if self.phase == "clock" and s.get("news_on") and t >= float(s.get("clock_secs", 60)):
             items = self.news.next3()
             if items:
                 pn = Pen()
-                draw_news(pn, items, s)
-                self.news_im = pn.im
-                self.clock_im = render(None, None, False)
-                self.phase, self.since, t = "out", now, 0.0
+                self.rows = draw_news(pn, items, s)
+                self.items, self.news_im = items, pn.im
+                self._go(render(None, None, False), self.news_im, 1, "news")
+                t = 0.0
             else:
                 self.since = now
-        if self.phase == "out" and t >= self.SLIDE:
-            self.phase, self.since, t = "news", now, 0.0
-        if self.phase == "news" and (t >= float(s.get("news_secs", 20)) or not s.get("news_on")):
-            self.clock_im = render(None, None, False)
-            self.phase, self.since, t = "back", now, 0.0
-        if self.phase == "back" and t >= self.SLIDE:
-            self.phase, self.since, t = "clock", now, 0.0
+        elif self.phase == "news" and (t >= float(s.get("news_secs", 20)) or not s.get("news_on")):
+            self.rounds += 1
+            url = settings_url() if self.rounds % self.QR_EVERY == 0 else None
+            pq = Pen()
+            if url and draw_settings_qr(pq, url, s):
+                self.qr_im = pq.im
+                self._go(self.news_im, self.qr_im, 1, "qr")
+            else:
+                self._go(self.news_im, render(None, None, False), -1, "clock")
+            t = 0.0
+        elif self.phase == "qr" and t >= self.QR_SECS:
+            self._go(self.qr_im, render(None, None, False), -1, "clock")
+            t = 0.0
+        elif self.phase == "read" and self.touch is None and now - self.touched > self.READ_IDLE:
+            self._tap(None, None)
+            t = 0.0
         if self.phase == "clock":
             return None, "clock" + time.strftime("%Y%m%d%H%M") + str(_clock_set["mtime"]), False
         if self.phase == "news":
             return self.news_im, "news%d" % id(self.news_im), False
+        if self.phase == "qr":
+            return self.qr_im, "qr%d" % id(self.qr_im), False
+        if self.phase == "read":
+            r = self.reader
+            return r.frame(s), "read%d.%d.%d" % (id(r), r.scroll, r.version), self.touch is not None
+        frm, to, direction, _ = self.slide
         x = int(_ease(t / self.SLIDE) * W)
         im = Image.new("RGB", (W, H))
-        if self.phase == "out":                           # the clock goes off to the left, the news comes in from the right
-            im.paste(self.clock_im, (-x, 0))
-            im.paste(self.news_im, (W - x, 0))
-        else:                                             # and back: the news off to the right, the clock in from the left
-            im.paste(self.news_im, (x, 0))
-            im.paste(self.clock_im, (x - W, 0))
+        if direction > 0:                                 # the old one off to the left, the new one in from the right
+            im.paste(frm, (-x, 0))
+            im.paste(to, (W - x, 0))
+        else:                                             # the old one off to the right, the new one in from the left
+            im.paste(frm, (x, 0))
+            im.paste(to, (x - W, 0))
         return im, None, True
 
 
@@ -1469,6 +1770,7 @@ class Screen:
         self.rot = int(os.environ.get("CONSOLE_WIDE_ROTATE", "0") or 0)
         if not self.rot and self.h > self.w:
             self.rot = 90                                  # (a screen standing up: the drawing turned to fit it)
+        TOUCH_ROT[0] = self.rot
         self._quiet_console()
 
     def _quiet_console(self):
@@ -1503,28 +1805,79 @@ class Screen:
                 self.mem[y * self.stride:y * self.stride + row] = buf[y * row:(y + 1) * row]
 
 
+TOUCH_ROT = [0]                         # the screen's turn (Screen sets it): the touches are turned the same way
+
+
 class Taps:
-    """Touches on the screen (any input device that reports a touch or a click), counted on their own thread."""
+    """Touches on the screen (any input device that reports a touch or a click), on their own thread: counted (n), and
+    as ("down" / "move" / "up", x, y) in the picture's pixels (take()). x and y are None from a device without them.
+    The touch panel is taken to be turned like the picture; CONSOLE_WIDE_TOUCH=0/90/180/270 overrides it, and
+    CONSOLE_WIDE_TOUCH_FLIP=x or y mirrors one way. The first touches are written to /tmp/console-touch.txt."""
 
     def __init__(self):
+        import collections
         self.n = 0
+        self.q = collections.deque(maxlen=64)
+        self.logged = 0
         threading.Thread(target=self._run, daemon=True).start()
 
+    def take(self):
+        out, now = [], time.monotonic()
+        while self.q:
+            when, ev = self.q.popleft()
+            if now - when < 2.0:                           # (stale ones, from while the Sample was in: dropped)
+                out.append(ev)
+        return out
+
+    def _map(self, fx, fy):
+        """0..1 across the panel's own x and y -> the picture's pixels."""
+        if fx is None or fy is None:
+            return None, None
+        flip = os.environ.get("CONSOLE_WIDE_TOUCH_FLIP", "")
+        if "x" in flip:
+            fx = 1 - fx
+        if "y" in flip:
+            fy = 1 - fy
+        rot = os.environ.get("CONSOLE_WIDE_TOUCH", "")
+        rot = int(rot) if rot.strip().lstrip("-").isdigit() else TOUCH_ROT[0]
+        rot %= 360
+        if rot == 90:                                      # (the picture turned a quarter left onto a standing panel)
+            x, y = 1 - fy, fx
+        elif rot == 270:
+            x, y = fy, 1 - fx
+        elif rot == 180:
+            x, y = 1 - fx, 1 - fy
+        else:
+            x, y = fx, fy
+        return int(x * (W - 1)), int(y * (H - 1))
+
     def _run(self):
+        import fcntl
         import glob
         import select
         import struct
         fmt = "llHHi"
         size = struct.calcsize(fmt)
         fds = {}
+        info = {}                                          # fd -> {axis: (min, max)}, its position, down or not
         last = 0.0
         while True:
             for path in glob.glob("/dev/input/event*"):
                 if path not in fds.values():
                     try:
-                        fds[os.open(path, os.O_RDONLY | os.O_NONBLOCK)] = path
+                        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
                     except OSError:
-                        pass
+                        continue
+                    fds[fd] = path
+                    rng = {}
+                    for ax in (0, 1, 53, 54):              # ABS_X, ABS_Y, ABS_MT_POSITION_X, _Y
+                        try:
+                            _v, lo, hi, _f, _fl, _r = struct.unpack("6i", fcntl.ioctl(fd, 0x80184540 + ax, bytes(24)))
+                            if hi > lo:
+                                rng[ax] = (lo, hi)
+                        except OSError:
+                            pass
+                    info[fd] = {"rng": rng, "x": None, "y": None, "down": False, "was": False, "moved": False}
             ready, _, _ = select.select(list(fds), [], [], 2.0)
             for fd in ready:
                 try:
@@ -1532,14 +1885,48 @@ class Taps:
                 except OSError:
                     os.close(fd)
                     fds.pop(fd, None)
+                    info.pop(fd, None)
                     continue
+                st = info[fd]
                 for i in range(0, len(data) - size + 1, size):
                     _s, _u, typ, code, val = struct.unpack(fmt, data[i:i + size])
-                    if typ == 1 and code in (330, 272) and val == 1:     # BTN_TOUCH, BTN_LEFT: down
+                    if typ == 3 and code in st["rng"]:             # a position
+                        lo, hi = st["rng"][code]
+                        f = min(1.0, max(0.0, (val - lo) / (hi - lo)))
+                        if code in (0, 53):
+                            st["x"] = f
+                        else:
+                            st["y"] = f
+                        st["moved"] = True
+                    elif typ == 1 and code in (330, 272):          # BTN_TOUCH, BTN_LEFT
+                        st["down"] = bool(val)
+                        if val == 1:
+                            now = time.monotonic()
+                            if now - last > 0.35:                    # (one tap can come as both)
+                                self.n += 1
+                            last = now
+                    elif typ == 0 and code == 0:                   # SYN_REPORT: one moment, complete
+                        x, y = self._map(st["x"], st["y"])
                         now = time.monotonic()
-                        if now - last > 0.35:                            # (one tap can come as both)
-                            self.n += 1
-                        last = now
+                        if st["down"] and not st["was"]:
+                            self.q.append((now, ("down", x, y)))
+                            self._log(fds.get(fd), st, x, y)
+                        elif st["down"] and st["moved"]:
+                            self.q.append((now, ("move", x, y)))
+                        elif not st["down"] and st["was"]:
+                            self.q.append((now, ("up", x, y)))
+                        st["was"], st["moved"] = st["down"], False
+
+    def _log(self, path, st, x, y):
+        if self.logged >= 30:
+            return
+        self.logged += 1
+        try:
+            with open("/tmp/console-touch.txt", "a") as f:
+                f.write("%s raw %s,%s ranges %s -> picture %s,%s (turn %s)\n" % (
+                    path, st["x"], st["y"], st["rng"], x, y, os.environ.get("CONSOLE_WIDE_TOUCH") or TOUCH_ROT[0]))
+        except OSError:
+            pass
 
 
 DEBUG = bool(os.environ.get("CONSOLE_WIDE_DEBUG"))
@@ -1553,7 +1940,7 @@ def run():
     seen = 0
     lock = False
     shown = None
-    idle = Idle()
+    idle = Idle(taps)
     while True:
         t0 = time.monotonic()
         if taps.n != seen:
@@ -1572,6 +1959,7 @@ def run():
                 shown = None
         else:
             shown = None
+            taps.take()                                    # (touches with the Sample in: only the count matters)
         if im is None:
             im = render(link.state, link, lock, int(t0 * 2) % 4)
         if DEBUG:

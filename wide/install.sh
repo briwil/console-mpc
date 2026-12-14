@@ -16,7 +16,7 @@ if [ "$(id -u)" != 0 ]; then echo "Run it with sudo (see the top of this file)."
 DEST=/opt/console-wide
 echo "== Installing what it needs (a few minutes the first time)"
 apt-get update -qq
-apt-get install -y -qq python3-pil python3-numpy curl g++ git bluez python3-dbus python3-gi >/dev/null
+apt-get install -y -qq python3-pil python3-numpy python3-qrcode curl g++ git bluez python3-dbus python3-gi >/dev/null
 echo "== Downloading the wide screen"
 T=$(mktemp -d)
 curl -fsSL https://github.com/briwil/console-mpc/archive/refs/heads/main.tar.gz | tar -xz -C "$T" --wildcards '*/wide/*'

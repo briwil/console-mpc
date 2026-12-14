@@ -75,7 +75,7 @@ def headlines():
             items = json.load(f).get("items", {})
     except (OSError, ValueError):
         items = {}
-    out = [{"source": k, "title": v[0]} for k, v in items.items() if v][:3]
+    out = [dict(wide.news_item(v[0]), source=k) for k, v in items.items() if v][:3]
     return out or [{"source": "NEWS", "title": "No headlines fetched yet: the screen fetches them every 15 minutes"}]
 
 
