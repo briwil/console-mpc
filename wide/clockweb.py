@@ -42,6 +42,11 @@ def clean(s):
             out[k] = max(lo, min(hi, int(s.get(k, out[k]))))
         except (TypeError, ValueError):
             pass
+    out["sleep_on"] = bool(s.get("sleep_on", out["sleep_on"]))
+    for k in ("sleep_from", "sleep_to"):
+        v = str(s.get(k, out[k]))[:5]
+        if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
+            out[k] = v
     if s.get("news_align") in ("left", "center", "right"):
         out["news_align"] = s["news_align"]
     out["news_on"] = bool(s.get("news_on", out["news_on"]))
@@ -107,6 +112,7 @@ label{display:block;font-size:13px;color:#a9b8a0;margin-bottom:6px}.box{backgrou
 input[type=color]{width:100%;height:42px;border:0;background:none;padding:0}
 input[type=number],textarea{font:inherit;width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid #3a4a34;background:#101410;color:#e6efe0}
 textarea{font:13px/1.5 ui-monospace,Menlo,monospace}
+.lbl{font-size:13px;color:#a9b8a0}input[type=time]{flex:1;min-width:0}
 .pair{display:flex;gap:8px;align-items:center}.sw{flex:1;height:42px;border-radius:6px;border:1px solid #3a4a34}
 .hsv{margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}.hsv span{font-size:12px;color:#a9b8a0}
 .hsv input[type=range]{-webkit-appearance:none;appearance:none;height:22px;border-radius:11px;margin:0}
@@ -118,6 +124,9 @@ button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:60
 .note{font-size:13px;color:#a9b8a0;margin-top:8px;min-height:18px}
 </style></head><body><main><h1>Clock</h1><img id="pv" alt="the clock">
 <div class="box" style="margin-top:12px"><label>Screen brightness <span id="bv"></span></label><input type="range" id="brightness" min="10" max="100"></div>
+<div class="box" style="margin-top:12px"><label><input type="checkbox" id="sleep_on"> Screen off at night</label>
+<div class="row" style="align-items:center"><span class="lbl">From</span><input type="time" id="sleep_from"><span class="lbl">to</span><input type="time" id="sleep_to"></div>
+<div class="lbl" style="margin-top:6px">A tap wakes it for a minute. It stays on while the Sample is plugged in.</div></div>
 <div class="grid">
 <div class="box col" data-id="time_color"><label>Time colour</label><div class="pair"><div class="sw"></div><input class="hex" data-for="time_color"></div><input type="hidden" id="time_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
 <div class="box col" data-id="date_color"><label>Date colour</label><div class="pair"><div class="sw"></div><input class="hex" data-for="date_color"></div><input type="hidden" id="date_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
@@ -146,9 +155,9 @@ button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:60
 <div class="row"><button class="main" id="save">Save</button><button id="reset">Back to the default</button></div>
 <div class="note" id="note"></div></main><script>
 const fontIds=["font","date_font","head_font","source_font"];
-const ids=["time_color","date_color","bg_color","time_size","date_size","clock_secs","news_secs","head_color","source_color","head_size","source_size","news_align","brightness"].concat(fontIds);const $=i=>document.getElementById(i);
+const ids=["time_color","date_color","bg_color","time_size","date_size","clock_secs","news_secs","head_color","source_color","head_size","source_size","news_align","brightness","sleep_from","sleep_to"].concat(fontIds);const $=i=>document.getElementById(i);
 let timer=null,newsView=false;
-function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);o.news_on=$("news_on").checked;
+function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);o.news_on=$("news_on").checked;o.sleep_on=$("sleep_on").checked;
  o.feeds=$("feeds").value.split("\\n").map(l=>l.split("|")).filter(p=>p.length>1).map(p=>({name:p[0].trim(),url:p.slice(1).join("|").trim()}));return o}
 let bt=null;$("brightness").addEventListener("input",()=>{$("bv").textContent=$("brightness").value+"%";clearTimeout(bt);
  bt=setTimeout(()=>fetch("/brightness?v="+$("brightness").value,{method:"POST"}),120)});
@@ -174,7 +183,7 @@ function syncHex(){cols.forEach(b=>paint(b,false))}
 cols.forEach(b=>{b.querySelectorAll(".hsv input").forEach(r=>r.addEventListener("input",()=>{paint(b,true);show()}));
  b.querySelector(".hex").addEventListener("input",e=>{let v=e.target.value.trim();if(!v.startsWith("#"))v="#"+v;
   if(/^#[0-9a-fA-F]{6}$/.test(v)){$(b.dataset.id).value=v.toLowerCase();paint(b,false);show()}})});
-function setAll(s){ids.forEach(i=>$(i).value=s[i]);syncHex();$("news_on").checked=!!s.news_on;
+function setAll(s){ids.forEach(i=>$(i).value=s[i]);syncHex();$("news_on").checked=!!s.news_on;$("sleep_on").checked=!!s.sleep_on;
  $("feeds").value=(s.feeds||[]).map(f=>f.name+" | "+f.url).join("\\n");show()}
 function newsPreview(){if(!newsView){newsView=true;$("pvn").textContent="Preview the clock"}}
 document.querySelectorAll(".nl input,.nl select,#head_font,#source_font").forEach(e=>e.addEventListener("input",newsPreview,true));

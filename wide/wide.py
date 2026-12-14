@@ -770,7 +770,7 @@ CLOCK_DEFAULT = {"font": CLOCK_FONT, "time_color": "#ffffff", "date_color": "#ff
                  "time_size": 90, "date_size": 18, "news_on": True, "clock_secs": 60, "news_secs": 20,
                  "feeds": NEWS_FEEDS, "date_font": CLOCK_FONT, "head_font": CLOCK_FONT, "source_font": CLOCK_FONT,
                  "head_color": "#ffffff", "source_color": "#ffffff", "head_size": 34, "source_size": 17, "news_align": "left",
-                 "brightness": 100}
+                 "brightness": 100, "sleep_on": True, "sleep_from": "00:00", "sleep_to": "06:00"}
 NEWS_FILE = os.path.join(CLOCK_DIR, "news.json")
 NEWS_EVERY = 15 * 60          # seconds between fetching the feeds
 _clock_fonts = {}
@@ -1271,8 +1271,13 @@ class Idle:
                 if not dragged:
                     self._tap(x0, y0)
 
+    WAKE = 60                           # (a tap in the off hours: the clock for this long)
+
     def _tap(self, x, y):
         s = clock_settings()
+        if SLEEPING[0]:
+            self.woke = time.monotonic()
+            return
         if self.phase == "news" and self.items:
             k = 0
             if y is not None and self.rows:                # (the headline under the finger, or the nearest)
@@ -1292,6 +1297,16 @@ class Idle:
         s = clock_settings()
         now = time.monotonic()
         self._touches(now)
+        off = asleep(s) and now - getattr(self, "woke", -1e9) > self.WAKE
+        if off != SLEEPING[0]:
+            SLEEPING[0] = off
+            if off:                                        # (going off: back to the clock for the morning)
+                self.reader, self.touch = None, None
+                self.phase, self.since = "clock", now
+        if off:
+            if not hasattr(self, "_black"):
+                self._black = Image.new("RGB", (W, H))
+            return self._black, "off", False
         t = now - self.since
         if self.phase == "slide" and t >= self.SLIDE:
             self.phase, self.since, t = self.slide[3], now, 0.0
@@ -1811,11 +1826,13 @@ class Screen:
             self._bl = next(iter(sorted(glob.glob("/sys/class/backlight/*"))), None)
             self._bl_set = None
         if self._bl:
-            if b != self._bl_set:
+            want = 0 if SLEEPING[0] else b                 # (the off hours: the backlight off too, if it can be)
+            if want != self._bl_set:
                 try:
                     top = int(open(self._bl + "/max_brightness").read())
                     with open(self._bl + "/brightness", "w") as f:
-                        f.write(str(max(1, round(top * b / 100))))
+                        f.write(str(0 if not want else max(1, round(top * want / 100))))
+                    b = want
                     self._bl_set = b
                 except (OSError, ValueError):
                     self._bl = None                        # (it can't be set: darken the picture instead)
@@ -1847,6 +1864,25 @@ class Screen:
         else:
             for y in range(self.h):
                 self.mem[y * self.stride:y * self.stride + row] = buf[y * row:(y + 1) * row]
+
+
+SLEEPING = [False]                      # (the clock's off hours: Idle sets it, Screen turns the backlight off for it)
+
+
+def asleep(s, now=None):
+    """In the screen's off hours (sleep_from to sleep_to, across midnight if it must)?"""
+    if not s.get("sleep_on"):
+        return False
+    try:
+        a = [int(v) for v in str(s.get("sleep_from", "00:00")).split(":")[:2]]
+        b = [int(v) for v in str(s.get("sleep_to", "06:00")).split(":")[:2]]
+    except ValueError:
+        return False
+    t = time.localtime(now)
+    m, ma, mb = t.tm_hour * 60 + t.tm_min, a[0] * 60 + a[1], b[0] * 60 + b[1]
+    if ma == mb:
+        return False
+    return ma <= m < mb if ma < mb else (m >= ma or m < mb)
 
 
 _dims = {}
@@ -2015,6 +2051,7 @@ def run():
         else:
             shown = None
             taps.take()                                    # (touches with the Sample in: only the count matters)
+            SLEEPING[0] = False                            # (the Sample in: the screen on, whatever the hour)
         if im is None:
             im = render(link.state, link, lock, int(t0 * 2) % 4)
         if DEBUG:
