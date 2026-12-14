@@ -1794,6 +1794,8 @@ class Screen:
         import numpy as np
         self.np = np
         base = "/sys/class/graphics/%s/" % os.path.basename(dev)
+        self.blank_file, self.blanked = base + "blank", None
+        self._blank(False)                                 # (on, whatever it was left as)
         self.w, self.h = (int(v) for v in open(base + "virtual_size").read().split(","))
         self.bpp = int(open(base + "bits_per_pixel").read())
         self.stride = int(open(base + "stride").read())
@@ -1813,6 +1815,18 @@ class Screen:
             fcntl.ioctl(self.tty, 0x4B3A, 1)              # KDSETMODE, KD_GRAPHICS
         except OSError:
             pass
+
+    def _blank(self, off):
+        """The picture off altogether (the screen goes dark, its backlight too), or back on."""
+        if off == self.blanked:
+            return
+        try:
+            with open(self.blank_file, "w") as f:
+                f.write("4" if off else "0")
+            self.blanked = off
+        except OSError as ex:
+            print("screen blank: %s" % ex, flush=True)
+            self.blanked = off
 
     def _brightness(self):
         """The whole screen's brightness (the settings page, 10-100%): the screen's own backlight if it has one the Pi
@@ -1842,6 +1856,9 @@ class Screen:
 
     def show(self, im):
         np = self.np
+        self._blank(SLEEPING[0])                           # (the off hours: no picture at all)
+        if SLEEPING[0]:
+            return
         b = self._brightness()
         if b < 100:
             im = Image.eval(im, _dim_table(b))
