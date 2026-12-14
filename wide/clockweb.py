@@ -100,16 +100,20 @@ label{display:block;font-size:13px;color:#a9b8a0;margin-bottom:6px}.box{backgrou
 input[type=color]{width:100%;height:42px;border:0;background:none;padding:0}
 input[type=number],textarea{font:inherit;width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid #3a4a34;background:#101410;color:#e6efe0}
 textarea{font:13px/1.5 ui-monospace,Menlo,monospace}
-.pair{display:flex;gap:8px;align-items:center}.pair input[type=color]{flex:1}.hex{width:96px;flex:none;font:14px ui-monospace,Menlo,monospace;padding:9px 8px;border-radius:6px;border:1px solid #3a4a34;background:#101410;color:#e6efe0}
+.pair{display:flex;gap:8px;align-items:center}.sw{flex:1;height:42px;border-radius:6px;border:1px solid #3a4a34}
+.hsv{margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}.hsv span{font-size:12px;color:#a9b8a0}
+.hsv input[type=range]{-webkit-appearance:none;appearance:none;height:22px;border-radius:11px;margin:0}
+.hsv input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:2px solid #000}
+.hsv input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid #000}.hex{width:96px;flex:none;font:14px ui-monospace,Menlo,monospace;padding:9px 8px;border-radius:6px;border:1px solid #3a4a34;background:#101410;color:#e6efe0}
 .fonts{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center}.fonts span{font-size:13px;color:#a9b8a0}h1+.grid{margin-top:8px}input[type=range]{width:100%}
 select,button{font:inherit;padding:9px 12px;border-radius:6px;border:1px solid #3a4a34;background:#223022;color:#e6efe0;width:100%}
 button.main{background:#6f9a3c;border-color:#6f9a3c;color:#0c100a;font-weight:600}.row{display:flex;gap:10px;margin-top:10px}
 .note{font-size:13px;color:#a9b8a0;margin-top:8px;min-height:18px}
 </style></head><body><main><h1>Clock</h1><img id="pv" alt="the clock">
 <div class="grid">
-<div class="box"><label>Time colour</label><div class="pair"><input type="color" id="time_color"><input class="hex" data-for="time_color"></div></div>
-<div class="box"><label>Date colour</label><div class="pair"><input type="color" id="date_color"><input class="hex" data-for="date_color"></div></div>
-<div class="box"><label>Background</label><div class="pair"><input type="color" id="bg_color"><input class="hex" data-for="bg_color"></div></div>
+<div class="box col" data-id="time_color"><label>Time colour</label><div class="pair"><div class="sw"></div><input class="hex" data-for="time_color"></div><input type="hidden" id="time_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
+<div class="box col" data-id="date_color"><label>Date colour</label><div class="pair"><div class="sw"></div><input class="hex" data-for="date_color"></div><input type="hidden" id="date_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
+<div class="box col" data-id="bg_color"><label>Background</label><div class="pair"><div class="sw"></div><input class="hex" data-for="bg_color"></div><input type="hidden" id="bg_color"><div class="hsv"><span>Hue</span><input type="range" class="h" min="0" max="360"><span>Strength</span><input type="range" class="s" min="0" max="100"><span>Brightness</span><input type="range" class="v" min="0" max="100"></div></div>
 <div class="box"><label>Time size <span id="tsv"></span></label><input type="range" id="time_size" min="20" max="100"></div>
 <div class="box"><label>Date size <span id="dsv"></span></label><input type="range" id="date_size" min="8" max="80"></div>
 <div class="box" style="grid-column:1/-1"><label>Fonts</label>
@@ -135,10 +139,25 @@ function vals(){const o={};ids.forEach(i=>o[i]=$(i).value);o.news_on=$("news_on"
  o.feeds=$("feeds").value.split("\\n").map(l=>l.split("|")).filter(p=>p.length>1).map(p=>({name:p[0].trim(),url:p.slice(1).join("|").trim()}));return o}
 function show(){$("tsv").textContent=$("time_size").value+"%";$("dsv").textContent=$("date_size").value+" px";
  clearTimeout(timer);timer=setTimeout(()=>{$("pv").src="/preview?s="+encodeURIComponent(JSON.stringify(vals()))+(newsView?"&news=1":"")+"&t="+Date.now()},150)}
-function syncHex(){document.querySelectorAll(".hex").forEach(h=>h.value=$(h.dataset.for).value.toUpperCase())}
-document.querySelectorAll(".hex").forEach(h=>h.addEventListener("input",()=>{let v=h.value.trim();if(!v.startsWith("#"))v="#"+v;
- if(/^#[0-9a-fA-F]{6}$/.test(v)){$(h.dataset.for).value=v.toLowerCase();show()}}));
-["time_color","date_color","bg_color"].forEach(i=>$(i).addEventListener("input",syncHex));
+function hsv2hex(h,s,v){s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};
+ return "#"+[f(5),f(3),f(1)].map(x=>Math.round(x*255).toString(16).padStart(2,"0")).join("")}
+function hex2hsv(x){const r=parseInt(x.slice(1,3),16)/255,g=parseInt(x.slice(3,5),16)/255,b=parseInt(x.slice(5,7),16)/255;
+ const mx=Math.max(r,g,b),d=mx-Math.min(r,g,b);let h=0;
+ if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}
+ return [Math.round(h),Math.round(mx?d/mx*100:0),Math.round(mx*100)]}
+function paint(box,fromSliders){const id=box.dataset.id,q=c=>box.querySelector(c);let v=$(id).value||"#000000";
+ if(fromSliders){v=hsv2hex(+q(".h").value,+q(".s").value,+q(".v").value);$(id).value=v}
+ else{const [h,s,b]=hex2hsv(v);q(".h").value=h;q(".s").value=s;q(".v").value=b}
+ const h=+q(".h").value,s=+q(".s").value,b=+q(".v").value;
+ q(".sw").style.background=v;if(document.activeElement!==q(".hex"))q(".hex").value=v.toUpperCase();
+ q(".h").style.background="linear-gradient(to right,"+[0,60,120,180,240,300,360].map(a=>hsv2hex(a,100,100)).join(",")+")";
+ q(".s").style.background="linear-gradient(to right,"+hsv2hex(h,0,b)+","+hsv2hex(h,100,b)+")";
+ q(".v").style.background="linear-gradient(to right,#000,"+hsv2hex(h,s,100)+")"}
+const cols=[...document.querySelectorAll(".col")];
+function syncHex(){cols.forEach(b=>paint(b,false))}
+cols.forEach(b=>{b.querySelectorAll(".hsv input").forEach(r=>r.addEventListener("input",()=>{paint(b,true);show()}));
+ b.querySelector(".hex").addEventListener("input",e=>{let v=e.target.value.trim();if(!v.startsWith("#"))v="#"+v;
+  if(/^#[0-9a-fA-F]{6}$/.test(v)){$(b.dataset.id).value=v.toLowerCase();paint(b,false);show()}})});
 function setAll(s){ids.forEach(i=>$(i).value=s[i]);syncHex();$("news_on").checked=!!s.news_on;
  $("feeds").value=(s.feeds||[]).map(f=>f.name+" | "+f.url).join("\\n");show()}
 $("pvn").onclick=()=>{newsView=!newsView;$("pvn").textContent=newsView?"Preview the clock":"Preview the headlines";show()};
