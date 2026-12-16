@@ -1,4 +1,4 @@
-"""The tape page, designed by Brian (his SVG): a strip of track numbers on the left, the 8 tracks as outlined boxes each in its own
+"""The tape page, designed by the author (his SVG): a strip of track numbers on the left, the 8 tracks as outlined boxes each in its own
 green, the ruler along the top, a grey bar under the tracks, and the message / tempo along the bottom. The waveforms keep the old look
 (cream on slate)."""
 import numpy as np
@@ -236,7 +236,7 @@ def _paint(px, cx, cy, r0, r1, col, a0=None, a1=None):
 
 
 REEL_K = 0.77                                                  # the zoomed page's reels are half size (the recording below is bigger)
-OLIVE = (0x67, 0x6F, 0x58)                                      # from Brian's reel drawing
+OLIVE = (0x67, 0x6F, 0x58)                                      # from the author's reel drawing
 
 
 def _line(c, xa, ya, xb, yb, col):
@@ -265,7 +265,7 @@ def _geo(cx, cy):
 
 
 def _reel(c, cx, cy, wf, rot):
-    """A reel as Brian drew it: a thin white ring, the tape as a white disc (it shrinks as the tape runs off: wf 0..1), three olive
+    """A reel as the author drew it: a thin white ring, the tape as a white disc (it shrinks as the tape runs off: wf 0..1), three olive
     windows (they turn), an olive ring round the white hub. Returns the radius of the tape pack."""
     white = (255, 255, 255)
     pack = (17 + (36.3 - 17) * max(0.0, min(1.0, wf))) * REEL_K
@@ -316,7 +316,7 @@ def draw_focus(T, nat):
     tc = _time(t.pos, e.bpm)
     c.text_px(160 - text_width(c.pxfont(24), tc, -2) // 2, 111, tc, nat.WHITE, 24, -2)
 
-    # the two reels (Brian's drawing): the left empties as the right fills
+    # the two reels (the author's drawing): the left empties as the right fills
     ly, lx, rx = 42, 109, 216
     pl = _reel(c, lx, ly, 1.0 - frac, rot)
     pr = _reel(c, rx, ly, frac, rot)

@@ -497,7 +497,7 @@ TOP_H, RULER_Y, RULER_H, LANES_Y, LANE_H, BOTTOM_H = 16, 17, 14, 33, 24, 15
 
 
 def draw_tape(T):
-    """The tape page in Brian's design: see tapepage.py."""
+    """The tape page in the author's design: see tapepage.py."""
     import tapepage
     tapepage.draw(T, sys.modules[__name__])
 
@@ -505,7 +505,7 @@ def draw_tape(T):
 # ------------------------------------------------------------------ the zoomed track
 
 def draw_focus(T):
-    """The zoomed track in Brian's design: see tapepage.py."""
+    """The zoomed track in the author's design: see tapepage.py."""
     import tapepage
     tapepage.draw_focus(T, sys.modules[__name__])
 

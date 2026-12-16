@@ -6,7 +6,7 @@ Each step: on/off, velocity, chance, ratchets (quick repeats inside the step) an
 rate (1/16, triplets...) and a Euclidean fill.
 
 Timing runs on the sequencer's own clock, not the tape's: frames since PLAY (engine.seq_clock), so every
-PLAY starts the pattern from step 1 and tape loops or moving the playhead don't touch it (Brian: they're
+PLAY starts the pattern from step 1 and tape loops or moving the playhead don't touch it (the author: they're
 separate things). Step k of a lane starts at anchor + k * (frames per step) on that clock. The audio
 thread asks events() for each block it plays. The screen and keys change things through the methods here; one lock keeps the
 two threads apart.

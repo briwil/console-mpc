@@ -1,4 +1,4 @@
-"""The instrument's sound page, designed by Brian: the page line and the instrument's name in big pixel letters, a green
+"""The instrument's sound page, designed by the author: the page line and the instrument's name in big pixel letters, a green
 rounded frame under them, and the eight settings in two rows. The setting being touched / turned grows (label 24 px, value up
 to 64 px) while the others turn dark and slide out of its way; when it is let go everything eases back.
 

@@ -839,7 +839,7 @@ class Engine:
 
     def sounding_slots(self):
         """The slots playing now: on the instrument pages every one that isn't muted; on the tape page
-        only those a track armed with SHIFT + its key records from (Brian: just selecting a track isn't
+        only those a track armed with SHIFT + its key records from (the author: just selecting a track isn't
         enough to hear its instrument)."""
         loaded = [i for i in self.loaded_slots() if i not in self.slot_mutes]
         if self.inst_view:
@@ -2129,7 +2129,7 @@ class Engine:
 
     def lift_tracks(self, a, b, base=None):
         """The channels LIFT and CUT take for [a, b): the selected track's, and every other armed track's
-        (SHIFT + its key) with a box there; nothing else (Brian: as on the OP-1, only the tracks you
+        (SHIFT + its key) with a box there; nothing else (the author: as on the OP-1, only the tracks you
         picked). A stereo track's right channel comes straight after its left."""
         ts = {self.armed - 1}
         for t in self.armed_tracks():

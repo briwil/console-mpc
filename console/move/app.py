@@ -1590,7 +1590,7 @@ TAPE_EDITS = {"ARM_ALL", "MUTE", "SOLO", "VOL_UP", "VOL_DOWN", "PAN_LEFT", "PAN_
 
 def tape_only_elsewhere(T, name):
     """True for a tape control pressed while you're not on the tape (an instrument's pages, the instruments list,
-    song mode, FX): it does nothing there. (Brian: no touching the tape unless you're in the tape section.) Play,
+    song mode, FX): it does nothing there. (the author: no touching the tape unless you're in the tape section.) Play,
     Record, Loop and overdub still work everywhere; a page's own use of a control is kept: the instruments list's
     step buttons (mute a slot), the sequencer's Undo and arrows, a knob push on a sound page (its default)."""
     if not (T.song_page or T.seq_page or T.drum_page or T.inst_page or T.fx_page):

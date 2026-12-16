@@ -1,4 +1,4 @@
-"""The synth sequencer page (the MIDI key on a synth's sound page), to Brian's description: like the Deluge,
+"""The synth sequencer page (the MIDI key on a synth's sound page), to the author's description: like the Deluge,
 each row is a note of the scale (8 on screen, lowest at the bottom) and a step can hold a chord.
 
 - Knob 1 moves the step cursor, 1 to 64 (the steps scroll under it, as on the drum sequencer).

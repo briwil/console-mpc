@@ -1,4 +1,4 @@
-"""The drum page (the MIDI key), full screen, to Brian's design (Illustrator, Oct 2026):
+"""The drum page (the MIDI key), full screen, to the author's design (Illustrator, Oct 2026):
 
 - the voice's name at the top left, the BPM and the 7 drum keys (the last one played lit) at the top right;
 - the settings on the page left to right, one per knob 1-8, over a purple grid:
