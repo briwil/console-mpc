@@ -17,7 +17,8 @@ def turn(cc, up):
     for _ in range(4):                       # Console takes 4 clicks as one step
         send(0xBF, cc, 1 if up else 127)
 
-BUTTONS = {5: 3, 4: 51, 6: 86, 7: 50, 8: 40, 9: 43, 10: 41, 11: 42, 13: 85}   # A B X Y L1 R1 L2 R2 Start (R1 goes on through the instrument pages)
+BUTTONS = {5: 3, 4: 51, 6: 86, 7: 50, 13: 85}       # A B X Y Start
+NAV = {8: 1, 9: 2, 10: 3, 11: 4}                     # L1 R1: a page back / on; L2 R2: a section back / on (nav.py)
 A, B, SELECT, MENU = 5, 4, 14, 12
 WHEEL, KNOB1 = 14, 71
 
@@ -37,6 +38,7 @@ def hear(now):
         ask("preview")
 shift = False
 roll = rollview.Roll()                        # the sequencer page is drawn here, not by Console
+inputs = rollview.Inputs(roll)               # ... and so is the tape's inputs page
 
 def page():
     try:
@@ -60,7 +62,13 @@ def button(b, down):
     global shift
     if down:
         log("button", b)
-    if b == SELECT:
+    if b in NAV:
+        if down:
+            roll.hold_a = roll.hold_b = None
+            send(0xBF, 116, NAV[b])
+    elif b == A and inputs.read():
+        pass
+    elif b == SELECT:
         shift = down
         send(0xBF, 49, 127 if down else 0)
     elif b == A and (roll.hold_a or (down and roll.read())):
@@ -89,6 +97,9 @@ def dpad(x, y):
     if roll.read():
         if roll.move(x, y) and roll.s["kind"] == "drum" and roll.row < 16:
             note(pad_note(roll.row))          # picks that drum (for the sound page) and plays it
+        return
+    if inputs.read():
+        inputs.move(x, y)
         return
     if shift and x and page() == "sound":     # Select + left / right: the next drum
         ask("drum", d=x)
@@ -154,6 +165,8 @@ def changed():
     and Console needs that time)."""
     if roll.read():
         return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"])
+    if inputs.read():
+        return ("inputs", inputs.text, inputs.row)
     stamps = []
     for path in (NATIVE, MOVE):
         try:
@@ -215,6 +228,9 @@ def main():
             shown, redraw = now, time.time() + 0.5
             if roll.read():
                 roll.draw(screen)
+                pygame.display.flip()
+            elif inputs.read():
+                inputs.draw(screen)
                 pygame.display.flip()
             else:
                 p = picture()

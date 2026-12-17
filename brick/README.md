@@ -10,10 +10,10 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 
 | Button | Does |
 |---|---|
-| R1 | instruments, then sound, then sequencer |
-| L1 / L2 / R2 | tape / mixer and effects / song |
+| L2 / R2 | section: Instrument, Song, Mixer, Tape |
+| L1 / R1 | page within the section (instrument: automation, punch FX, sequencer, sound pages, LFO pages; tape: tape, zoomed, inputs) |
 | Select + A | change or remove the picked instrument |
-| A / B | choose / back |
+| A / B | choose / back to the instrument list |
 | Start | play, stop |
 | Y | project menu |
 | Select | shift |

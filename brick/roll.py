@@ -9,6 +9,8 @@ import sys
 import threading
 import time
 
+import nav
+
 STATE, PORT = "/tmp/console-seq.json", 17902
 NEW_VEL = 127                   # a note put on here starts at full velocity
 
@@ -81,6 +83,9 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
+    if c["op"] == "input":                               # the tape's inputs page
+        nav.step_input(T, int(c["t"]), int(c["d"]))
+        return
     if c["op"] in ("preview", "drum"):                   # the sound page: hear it, or go to the next drum
         if synth:
             note = seq.row_note(seq.low + 4)
@@ -186,9 +191,13 @@ def run():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
-    T, last = None, None
+    T, last, hooked, listed = None, None, False, None
     try:
         os.remove(STATE)                             # (left from the last run)
+    except OSError:
+        pass
+    try:
+        os.remove(nav.INPUTS)
     except OSError:
         pass
     while True:
@@ -202,6 +211,7 @@ def run():
                 time.sleep(0.2)
                 T = _transport()
                 continue
+            hooked = hooked or nav.install()
             if data:
                 command(T, json.loads(data))
                 sock.setblocking(False)              # everything else already waiting, before writing it out once
@@ -212,6 +222,16 @@ def run():
                     pass
                 finally:
                     sock.settimeout(0.05)
+            rows = nav.inputs(T)
+            rows = None if rows is None else json.dumps(rows)
+            if rows != listed:
+                listed = rows
+                if rows is None:
+                    os.remove(nav.INPUTS)
+                else:
+                    with open(nav.INPUTS + ".new", "w") as fh:
+                        fh.write(rows)
+                    os.replace(nav.INPUTS + ".new", nav.INPUTS)
             text = json.dumps(state(T)) if _shown(T) else None
             if text != last:
                 last = text

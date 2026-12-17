@@ -208,3 +208,45 @@ class Roll:
         first, last = max(1, off), min(long, off + COLS - 1)
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, 750,
                                          int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
+
+
+class Inputs:
+    """The tape's third page: every track and what it records. Up / down picks a track, left / right changes it."""
+
+    def __init__(self, roll):
+        self.sock, self.row, self.rows, self.text, self.fonts = roll.sock, 0, [], "", None
+
+    def read(self):
+        try:
+            with open("/tmp/console-wide") as fh:
+                if fh.read() != "tape":
+                    return False
+            with open("/tmp/console-inputs.json") as fh:
+                self.text = fh.read()
+            self.rows = json.loads(self.text)["rows"]
+        except (OSError, ValueError, KeyError):
+            return False
+        return bool(self.rows)
+
+    def move(self, x, y):
+        self.row = max(0, min(len(self.rows) - 1, self.row - y))
+        if x:
+            msg = {"op": "input", "t": self.rows[self.row]["t"], "d": x}
+            self.sock.sendto(json.dumps(msg).encode(), ("127.0.0.1", 17902))
+
+    def draw(self, screen):
+        if self.fonts is None:
+            self.fonts = [pygame.font.Font(None, s) for s in (56, 64)]
+        row_font, head = self.fonts
+        screen.fill((0, 0, 0))
+        screen.blit(head.render("TAPE INPUTS", True, WHITE), (40, 26))
+        for i, r in enumerate(self.rows[:8]):
+            box = pygame.Rect(24, 92 + i * 82, 976, 74)
+            here = i == self.row
+            pygame.draw.rect(screen, BEAT if here else OFF, box, border_radius=12)
+            if here:
+                pygame.draw.rect(screen, WHITE, box, 5, border_radius=12)
+            colour = WHITE if here else DIM
+            for words, x in (("TRACK %d" % (r["t"] + 1), 56), (("<  %s  >" if here else "%s") % r["text"], 340)):
+                img = row_font.render(words, True, colour)
+                screen.blit(img, img.get_rect(midleft=(x, box.centery)))
