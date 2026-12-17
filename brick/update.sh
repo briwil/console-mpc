@@ -1,13 +1,16 @@
 #!/bin/sh
-# Updates only Console's Brick files (a few seconds, no big download) and adds it to the Ports menu.
+# Updates only Console's Brick files (about 100 KB) and adds it to the Ports menu.  sh update.sh [commit]
 set -e
 B=/userdata/console-brick
 T=/tmp/console-brick-update
+RAW=https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/brick
 rm -rf $T; mkdir -p $T
-curl -fsSL https://github.com/briwil/console-mpc/archive/refs/heads/main.tar.gz -o $T/src.tgz
-tar --no-same-owner -xzf $T/src.tgz -C $T
-cp $T/*/brick/*.py $T/*/brick/*.sh $B/brick/
-cp $T/*/brick/jack_brick.so $B/brick/libjack_brick.so
+for f in start.py viewer.py rollview.py roll.py trace.py run.sh check.sh update.sh jack_brick.so; do
+  echo "getting $f"
+  curl -fsSL --retry 2 --max-time 120 $RAW/$f -o $T/$f
+done
+cp $T/*.py $T/*.sh $B/brick/
+cp $T/jack_brick.so $B/brick/libjack_brick.so
 if [ -d /userdata/roms/ports ]; then
   printf '#!/bin/sh\nBRICK_FROM_MENU=1 sh %s/brick/run.sh\n' $B > /userdata/roms/ports/Console.sh
   echo "Console is in the Ports menu."
