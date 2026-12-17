@@ -168,6 +168,10 @@ def button(b, down):
     if down and b == A and shift and on_tape():
         ask("start")                          # Select + A: the head back to the beginning
         return
+    if down and b in NAV and shift and on_tape():
+        if NAV[b] <= 3:                       # Select + L1 / R1: the in / out point at the head; + L2: both gone
+            ask("loop", to=("in", "out", "clear")[NAV[b] - 1])
+            return
     if down and b in TAPE and on_tape():
         cc = TAPE[b][1 if shift else 0]
         hold = cc in (CUT, COPY)              # (these act when let go: hold one and press left / right to take more)
@@ -325,9 +329,9 @@ def dpad(x, y, repeat=False):
         else:
             ask("preset", d=x)
         return
-    if shift and on_tape():                   # Select + left / right: a grid step; up / down: finer / coarser grid
+    if shift and on_tape():                   # Select + left / right: a bar; up / down: finer / coarser grid
         if x:
-            plain(63 if x > 0 else 62)
+            ask("bar", d=x)
         elif y and not repeat:
             ask("grid", d=y)
         return

@@ -148,6 +148,19 @@ def set_grid(T, way):
     T.say("GRID %s" % tape.GRIDS[t.grid][0], 2)
 
 
+def loop_point(T, to):
+    """The tape's in or out point where the head is, or both cleared (as Console's own keys do)."""
+    e = T.engine
+    if not e:
+        return
+    if to == "clear":
+        e.clear_region()
+        T.say("IN/OUT POINTS CLEARED", 2)
+        return
+    e.set_loop_point(to, e.beats())
+    T.say("%s POINT SET" % to.upper(), 2)
+
+
 def pressed(T, c):
     op = c["op"]
     if op == "preset":                               # the next / previous preset, heard straight away
@@ -163,6 +176,11 @@ def pressed(T, c):
         step_track(T, int(c["d"]))
     elif op == "start":
         T.set_pos(0.0)
+    elif op == "bar":
+        import tape
+        T.move(int(c["d"]), tape.BEATS_PER_BAR)
+    elif op == "loop":
+        loop_point(T, c["to"])
     elif op == "grid":
         set_grid(T, int(c["d"]))
     elif op == "input":
