@@ -274,6 +274,7 @@ def main():
         log(which, "is button", button_[0])
     log("start: controllers", [(p.get_name(), p.get_numbuttons(), p.get_numhats(), p.get_numaxes()) for p in pads])
     held, again = (0, 0), 0.0
+    leaving = None                            # (UPDATE CONSOLE: when Console was asked to close)
     shown, redraw = None, 0.0
     stick = [0, 0]                            # the d-pad when the Brick reports it as a stick
     while time.time() < end:
@@ -328,6 +329,10 @@ def main():
                     screen.blit(pygame.transform.scale(img, size), (0, (768 - size[1]) // 2))
                     overlay(screen)
                     pygame.display.flip()
+        if os.path.exists("/tmp/console-update-wanted"):
+            leaving = leaving or time.time()
+            if time.time() > leaving + 20:        # saved long ago and still there: run.sh ends it
+                return
         if app:
             try:
                 os.kill(app, 0)

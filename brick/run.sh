@@ -5,7 +5,7 @@ export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run}
 export CONSOLE_HOME=$B CONSOLE_DATA=$B/data CONSOLE_PIDFILE=/tmp/console.pid CONSOLE_PLATFORM=move
 export CONSOLE_LIBJACK=$B/brick/libjack_brick.so PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1
 find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +        # (newer than the code, so nothing tries to rebuild them)
-rm -f /tmp/console-native.rgb /tmp/console-move.bin /tmp/console-pagemode /tmp/console-wide /tmp/console.pid /tmp/console-seq.json /tmp/console-knobs /tmp/console-inputs.json /tmp/console-song.json
+rm -f /tmp/console-native.rgb /tmp/console-move.bin /tmp/console-pagemode /tmp/console-wide /tmp/console.pid /tmp/console-seq.json /tmp/console-knobs /tmp/console-inputs.json /tmp/console-song.json /tmp/console-update-wanted
 # from the Brick's own menu (Ports), the menu is already out of the way; over ssh it has to be paused
 [ -n "$BRICK_FROM_MENU" ] || killall -STOP emulationstation
 # the speaker's switch has been found off (no sound anywhere on the Brick): keep it on while Console runs
@@ -29,3 +29,13 @@ APP=$!
 (while kill -0 $APP 2>/dev/null; do speaker; sleep 2; done) &   # and keep it on: something switches it off again
 PYTHONPATH=/userdata/console-libs python3 $B/brick/viewer.py $APP
 tail -n 25 $B/app.log
+# UPDATE CONSOLE in the project menu: Console is closed first, then the new files fetched, then it opens again.
+# (all in one { }: the update replaces this very file while it is running)
+{
+  if [ -e /tmp/console-update-wanted ]; then
+    done_; APP=""; trap - EXIT
+    CONSOLE_REOPEN=1 python3 $B/brick/updater.py
+    exec sh $B/brick/run.sh
+  fi
+  exit 0
+}

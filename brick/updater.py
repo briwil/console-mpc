@@ -44,9 +44,9 @@ def main():
         get = "https://raw.githubusercontent.com/%s/%s/brick/update.sh" % (REPO, sha)
         ok = run("curl -fsSL --retry 2 --max-time 120 %s -o /tmp/console-update.sh && sh /tmp/console-update.sh %s" % (get, sha))
     if ok:
-        show("Updated", "open Console from the Ports menu", (168, 198, 144))
+        show("Updated", "opening Console..." if os.environ.get("CONSOLE_REOPEN") else "open Console from the Ports menu", (168, 198, 144))
     else:
-        show("Update failed", said[-1] if said else "is the Wi-Fi on?", (232, 185, 35))
+        show("Update failed", said[-1] if said else "is the Wi-Fi on?", (232, 185, 35))     # (reopens all the same)
     pygame.time.wait(5000)
 
 

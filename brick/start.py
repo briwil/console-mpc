@@ -8,8 +8,9 @@ import threading
 import time
 import types
 
-for name, call in (("speakerfix", "install"), ("powerkey", "install"), ("sf2link", "sync")):
-    fake = types.ModuleType(name)                    # (MPC sound card, power button and SD card: not the Brick's)
+for name, call in (("speakerfix", "install"), ("powerkey", "install"), ("sf2link", "sync"), ("pilink", "install")):
+    fake = types.ModuleType(name)                    # (MPC sound card, power button, SD card and Link through a Pi:
+                                                     #  not the Brick's, which has Wi-Fi and runs Link itself)
     setattr(fake, call, lambda *a, **k: None)
     sys.modules[name] = fake
 
@@ -59,6 +60,52 @@ def _tell_page():
 
     native.draw_seq, native.draw_synth_seq = hidden(native.draw_seq), hidden(native.draw_synth_seq)
     _top_bar()
+    _update_item()
+
+
+def _update_item():
+    """A fifth row in the project menu: UPDATE CONSOLE. Console saves and closes, run.sh updates and reopens it."""
+    while not hasattr(sys.modules.get("menu"), "Menu"):
+        time.sleep(0.01)
+    menu = sys.modules["menu"]
+    M, ask = menu.Menu, "PRESS AGAIN"
+    choose, refresh = M.choose, M.refresh
+    menu.ITEMS.append(("UPDATE", "menu_update"))
+
+    def brick_choose(self):
+        if menu.ITEMS[self.choice][0] != "UPDATE":
+            return choose(self)
+        if self.msg != ask:                          # (moving off the row clears this)
+            self.say(ask)
+            return
+        open("/tmp/console-update-wanted", "w").close()
+        self.restart = True                          # Console's own way out: it saves, then stops
+
+    def brick_refresh(self):                         # (the Move's own screen knows only the four rows)
+        row, extra, choice = None, menu.ITEMS.pop(), self.choice
+        self.choice = min(choice, len(menu.ITEMS) - 1)
+        try:
+            return refresh(self)
+        finally:
+            self.choice = choice
+            menu.ITEMS.append(extra)
+
+    M.choose, M.refresh = brick_choose, brick_refresh
+
+    while not hasattr(sys.modules.get("pages"), "menu_list_page"):
+        time.sleep(0.01)
+    pages = sys.modules["pages"]                     # (the menu is drawn by the Move's own screen code)
+
+    def brick_list(f, m, T):
+        e = m.engine
+        shift = bool(getattr(T, "shift_held", lambda: False)())
+        pages.header(f, ((e.song or "UNTITLED") if e else "DEMO").upper()[:21])
+        words = {"NEW": "DELETE PROJECT" if shift else "NEW PROJECT", "SAVE": "RENAME PROJECT" if shift else "SAVE PROJECT",
+                 "LOAD": "LOAD PROJECT", "SETTINGS": "SETTINGS", "UPDATE": "UPDATE CONSOLE"}
+        pages.biglist(f, [words[label] for label, _ in menu.ITEMS], m.choice, fit=4)
+        f.small(1, 58, str(getattr(m, "msg", "") or ("SHIFT + PUSH: DELETE / RENAME" if shift else "")).upper()[:31])
+
+    pages.menu_list_page = brick_list
 
 
 def _top_bar():
