@@ -12,14 +12,27 @@ def main():
     pygame.display.init()
     pygame.font.init()
     screen = pygame.display.set_mode((1024, 768), pygame.FULLSCREEN)
-    big, small = pygame.font.Font(None, 96), pygame.font.Font(None, 48)
+    try:                                  # the menu's black and white, with its letters
+        import rollview
 
-    def show(title, line="", colour=(255, 255, 255)):
+        def draw(title, line):
+            rollview._title_bar(screen, "UPDATE CONSOLE")
+            for words, y, size in ((title, 320, 7), (line, 420, 4)):
+                words = words[:1024 // (6 * size)]
+                rollview._words(screen, 512 - len(words) * 3 * size, y, words, rollview.MENU_WHITE, size)
+        rollview._words(screen, 0, 0, " ", (0, 0, 0))     # (its letters load now, before any update)
+    except Exception:                     # noqa: BLE001 (updating is how a broken copy gets mended: never stop here)
+        big, small = pygame.font.Font(None, 96), pygame.font.Font(None, 48)
+
+        def draw(title, line):
+            for font, words, y in ((big, title, 330), (small, line, 430)):
+                img = font.render(words[:44], True, (235, 235, 235))
+                screen.blit(img, img.get_rect(center=(512, y)))
+
+    def show(title, line=""):
         pygame.event.pump()
         screen.fill((0, 0, 0))
-        for font, words, y, c in ((big, title, 330, colour), (small, line, 430, (143, 166, 124))):
-            img = font.render(words[:44], True, c)
-            screen.blit(img, img.get_rect(center=(512, y)))
+        draw(title, line)
         pygame.display.flip()
 
     show("Updating Console", "checking...")
@@ -44,9 +57,9 @@ def main():
         get = "https://raw.githubusercontent.com/%s/%s/brick/update.sh" % (REPO, sha)
         ok = run("curl -fsSL --retry 2 --max-time 120 %s -o /tmp/console-update.sh && sh /tmp/console-update.sh %s" % (get, sha))
     if ok:
-        show("Updated", "opening Console..." if os.environ.get("CONSOLE_REOPEN") else "open Console from the Ports menu", (168, 198, 144))
+        show("Updated", "opening Console..." if os.environ.get("CONSOLE_REOPEN") else "open Console from the Ports menu")
     else:
-        show("Update failed", said[-1] if said else "is the Wi-Fi on?", (232, 185, 35))     # (reopens all the same)
+        show("Update failed", said[-1] if said else "is the Wi-Fi on?")     # (reopens all the same)
     pygame.time.wait(5000)
 
 
