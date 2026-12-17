@@ -67,41 +67,60 @@ def _tell_page():
 
 
 def _box_pictures():
-    """The instrument boxes show the middle of each instrument's picture (the one you choose it by)."""
+    """The instrument boxes: black, a white outline, the name, and the middle of the instrument's picture (the one
+    you choose it by) down the rest of the box."""
     while not hasattr(sys.modules.get("pages"), "instrument_image"):
         time.sleep(0.01)
-    import colour
+    import numpy as np
     import homeview
     pages = sys.modules["pages"]
     plain_draw = homeview.draw
+    bw, gap, h = 60, 8, 100                              # (homeview's own boxes)
+    made = {}
+
+    def cut(mid):
+        """64 rows of the picture made 80 high (each dot 1.25 across and down), as greys 0..1."""
+        if mid not in made:
+            img = pages.instrument_image(mid)
+            if img is not None:
+                wide = 46                                # 46 of its dots fill the 58 inside the outline
+                part = img[:, (128 - wide) // 2:(128 + wide) // 2].astype(np.float32)
+                big = part.repeat(5, 0).repeat(5, 1)[:80 * 4, :(bw - 2) * 4]
+                big = np.pad(big, ((0, 0), (0, (bw - 2) * 4 - big.shape[1])))
+                img = big.reshape(80, 4, bw - 2, 4).mean((1, 3))
+            made[mid] = img
+        return made[mid]
 
     def draw(T, nat):
         plain_draw(T, nat)
         c, e = nat.canvas, T.engine
-        bw, gap, h = 60, 8, 100                          # (homeview's own boxes)
+        names = {}
+        try:
+            import instpage
+            names = dict(instpage.machines())
+        except Exception:                                # noqa: BLE001
+            pass
         x0 = nat.OX + (nat.W - 2 * nat.OX - (4 * bw + 3 * gap)) // 2
         for i, mid in enumerate(e.slots[:8]):
-            img = pages.instrument_image(mid) if mid else None
-            if img is None:
+            if not mid:
                 continue
             x, y = x0 + (i % 4) * (bw + gap), 16 if i < 4 else 126
             muted = i in e.slot_mutes
-            body = homeview.BODY[i]
-            body = colour.mix(body, (0, 0, 0), 0.55) if muted else body
-            try:
-                level = max(0.0, min(1.0, e.inst_levels[i]))
-            except Exception:                            # noqa: BLE001
-                level = 0.5
-            full = y + h - int((h - 18) * level)         # where the lighter (volume) fill starts
-            cut = img[:, (128 - bw) // 2:(128 + bw) // 2] != 0
-            top = y + 20
-            for row, lit in enumerate(cut):              # dark on the light fill, light above it
-                c.px[top + row, x:x + bw][lit] = colour.band(body) if top + row >= full else homeview.WHITE
+            c.rect(x, y, bw, h, (0, 0, 0))
+            label = "%d %s" % (i + 1, str(names.get(mid, mid)).upper())
+            while len(label) > 3 and nat.sp_width(c, label) > bw - 8:
+                label = label[:-1]
+            c.text_px(x + 5, y + 13, label, homeview.WHITE, 8, 0)
+            img = cut(mid)
+            if img is not None:
+                shade = img * (0.35 if muted else 1.0) * 255
+                c.px[y + 19:y + 99, x + 1:x + bw - 1] = shade[:, :, None]
+            c.frame(x, y, bw, h, homeview.WHITE)
             if muted:
-                c.rect(x, y + 27, bw, 12, colour.band(body))
-                c.text_px(x + 5, y + 36, "MUTE", homeview.WHITE, 8, 0)
+                c.rect(x + 1, y + 50, bw - 2, 12, (0, 0, 0))
+                c.text_px(x + 5, y + 59, "MUTE", homeview.WHITE, 8, 0)
             elif e.playing:
-                c.rect(x + bw - 11, y + 24, 6, 6, homeview.WHITE)
+                c.rect(x + bw - 9, y + 3, 5, 5, homeview.WHITE)
 
     homeview.draw = draw
 
