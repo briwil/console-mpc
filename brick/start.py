@@ -5,6 +5,7 @@ import runpy
 import subprocess
 import sys
 import threading
+import time
 import types
 
 for name, call in (("speakerfix", "install"), ("powerkey", "install"), ("sf2link", "sync")):
@@ -26,6 +27,21 @@ class _NoBuilds(_Popen):
 subprocess.Popen = _NoBuilds
 _start = threading.Thread.start
 threading.Thread.start = lambda t: None if t.name == "drum builds" else _start(t)   # (the background compiling job)
+
+
+def _tell_page():
+    """Writes the name of the page that is up, so the viewer can give the d-pad the right job."""
+    last = None
+    while True:
+        page = getattr(sys.modules.get("native"), "WIDE", None)
+        if page != last:
+            last = page
+            with open("/tmp/console-wide", "w") as fh:
+                fh.write(str(page))
+        time.sleep(0.05)
+
+
+threading.Thread(target=_tell_page, daemon=True).start()
 app = os.path.join(os.environ.get("CONSOLE_HOME", "/userdata/console-brick"), "mpc", "mpc_app.py")
 sys.argv = [app]
 runpy.run_path(app, run_name="__main__")

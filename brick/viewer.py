@@ -17,8 +17,66 @@ def turn(cc, up):
         send(0xBF, cc, 1 if up else 127)
 
 BUTTONS = {5: 3, 4: 51, 6: 86, 7: 50, 8: 43, 9: 40, 10: 41, 11: 42, 13: 85}   # A B X Y L1 R1 L2 R2 Start
-SELECT, MENU = 14, 12
+A, SELECT, MENU = 5, 14, 12
 WHEEL, KNOB1 = 14, 71
+
+def note(num):
+    send(0x9F, num, 100)
+    send(0x9F, num, 0)
+
+cursor = {"step": 0, "pad": 0}
+shift = False
+
+def page():
+    try:
+        return open("/tmp/console-wide").read()
+    except OSError:
+        return ""
+
+def pad_note(p):
+    return 68 + (p // 4) * 8 + p % 4          # pad 0-15 = the left 4 x 4 of the Move's pads
+
+def button(b, down):
+    global shift
+    if b == SELECT:
+        shift = down
+        send(0xBF, 49, 127 if down else 0)
+    elif down and b == A and page() == "seq" and not shift:
+        note(16 + cursor["step"])             # the step under the cursor on / off
+    elif down and b in BUTTONS:
+        press(BUTTONS[b])
+
+def wheel(forward, times=1):
+    for _ in range(times):
+        turn(WHEEL, forward)
+
+def dpad(x, y):
+    where = "" if shift else page()
+    if where == "seq":
+        if x:
+            cursor["step"] = (cursor["step"] + x) % 16
+        if y:
+            cursor["pad"] = max(0, min(15, cursor["pad"] + y))
+            note(pad_note(cursor["pad"]))     # picks that drum (or note) and plays it
+    elif where == "make":                     # the instruments: 4 across, 2 down
+        if x:
+            wheel(x > 0)
+        if y:
+            wheel(y < 0, 4)
+    else:
+        if y:
+            wheel(y < 0)
+        if x:
+            turn(KNOB1, x > 0)
+
+def overlay(screen, font):
+    """On the sequencer: where the cursor is (16 boxes along the bottom)."""
+    if page() != "seq":
+        return
+    for i in range(16):
+        r = pygame.Rect(8 + i * 56, 744, 48, 18)
+        pygame.draw.rect(screen, (255, 255, 255) if i == cursor["step"] else (90, 90, 90), r, 0 if i == cursor["step"] else 2)
+    screen.blit(font.render("PAD %d" % (cursor["pad"] + 1), False, (255, 255, 255)), (910, 744))
 
 def picture():
     try:
@@ -42,6 +100,8 @@ def main():
     pygame.joystick.init()
     screen = pygame.display.set_mode((1024, 768), pygame.FULLSCREEN)
     pads = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
+    pygame.font.init()
+    font = pygame.font.Font(None, 28)
     end = time.time() + float(os.environ.get("BRICK_SECONDS", "1e9"))
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     while time.time() < end:
@@ -49,23 +109,17 @@ def main():
             if e.type == pygame.JOYBUTTONDOWN:
                 if e.button == MENU:
                     return
-                if e.button == SELECT:
-                    send(0xBF, 49, 127)
-                elif e.button in BUTTONS:
-                    press(BUTTONS[e.button])
-            elif e.type == pygame.JOYBUTTONUP and e.button == SELECT:
-                send(0xBF, 49, 0)
+                button(e.button, True)
+            elif e.type == pygame.JOYBUTTONUP:
+                button(e.button, False)
             elif e.type == pygame.JOYHATMOTION:
-                x, y = e.value
-                if y:
-                    turn(WHEEL, y < 0)
-                if x:
-                    turn(KNOB1, x > 0)
+                dpad(*e.value)
         p = picture()
         if p:
             img, size = p
             screen.fill((0, 0, 0))
             screen.blit(pygame.transform.scale(img, size), (0, (768 - size[1]) // 2))
+            overlay(screen, font)
             pygame.display.flip()
         if app:
             try:
@@ -74,4 +128,5 @@ def main():
                 return
         pygame.time.wait(30)
 
-main()
+if __name__ == "__main__":
+    main()

@@ -5,7 +5,7 @@ export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run}
 export CONSOLE_HOME=$B CONSOLE_DATA=$B/data CONSOLE_PIDFILE=/tmp/console.pid CONSOLE_PLATFORM=move
 export CONSOLE_LIBJACK=$B/brick/libjack_brick.so PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1
 find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +        # (newer than the code, so nothing tries to rebuild them)
-rm -f /tmp/console-native.rgb /tmp/console-move.bin /tmp/console-pagemode /tmp/console.pid
+rm -f /tmp/console-native.rgb /tmp/console-move.bin /tmp/console-pagemode /tmp/console-wide /tmp/console.pid
 killall -STOP emulationstation
 APP=""
 done_() { [ -n "$APP" ] && kill $APP 2>/dev/null; sleep 2; [ -n "$APP" ] && kill -9 $APP 2>/dev/null; killall -CONT emulationstation; }
