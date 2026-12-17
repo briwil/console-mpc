@@ -10,6 +10,7 @@ import threading
 import time
 
 STATE, PORT = "/tmp/console-seq.json", 17902
+NEW_VEL = 127                   # a note put on here starts at full velocity
 
 
 def _transport():
@@ -41,7 +42,8 @@ def _playhead(e, seq, synth, rid):
 
 
 def state(T):
-    """The rows, top one first: {name, id, len, notes: {step: how many steps it lasts}, at: the step playing}."""
+    """The rows, top one first: {name, id, len, notes: {step: [steps it lasts, velocity, chance]}, at: playing}."""
+    from sequencer import CHANCES
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
@@ -53,7 +55,8 @@ def state(T):
             used = {pitch for ns in p.notes.values() for pitch in ns}
             scale = {seq.row_note(r) for r in range(seq.note_row_floor(127) + 1)}
             for pitch in sorted(x for x in used | scale if 0 <= x <= 127)[::-1]:
-                on = {s: int(ns[pitch].length) for s, ns in p.notes.items() if pitch in ns}
+                on = {s: [int(ns[pitch].length), int(ns[pitch].vel), int(ns[pitch].chance), CHANCES[ns[pitch].chance]]
+                      for s, ns in p.notes.items() if pitch in ns}
                 rows.append({"name": notes.note_name(pitch), "id": pitch, "len": p.lane_length(pitch), "notes": on})
             home = seq.row_note(seq.low)
         else:
@@ -61,7 +64,8 @@ def state(T):
             names = getattr(d, "lane_names", None) or d.lane_short
             for i in range(d.lanes):
                 ln = seq.lane(i)
-                on = {s: 1 for s in range(ln.length) if ln.steps[s].on}
+                on = {s: [1, int(st.vel), int(st.chance), CHANCES[st.chance]]
+                      for s, st in enumerate(ln.steps[:ln.length]) if st.on}
                 rows.append({"name": str(names[i]) if i < len(names) else "L%d" % (i + 1), "id": i,
                              "len": ln.length, "notes": on})
             home = 0
@@ -88,17 +92,40 @@ def command(T, c):
     if c.get("kind") != ("synth" if synth else "drum"):
         return
     rid, op = int(c["id"]), c["op"]
+    if c.get("undo", True):                      # (one undo step for a whole hold, not one per press)
+        seq.snapshot()
     if op == "toggle":
         step = int(c["step"])
-        seq.snapshot()
         if synth:
             start = seq.covering(step, rid)                  # (a long note: pressing anywhere on it takes it off)
-            seq.toggle(step if start is None else start, rid)
-        else:
-            seq.toggle(rid, step)
+            if start is not None:
+                seq.toggle(start, rid)
+            elif seq.toggle(step, rid):
+                seq.note(step, rid).vel = NEW_VEL
+        elif seq.toggle(rid, step):                          # a new note: full velocity, always plays
+            import sequencer
+            st = seq.step(rid, step)
+            st.vel, st.chance = NEW_VEL, 0
+            sequencer.forget_chance(st.comp)
+    elif op in ("length", "vel", "chance"):                  # one note, set to the value the viewer shows
+        import sequencer
+        step, value = int(c["step"]), int(c["to"])
+        with seq.lock:
+            if synth:
+                n = seq.note(step, rid)
+            else:
+                n = seq.step(rid, step) if op != "length" else None      # (a drum hit has no length)
+            if n is None or (not synth and not n.on):
+                return
+            if op == "length":
+                n.length = max(1, min(64, value))
+            elif op == "vel":
+                n.vel = max(1, min(127, value))
+            else:
+                n.chance = max(0, min(len(sequencer.CHANCES) - 1, value))
+                sequencer.tidy_chance(n.chance, n.comp)
     elif op == "len":
         most = 64
-        seq.snapshot()
         if synth:
             p = seq.pattern
             n = max(1, min(most, p.lane_length(rid) + int(c["d"])))

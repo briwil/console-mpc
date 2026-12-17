@@ -20,6 +20,7 @@ class Roll:
         self.row = self.pos = 0         # pos 0: the -; 1-64: the steps; past the row's end: the +
         self.key = None
         self.fonts = None
+        self.hold_a = self.hold_b = None     # the note a held A or B is working on
 
     def read(self):
         """True while the sequencer is the page up."""
@@ -52,6 +53,13 @@ class Roll:
 
     def move(self, x, y):
         """The d-pad (up is y = 1). True if the row changed."""
+        if self.hold_a:                             # A held: left / right makes the note shorter / longer
+            if x:
+                self.stretch(x)
+            return False
+        if self.hold_b:                             # B held: up / down velocity, left / right chance
+            self.shape(x, y)
+            return False
         if x:
             self.pos = max(0, min(self.s["rows"][self.row]["len"] + 1, self.at() + x))
         if y:
@@ -60,8 +68,25 @@ class Roll:
             return before != self.row
         return False
 
-    def a(self, every):
-        """A: a note on or off; on - or +, the row one shorter or longer (every: all rows to that length)."""
+    def note_here(self):
+        """(start step, [length, velocity, chance, chance text]) of the note under the cursor, or None."""
+        r = self.s["rows"][self.row]
+        step = self.at() - 1
+        if 0 <= step < r["len"]:
+            for s, n in r["notes"].items():
+                if int(s) <= step < int(s) + n[0]:
+                    return int(s), n
+        return None
+
+    def held(self, start, n):
+        r = self.s["rows"][self.row]
+        later = [int(s) for s in r["notes"] if int(s) > start]
+        return {"row": self.row, "id": r["id"], "start": start, "len": n[0], "vel": n[1] or 127, "chance": n[2],
+                "most": min(later + [r["len"]]) - start, "used": False}
+
+    def a_down(self, every):
+        """A: on - or +, the row one shorter or longer (every: all rows to that length). On an empty step, a note.
+        On a note: held with left / right it changes length; let go without that and the note comes off."""
         r = self.s["rows"][self.row]
         pos = self.at()
         if pos == 0:
@@ -70,7 +95,53 @@ class Roll:
             self.send("len", d=1, all=every)
             self.pos = min(65, pos + 1)         # (stay on the +)
         else:
-            self.send("toggle", step=pos - 1)
+            found = self.note_here()
+            if found:
+                self.hold_a = dict(self.held(*found), take_off=True)
+            else:
+                self.send("toggle", step=pos - 1)
+                self.hold_a = dict(self.held(pos - 1, [1, 127, 0, "100%"]), take_off=False)
+
+    def a_up(self):
+        h, self.hold_a = self.hold_a, None
+        if h and h["take_off"] and not h["used"] and h["row"] == self.row:
+            self.send("toggle", step=h["start"])
+
+    def stretch(self, x):
+        h = self.hold_a
+        h["used"] = True
+        if self.s["kind"] != "synth":           # (drum hits have no length in Console)
+            return
+        to = max(1, min(h["most"], h["len"] + x))
+        if to != h["len"]:
+            h["len"] = to
+            self.edit(h, "length", to)
+            self.pos = h["start"] + to          # (the cursor rides the end of the note)
+
+    def b_down(self):
+        """True if B is now holding a note (it then goes back only if let go without the d-pad)."""
+        found = self.note_here()
+        if found:
+            self.hold_b = self.held(*found)
+        return bool(found)
+
+    def b_up(self):
+        """True if B was a plain press on a note: go back, as B does."""
+        h, self.hold_b = self.hold_b, None
+        return bool(h) and not h["used"]
+
+    def shape(self, x, y):
+        h = self.hold_b
+        if y:
+            h["vel"] = max(1, min(127, h["vel"] + 8 * y if h["vel"] < 127 or y > 0 else 120))
+            self.edit(h, "vel", h["vel"])
+        if x:
+            h["chance"] = max(0, min(19, h["chance"] + x))
+            self.edit(h, "chance", h["chance"])
+
+    def edit(self, h, op, to):
+        self.send(op, step=h["start"], to=to, undo=not h.get("saved"))
+        h["saved"] = h["used"] = True
 
     def draw(self, screen):
         if self.fonts is None:
@@ -93,12 +164,12 @@ class Roll:
             p = off + c
             if 1 <= p <= long:
                 text(small, str(p), WHITE if p % 4 == 1 else DIM, (LEFT + c * PITCH + CELL // 2, 16))
-        for n, r in enumerate(rows[top:top + ROWS]):
-            y = TOP + n * PITCH
-            here = top + n == self.row
+        for n_row, r in enumerate(rows[top:top + ROWS]):
+            y = TOP + n_row * PITCH
+            here = top + n_row == self.row
             text(name, r["name"], WHITE if here else DIM, left=(8, y + CELL // 2))
-            on = {int(s): l for s, l in r["notes"].items()}
-            tails = {s + i for s, l in on.items() for i in range(1, l)}
+            on = {int(s): v for s, v in r["notes"].items()}
+            tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
             for c in range(COLS):
                 p = off + c
                 box = pygame.Rect(LEFT + c * PITCH, y, CELL, CELL)
@@ -107,11 +178,25 @@ class Roll:
                     text(big, "-" if p == 0 else "+", (0, 0, 0), box.center)
                 elif p <= r["len"]:
                     step = p - 1
-                    colour = (ON if step in on else TAIL if step in tails else
-                              PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF)
-                    pygame.draw.rect(screen, colour, box, border_radius=12)
-                    if step == r["at"] and (step in on or step in tails):
-                        pygame.draw.rect(screen, WHITE, box.inflate(-20, -20), border_radius=8)
+                    back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
+                    pygame.draw.rect(screen, back, box, border_radius=12)
+                    n = on.get(step) or tails.get(step)
+                    if n:                           # an outline, filled from the bottom as far as the velocity
+                        colour = ON if step in on else TAIL
+                        high = max(8, round(CELL * (n[1] or 127) / 127))
+                        screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL, high))
+                        pygame.draw.rect(screen, colour, box, border_radius=12)
+                        screen.set_clip(None)
+                        pygame.draw.rect(screen, colour, box, 4, border_radius=12)
+                        if step == r["at"]:
+                            pygame.draw.rect(screen, WHITE, box.inflate(-20, -20), 5, border_radius=8)
+                        h = self.hold_b
+                        asked = h and h["row"] == top + n_row and h["start"] == step
+                        if step in on and (n[2] or asked):          # the chance, small, on top of the fill
+                            img = small.render(n[3], True, WHITE)
+                            tag = img.get_rect(center=box.center)
+                            pygame.draw.rect(screen, (0, 0, 0), tag.inflate(10, 6), border_radius=6)
+                            screen.blit(img, tag)
                 if here and p == pos:
                     pygame.draw.rect(screen, WHITE, box.inflate(12, 12), 6, border_radius=18)
         wide = COLS * PITCH - 6                       # the thin bar: the whole row, and the part on screen

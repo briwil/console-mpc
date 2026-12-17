@@ -23,6 +23,8 @@ D-pad: on the instrument list it moves around the grid. On a drum sound page lef
 up/down changes it. The sequencer is a piano roll
 (a row per drum, or per note): the d-pad moves round it and A turns a step on or off. Each row has its own length:
 A on the - or + at its ends makes it shorter or longer; Select + A there sets every row to that length.
+On a note: hold A and press left/right to make it longer or shorter (synths; drum hits have no length). Hold B and
+press up/down for its velocity (how full the box is), left/right for its chance. A on a note takes it off.
 
 ## If it locks up
 

@@ -18,7 +18,7 @@ def turn(cc, up):
         send(0xBF, cc, 1 if up else 127)
 
 BUTTONS = {5: 3, 4: 51, 6: 86, 7: 50, 8: 40, 9: 43, 10: 41, 11: 42, 13: 85}   # A B X Y L1 R1 L2 R2 Start (R1 goes on through the instrument pages)
-A, SELECT, MENU = 5, 14, 12
+A, B, SELECT, MENU = 5, 4, 14, 12
 WHEEL, KNOB1 = 14, 71
 
 def note(num):
@@ -63,8 +63,18 @@ def button(b, down):
     if b == SELECT:
         shift = down
         send(0xBF, 49, 127 if down else 0)
-    elif down and b == A and roll.read():
-        roll.a(shift)                         # a note on / off, or a row shorter / longer
+    elif b == A and (roll.hold_a or (down and roll.read())):
+        if down:
+            roll.a_down(shift)                # a note on / off, or a row shorter / longer
+        elif roll.read():
+            roll.a_up()
+        else:
+            roll.hold_a = None
+    elif b == B and down and roll.read() and roll.b_down():
+        pass                                  # on a note: hold for velocity and chance
+    elif b == B and not down and roll.hold_b:
+        if roll.b_up():
+            press(BUTTONS[B])                 # a plain press still goes back
     elif down and b in BUTTONS:
         press(BUTTONS[b])
 
