@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <pthread.h>
@@ -73,9 +74,15 @@ static void *run(void *arg) {
             x = x > 1 ? 1 : x < -1 ? -1 : x; y = y > 1 ? 1 : y < -1 ? -1 : y;
             out[2 * i] = x * 32767; out[2 * i + 1] = y * 32767;
         }
+        static int blocks, errors, peak;
+        for (int i = 0; i < PERIOD * 2; i++) if (abs(out[i]) > peak) peak = abs(out[i]);
+        if (++blocks >= RATE / PERIOD * 5) {
+            if (peak || errors) fprintf(stderr, "brick audio: loudest %d of 32767, %d write errors\n", peak, errors);
+            blocks = errors = peak = 0;
+        }
         if (pcm) {
             long w = writei(pcm, out, PERIOD);
-            if (w < 0) recover(pcm, (int)w, 1);
+            if (w < 0) { errors++; recover(pcm, (int)w, 1); }
         } else {
             next.tv_nsec += 1000000000L / RATE * PERIOD;
             if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }

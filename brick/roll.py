@@ -6,6 +6,7 @@ import json
 import os
 import socket
 import sys
+import threading
 import time
 
 STATE, PORT = "/tmp/console-seq.json", 17902
@@ -73,6 +74,17 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
+    if c["op"] in ("preview", "drum"):                   # the sound page: hear it, or go to the next drum
+        if synth:
+            note = seq.row_note(seq.low + 4)
+            e.note_on(note, 100)
+            threading.Timer(0.3, e.note_off, (note,)).start()
+        elif e.drums:
+            if c["op"] == "drum":
+                T.seqp.lane = (T.seqp.lane + int(c["d"])) % e.drums.lanes
+                T.drum_voice = T.seqp.voice()
+            e.audition(T.seqp.lane, 100)
+        return
     if c.get("kind") != ("synth" if synth else "drum"):
         return
     rid, op = int(c["id"]), c["op"]

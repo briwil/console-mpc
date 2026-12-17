@@ -26,6 +26,15 @@ def note(num):
     send(0x9F, num, 0)
 
 cursor = {"knob": 0}
+preview = {"until": 0.0, "next": 0.0}         # the sound page: the drum repeats while you change a setting
+
+def ask(op, **more):
+    sock.sendto(json.dumps(dict(more, op=op)).encode(), ("127.0.0.1", 17902))
+
+def hear(now):
+    if now < preview["until"] and now >= preview["next"] and page() == "sound":
+        preview["next"] = now + 0.5
+        ask("preview")
 shift = False
 roll = rollview.Roll()                        # the sequencer page is drawn here, not by Console
 
@@ -71,6 +80,9 @@ def dpad(x, y):
         if roll.move(x, y) and roll.s["kind"] == "drum" and roll.row < 16:
             note(pad_note(roll.row))          # picks that drum (for the sound page) and plays it
         return
+    if shift and x and page() == "sound":     # Select + left / right: the next drum
+        ask("drum", d=x)
+        return
     where = "" if shift else page()
     if where in ("sound", "lfo"):             # left / right picks one of the 8 settings, up / down changes it
         full = settings()
@@ -80,6 +92,7 @@ def dpad(x, y):
             cursor["knob"] = full[(full.index(cursor["knob"]) + x) % len(full)]
         if y:
             turn(KNOB1 + cursor["knob"], y > 0)
+            preview["until"] = time.time() + 1.2
     elif where == "other":                    # the instrument picker (pictures side by side) and other menus
         if x or y:
             wheel(x > 0 if x else y < 0)
@@ -172,6 +185,7 @@ def main():
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held)
+        hear(time.time())
         if roll.read():
             roll.draw(screen)
             pygame.display.flip()
