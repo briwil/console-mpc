@@ -258,6 +258,7 @@ def run():
                 T = _transport()
                 continue
             hooked = hooked or nav.install()
+            T.engine.select_arms = True              # the picked track records (the Brick has no arm buttons)
             if data:
                 command(T, json.loads(data))
                 sock.setblocking(False)              # everything else already waiting, before writing it out once

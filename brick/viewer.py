@@ -1,5 +1,6 @@
 """The Brick's screen and buttons for Console (the real pygame; Console itself runs beside it)."""
 import json, os, socket, sys, time
+from xml.etree import ElementTree
 import numpy as np
 import pygame
 import rollview
@@ -59,10 +60,63 @@ def log(*what):                              # the last session's presses, for f
     except OSError:
         pass
 
+# Console's own keys (controller numbers) for the tape's buttons
+CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58, 86, 50
+Y, X, START = 7, 6, 13
+TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, CUT), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
+held_keys = {}                                # a tape button being held: cut and copy can take several pieces
+r3 = [None]                                   # R3's button number on this device
+
+def plain(cc, down=None):
+    """A Console key without its shift, whether or not Select is held. down None: a press and let go."""
+    if shift:
+        send(0xBF, 49, 0)
+    for value in ((127, 0) if down is None else (127 if down else 0,)):
+        send(0xBF, cc, value)
+    if shift:
+        send(0xBF, 49, 127)
+
+def find_r3(name, files=("/userdata/system/configs/emulationstation/es_input.cfg",
+                         "/usr/share/emulationstation/es_input.cfg")):
+    """R3's number for the controller called name, from the Brick's own button settings."""
+    for path in files:
+        try:
+            for pad in ElementTree.parse(path).getroot().iter("inputConfig"):
+                if pad.get("deviceName") != name:
+                    continue
+                for i in pad.iter("input"):
+                    n = int(i.get("id", -1))
+                    if i.get("name") == "r3" and i.get("type") == "button" and n not in (A, B, X, Y, START, SELECT, MENU, *NAV):
+                        return n
+        except (OSError, ValueError, ElementTree.ParseError):
+            pass
+    return None
+
+def on_tape():
+    return page() in ("tape", "focus") and not inputs.read()
+
 def button(b, down):
     global shift
     if down:
         log("button", b)
+    if not down and b in held_keys:           # a tape button let go (wherever we are by now)
+        cc = held_keys.pop(b)
+        if cc:
+            plain(cc, False)
+        return
+    if b == r3[0]:                            # R3: the project menu, from anywhere
+        if down:
+            plain(PROJECT)
+        return
+    if down and b in TAPE and on_tape():
+        cc = TAPE[b][1 if shift else 0]
+        hold = cc in (CUT, COPY)              # (these act when let go: hold one and press left / right to take more)
+        held_keys[b] = cc if hold else None
+        plain(cc, True if hold else None)
+        return
+    if down and b == Y:                       # elsewhere Y is the project menu, with or without Select
+        plain(PROJECT)
+        return
     if b in NAV:
         if down:
             roll.hold_a = roll.hold_b = None
@@ -131,8 +185,8 @@ def dpad(x, y, repeat=False):
             wheel(x > 0 if x else y < 0)
     elif where in ("tape", "focus"):          # the tape: left / right moves the head, up / down picks a track
         if x:
-            press(63 if x > 0 else 62)
-        if y:
+            plain(63 if x > 0 else 62)
+        if y and not held_keys:
             ask("track", d=-y)
     elif where == "make":                     # the instruments: 4 across, 2 down
         if x:
@@ -206,6 +260,8 @@ def main():
     pygame.font.init()
     end = time.time() + float(os.environ.get("BRICK_SECONDS", "1e9"))
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    r3[0] = next((n for n in (find_r3(p.get_name()) for p in pads) if n is not None), None)
+    log("R3 is button", r3[0])
     log("start: controllers", [(p.get_name(), p.get_numbuttons(), p.get_numhats(), p.get_numaxes()) for p in pads])
     held, again = (0, 0), 0.0
     shown, redraw = None, 0.0

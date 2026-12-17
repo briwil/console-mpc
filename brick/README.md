@@ -16,6 +16,9 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | A / B | choose / back to the instrument list |
 | Start | play, stop |
 | Tape: left / right, up / down | move the tape head, pick a track |
+| Tape: A / B / X / Y | splice (again on a join: rejoin) / copy / cut / drop; hold B or X and press left / right for several pieces |
+| Tape: Select + A / B / Start | loop on/off / undo / record |
+| R3 (or Y away from the tape, Select + Y on it) | project menu |
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
 | Sequencer: Select + left / right | previous / next pattern |
 | Sequencer: Select + up | copy the pattern into the next empty one |
