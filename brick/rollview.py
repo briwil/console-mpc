@@ -24,6 +24,9 @@ class Roll:
     def read(self):
         """True while the sequencer is the page up."""
         try:
+            with open("/tmp/console-wide") as fh:        # only while Console says the sequencer is up: a file
+                if fh.read() != "seq":                   # left over from the last run is not shown
+                    raise ValueError
             with open(STATE) as fh:
                 self.s = json.load(fh)
         except (OSError, ValueError):

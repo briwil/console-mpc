@@ -138,10 +138,18 @@ def main():
     pygame.font.init()
     end = time.time() + float(os.environ.get("BRICK_SECONDS", "1e9"))
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    log("start: controllers", [(p.get_name(), p.get_numbuttons(), p.get_numhats(), p.get_numaxes()) for p in pads])
     held, again = (0, 0), 0.0
     stick = [0, 0]                            # the d-pad when the Brick reports it as a stick
     while time.time() < end:
         for e in pygame.event.get():
+            if e.type == pygame.JOYDEVICEADDED:          # (a controller that turns up after the start)
+                pads.append(pygame.joystick.Joystick(e.device_index))
+                log("controller added", pads[-1].get_name())
+            elif e.type == pygame.JOYDEVICEREMOVED:
+                log("controller removed")
+            elif e.type == pygame.JOYAXISMOTION and e.axis >= 2 and abs(e.value) > 0.5:
+                log("axis", e.axis, round(e.value, 1))
             if e.type == pygame.JOYBUTTONDOWN:
                 if e.button == MENU:
                     return

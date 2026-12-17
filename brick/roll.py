@@ -140,6 +140,10 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, last = None, None
+    try:
+        os.remove(STATE)                             # (left from the last run)
+    except OSError:
+        pass
     while True:
         try:
             data = sock.recv(2000)
