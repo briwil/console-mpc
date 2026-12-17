@@ -124,6 +124,16 @@ def write(path, data, last):
 _resized = [0.0, None]            # when a row was last made longer or shorter, and in which pattern
 
 
+def hear(T, synth, rid):
+    """The note just put on, so you hear what you laid down."""
+    e = T.engine
+    if synth:
+        e.note_on(rid, 100)
+        threading.Timer(0.3, e.note_off, (rid,)).start()
+    else:
+        e.audition(rid, 100)
+
+
 def command(T, c):
     e = T.engine
     seq = e.seq
@@ -163,11 +173,13 @@ def command(T, c):
                 seq.toggle(start, rid)
             elif seq.toggle(step, rid):
                 seq.note(step, rid).vel = NEW_VEL
+                hear(T, synth, rid)
         elif seq.toggle(rid, step):                          # a new note: full velocity, always plays
             import sequencer
             st = seq.step(rid, step)
             st.vel, st.chance = NEW_VEL, 0
             sequencer.forget_chance(st.comp)
+            hear(T, synth, rid)
     elif op in ("length", "vel", "chance"):                  # one note, set to the value the viewer shows
         import sequencer
         step, value = int(c["step"]), int(c["to"])

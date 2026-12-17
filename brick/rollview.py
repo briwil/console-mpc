@@ -25,6 +25,7 @@ def draw_top_bar(screen):
         screen.blit(pygame.transform.scale(pygame.image.frombuffer(bar, (320, 9), "RGB"), (1024, 29)), (0, 0))
 ROWS, COLS = 8, 10                      # what fits on the screen (the - and + count as columns)
 LEFT, TOP, PITCH, CELL = 120, 34, 90, 84
+SMALL = 12, 15, 30, 60, 56              # a synth's grid: rows, columns, top, pitch, cell (two thirds the size: more notes)
 WHITE, DIM, ON, TAIL, BEAT, OFF, PILL, PLAY = ((255, 255, 255), (143, 166, 124), (168, 198, 144), (112, 140, 90),
                                                (52, 66, 31), (34, 43, 22), (232, 185, 35), (110, 130, 80))
 
@@ -167,13 +168,17 @@ class Roll:
 
     def draw(self, screen):
         if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72)]
-        small, name, big = self.fonts
+            self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48)]
+        synth = self.s["kind"] == "synth"
+        ROWS_, COLS_, TOP_, PITCH_, CELL_ = SMALL if synth else (ROWS, COLS, TOP, PITCH, CELL)
+        small, name, big, tiny, mid = self.fonts
+        if synth:
+            big = mid
         rows = self.s["rows"]
         pos = self.at()
         long = max(r["len"] for r in rows)
-        off = max(0, min(pos - 4, long + 2 - COLS))
-        top = max(0, min(self.row - 3, len(rows) - ROWS))
+        off = max(0, min(pos - (COLS_ // 2 - 1), long + 2 - COLS_))
+        top = max(0, min(self.row - (ROWS_ // 2 - 1), len(rows) - ROWS_))
         screen.fill((0, 0, 0))
 
         def text(font, words, colour, centre=None, left=None):
@@ -186,21 +191,21 @@ class Roll:
         if queued is not None and queued != self.s["pattern"]:       # (playing: the next one starts when this ends)
             which += " > %d" % (queued + 1)
         text(name, which, PILL, left=(8, 16))
-        for c in range(COLS):
+        for c in range(COLS_):
             p = off + c
             if 1 <= p <= long:
-                text(small, str(p), WHITE if p % 4 == 1 else DIM, (LEFT + c * PITCH + CELL // 2, 16))
-        for n_row, r in enumerate(rows[top:top + ROWS]):
-            y = TOP + n_row * PITCH
+                text(small, str(p), WHITE if p % 4 == 1 else DIM, (LEFT + c * PITCH_ + CELL_ // 2, 16))
+        for n_row, r in enumerate(rows[top:top + ROWS_]):
+            y = TOP_ + n_row * PITCH_
             here = top + n_row == self.row
-            text(name, r["name"], WHITE if here else DIM, left=(8, y + CELL // 2))
+            text(name, r["name"], WHITE if here else DIM, left=(8, y + CELL_ // 2))
             on = {int(s): v for s, v in r["notes"].items()}
             tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
-            for c in range(COLS):
+            for c in range(COLS_):
                 p = off + c
-                box = pygame.Rect(LEFT + c * PITCH, y, CELL, CELL)
+                box = pygame.Rect(LEFT + c * PITCH_, y, CELL_, CELL_)
                 if p == 0 or p == r["len"] + 1:
-                    pygame.draw.rect(screen, PILL, box, border_radius=22)
+                    pygame.draw.rect(screen, PILL, box, border_radius=CELL_ // 4)
                     text(big, "-" if p == 0 else "+", (0, 0, 0), box.center)
                 elif p <= r["len"]:
                     step = p - 1
@@ -209,28 +214,28 @@ class Roll:
                     n = on.get(step) or tails.get(step)
                     if n:                           # an outline, filled from the bottom as far as the velocity
                         colour = ON if step in on else TAIL
-                        high = max(8, round(CELL * (n[1] or 127) / 127))
-                        screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL, high))
+                        high = max(8, round(CELL_ * (n[1] or 127) / 127))
+                        screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
                         pygame.draw.rect(screen, colour, box, border_radius=12)
                         screen.set_clip(None)
                         pygame.draw.rect(screen, colour, box, 4, border_radius=12)
                         if step == r["at"]:
-                            pygame.draw.rect(screen, WHITE, box.inflate(-20, -20), 5, border_radius=8)
+                            pygame.draw.rect(screen, WHITE, box.inflate(-CELL_ // 4, -CELL_ // 4), 5, border_radius=8)
                         h = self.hold_b
                         asked = h and h["row"] == top + n_row and h["start"] == step
                         if step in on and (n[2] or asked):          # the chance, small, on top of the fill
-                            img = small.render(n[3], True, WHITE)
+                            img = (tiny if synth else small).render(n[3], True, WHITE)
                             tag = img.get_rect(center=box.center)
-                            pygame.draw.rect(screen, (0, 0, 0), tag.inflate(10, 6), border_radius=6)
+                            pygame.draw.rect(screen, (0, 0, 0), tag.inflate(*((4, 4) if synth else (10, 6))), border_radius=6)
                             screen.blit(img, tag)
                 if here and p == pos:
-                    pygame.draw.rect(screen, WHITE, box.inflate(12, 12), 6, border_radius=18)
-        wide = COLS * PITCH - 6                       # the thin bar: the whole row, and the part on screen
+                    pygame.draw.rect(screen, WHITE, box.inflate(*((8, 8) if synth else (12, 12))), 5 if synth else 6, border_radius=14 if synth else 18)
+        wide = COLS_ * PITCH_ - (PITCH_ - CELL_)                       # the thin bar: the whole row, and the part on screen
         each = wide / long
         for p in range(long):
             pygame.draw.rect(screen, (86, 112, 58) if p < rows[self.row]["len"] else OFF,
                              (LEFT + int(p * each), 756, max(1, int(each) - 6), 6))
-        first, last = max(1, off), min(long, off + COLS - 1)
+        first, last = max(1, off), min(long, off + COLS_ - 1)
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, 750,
                                          int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
 
