@@ -394,6 +394,20 @@ def command(T, c):
     e.seq_changed()
 
 
+def _no_grow(sp):
+    """The setting being changed stays its own size, with nothing moving: it is just the white one. (Console grows it
+    and pushes the others aside, which is many frames of drawing on the Brick.)"""
+    grid = sp.grid
+
+    def flat(nat, key, top, title, items, active, now, *more, **kw):
+        if active is not None:
+            items = [(a, b, 1.0 if i == active else 0.25) for i, (a, b, _idle) in enumerate(items)]
+        grid(nat, key, top, title, items, None, now, *more, **kw)
+
+    sp.grid = flat
+    sp.TAU = sp.TAU_BACK = 0.001
+
+
 def _sound_page():
     """The sound, LFO, mixer and effect pages on the Brick: the first setting is top left (the MPC starts bottom left, like its pads), and
     which of the 8 places hold a setting is written out so the selector can skip the blank ones."""
@@ -433,7 +447,7 @@ def _sound_page():
     fx.draw_lfo = turned_over(fx.draw_lfo)
     sp.draw_mixer = turned_over(sp.draw_mixer)       # the mixer, reverb, delay and song inserts: the same way
     fx.draw_fx = turned_over(fx.draw_fx)
-    sp.TAU, sp.TAU_BACK = 0.02, 0.012                # the setting being changed grows and shrinks back sooner
+    _no_grow(sp)
     sp._brick = True
 
 
@@ -494,6 +508,9 @@ def run():
             hooked = hooked or nav.install()
             if getattr(T, "presets", None) is not None:
                 envpage.presets_aside(type(T.presets))
+            nav.keep_notes(type(T.engine))
+            if "knobgate" in sys.modules:
+                nav.one_press(sys.modules["knobgate"])
             _simian_labels(T)
             instrument(T)
             T.engine.select_arms = not T.engine.arm_extra    # tracks armed: only those record; none: the picked one

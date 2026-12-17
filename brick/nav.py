@@ -177,6 +177,61 @@ def song(T, c):
             sg.change(int(c["col"]), int(c["d"]))
 
 
+def _has_notes(seq):
+    return any(p.notes if hasattr(p, "notes") else not p.empty() for p in seq.patterns)
+
+
+def _without_settings(data):
+    """A song's patterns without step locks, automation and LFOs: those name the settings of one instrument."""
+    for pattern in data.get("patterns", []):
+        pattern.pop("auto", None)
+        pattern.pop("lfos", None)
+        for lane in pattern["lanes"] if data.get("kind") != "notes" else []:
+            for step in lane.get("steps", {}).values():
+                step[4] = {}
+        for at in pattern.get("notes", {}).values() if data.get("kind") == "notes" else []:
+            for note in at.values():
+                note[4] = {}
+    return data
+
+
+def keep_notes(cls):
+    """Swapping a slot's instrument keeps what is in its sequencer: Console keeps patterns with the instrument, so the
+    new one started empty. Drums to drums and synth to synth (a drum pattern means nothing to a synth, or back: those
+    stay with their instrument and return with it)."""
+    if getattr(cls, "_brick_notes", False):
+        return
+    set_slot = cls.set_slot
+
+    def keeping(self, i, machine):
+        old = self.slots[i] if 0 <= i < len(self.slots) else None
+        if (old and machine and machine != old and old in self.seqs and self.drums and self.slot_of(machine) is None
+                and self.is_synth(old) == self.is_synth(machine) and self.drums.get(machine) is not None
+                and _has_notes(self.seqs[old])):
+            playing = self.seqs[old]
+            notes = _without_settings(playing.to_json())
+            mine = self.seqs.get(machine)
+            # one that already has these very notes (swapped back to it) keeps its own, step locks and all
+            if mine is None or _without_settings(mine.to_json())["patterns"] != notes["patterns"]:
+                mine = self._new_seq(machine, notes)
+            mine.anchor = playing.anchor
+            with self.lock:
+                self.seqs[machine] = mine
+        return set_slot(self, i, machine)
+
+    cls.set_slot, cls._brick_notes = keeping, True
+
+
+def one_press(knobgate):
+    """A list setting (LFO destination, wave, a mode) waits for 5 knob clicks, and one d-pad press sends 4 (what a
+    number takes per step), so the first press did nothing. Here a press is always one choice."""
+    if getattr(knobgate, "_brick", False):
+        return
+    gate = knobgate.gate
+    knobgate.gate = lambda key, delta, shift=False, clicks=None: gate(key, delta, shift, min(clicks or 4, 4))
+    knobgate._brick = True
+
+
 def install():
     """Hooks into Console's button handling, once it is running. True when done."""
     board = next((o for o in gc.get_objects() if type(o).__name__ == "MoveBoard"), None)

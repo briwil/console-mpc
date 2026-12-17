@@ -32,11 +32,45 @@ WHITE, DIM, ON, TAIL, BEAT, OFF, PILL, PLAY = ((255, 255, 255), (143, 166, 124),
                                                (52, 66, 31), (34, 43, 22), (232, 185, 35), (110, 130, 80))
 
 
+LESS, MORE = 101, 102          # the cursor on a row's - or +: they stand together at the right and never scroll away
+
+
+def step_right(pos, x, length):
+    """Left / right along a row: its steps, then - and +."""
+    where = list(range(1, length + 1)) + [LESS, MORE]
+    at = where.index(pos) if pos in where else length - 1
+    return where[max(0, min(len(where) - 1, at + x))]
+
+
+def fit(left, cols, pitch, cell):
+    """The grid drawn a touch narrower, to leave room for the end mark: (pitch, cell, the mark's width)."""
+    mark, gap = cell // 4, pitch - cell
+    pitch = (1022 - left - mark - cell) // cols
+    return pitch, pitch - gap, mark
+
+
+def end_mark(screen, x, y, mark, cell):
+    """The thin yellow bar where a row ends."""
+    pygame.draw.rect(screen, PILL, (x - 1, y, mark - 4, cell), border_radius=(mark - 4) // 2)
+
+
+def ends(screen, font, x, y, cell, here):
+    """A row's - and +, half a step wide each (here: LESS or MORE when the cursor is on one)."""
+    half = (cell - 6) // 2
+    for n, (which, sign) in enumerate(((LESS, "-"), (MORE, "+"))):
+        box = pygame.Rect(x + n * (half + 6), y, half, cell)
+        pygame.draw.rect(screen, PILL, box, border_radius=half // 3)
+        img = font.render(sign, True, (0, 0, 0))
+        screen.blit(img, img.get_rect(center=box.center))
+        if here == which:
+            pygame.draw.rect(screen, WHITE, box.inflate(10, 10), 5, border_radius=half // 3 + 4)
+
+
 class Roll:
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s = None                   # what Console last wrote
-        self.row = self.pos = 0         # pos 0: the -; 1-64: the steps; past the row's end: the +
+        self.row = self.pos = 0         # pos 1-64: the steps; LESS / MORE: the row's - and +
         self.key = self.pattern = self.on_id = None
         self.fonts = None
         self.hold_a = self.hold_b = self.hold_x = None     # the note a held A, B or X is working on
@@ -68,8 +102,8 @@ class Roll:
         return bool(self.s["rows"])
 
     def at(self):
-        """The column the cursor shows in: a shorter row stops it at its +."""
-        return min(self.pos, self.s["rows"][self.row]["len"] + 1)
+        """Where the cursor shows: a shorter row stops it at its last step."""
+        return self.pos if self.pos >= LESS else max(1, min(self.pos, self.s["rows"][self.row]["len"]))
 
     def send(self, op, **more):
         r = self.s["rows"][self.row]
@@ -88,7 +122,7 @@ class Roll:
             self.shape(x, y)
             return False
         if x:
-            self.pos = max(0, min(self.s["rows"][self.row]["len"] + 1, self.at() + x))
+            self.pos = step_right(self.at(), x, self.s["rows"][self.row]["len"])
         if y:
             before = self.row
             self.row = max(0, min(len(self.s["rows"]) - 1, self.row - y))
@@ -116,11 +150,8 @@ class Roll:
         On a note: held with left / right it changes length; let go without that and the note comes off."""
         r = self.s["rows"][self.row]
         pos = self.at()
-        if pos == 0:
-            self.send("len", d=-1, all=every)
-        elif pos == r["len"] + 1:
-            self.send("len", d=1, all=every)
-            self.pos = min(65, pos + 1)         # (stay on the +)
+        if pos >= LESS:
+            self.send("len", d=1 if pos == MORE else -1, all=every)
         else:
             found = self.note_here()
             if found:
@@ -204,7 +235,10 @@ class Roll:
         rows = self.s["rows"]
         pos = self.at()
         long = max(r["len"] for r in rows)
-        off = max(0, min(pos - (COLS_ // 2 - 1), long + 2 - COLS_))
+        cols = COLS_ - 1                        # (the last place is for - and +)
+        PITCH_, CELL_, mark = fit(LEFT, cols, PITCH_, CELL_)
+        here_step = rows[self.row]["len"] if pos >= LESS else pos
+        off = max(0, min(here_step - cols // 2, long - cols))
         top = max(0, min(self.row - (ROWS_ // 2 - 1), len(rows) - ROWS_))
         screen.fill((0, 0, 0))
 
@@ -218,9 +252,9 @@ class Roll:
         if queued is not None and queued != self.s["pattern"]:       # (playing: the next one starts when this ends)
             which += " > %d" % (queued + 1)
         text(name, which, PILL, left=(8, 16))
-        for c in range(COLS_):
-            p = off + c
-            if 1 <= p <= long:
+        for c in range(cols):
+            p = off + c + 1
+            if p <= long:
                 text(small, str(p), WHITE if p % 4 == 1 else DIM, (LEFT + c * PITCH_ + CELL_ // 2, 16))
         for n_row, r in enumerate(rows[top:top + ROWS_]):
             y = TOP_ + n_row * PITCH_
@@ -240,13 +274,13 @@ class Roll:
                             del on[s]
                     on[h["to"]] = [size, h["vel"], h["chance"], h.get("text", "")]
             tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
-            for c in range(COLS_):
-                p = off + c
+            ends(screen, big, LEFT + cols * PITCH_ + mark, y, CELL_, pos if here else None)
+            if 0 <= r["len"] - off <= cols:
+                end_mark(screen, LEFT + (r["len"] - off) * PITCH_, y, mark, CELL_)
+            for c in range(cols):
+                p = off + c + 1
                 box = pygame.Rect(LEFT + c * PITCH_, y, CELL_, CELL_)
-                if p == 0 or p == r["len"] + 1:
-                    pygame.draw.rect(screen, PILL, box, border_radius=CELL_ // 4)
-                    text(big, "-" if p == 0 else "+", (0, 0, 0), box.center)
-                elif p <= r["len"]:
+                if p <= r["len"]:
                     step = p - 1
                     back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
                     pygame.draw.rect(screen, back, box, border_radius=12)
@@ -275,7 +309,7 @@ class Roll:
         for p in range(long):
             pygame.draw.rect(screen, (86, 112, 58) if p < rows[self.row]["len"] else OFF,
                              (LEFT + int(p * each), 756, max(1, int(each) - 6), 6))
-        first, last = max(1, off), min(long, off + COLS_ - 1)
+        first, last = off + 1, min(long, off + cols)
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, 750,
                                          int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
 
@@ -313,7 +347,9 @@ class Auto:
         return self.s["rows"][self.row] if self.row < len(self.s["rows"]) else None
 
     def at(self):
-        return min(self.pos, self.lane()["len"] + 1) if self.lane() else self.pos
+        if not self.lane() or self.pos >= LESS:
+            return self.pos
+        return max(1, min(self.pos, self.lane()["len"]))
 
     def send(self, op, id_, **more):
         msg = dict(more, op=op, id=id_, kind=self.s["kind"], page="auto")
@@ -341,9 +377,8 @@ class Auto:
                     self.send("paint", h["id"], step=h["step"], to=to, undo=not h["used"])
                     h["step"], h["used"], self.pos = to, True, to + 1
             return
-        if x:
-            end = self.lane()["len"] + 1 if self.lane() else 1
-            self.pos = max(0, min(end, self.at() + x))
+        if x and self.lane():
+            self.pos = step_right(self.at(), x, self.lane()["len"])
         if y:
             self.row = max(0, min(len(self.s["rows"]), self.row - y))
 
@@ -365,11 +400,8 @@ class Auto:
                 self.pick = 0
             return
         pos = self.at()
-        if pos in (0, r["len"] + 1):
-            d = -1 if pos == 0 else 1
-            self.send("len", r["id"], d=d, all=every)
-            if d > 0:
-                self.pos = min(65, pos + 1)
+        if pos >= LESS:
+            self.send("len", r["id"], d=1 if pos == MORE else -1, all=every)
             return
         step = pos - 1
         have = str(step) in r["steps"]
@@ -421,7 +453,10 @@ class Auto:
         rows_, cols, left, top_, pitch, cell = self.ROWS, self.COLS, self.LEFT, 34, 90, 84
         pos = self.at()
         long = max([r["len"] for r in rows] or [16])
-        off = max(0, min(pos - (cols // 2 - 1), long + 2 - cols))
+        cols -= 1                               # (the last place is for - and +)
+        pitch, cell, mark = fit(left, cols, pitch, cell)
+        here_step = self.lane()["len"] if pos >= LESS and self.lane() else min(pos, long)
+        off = max(0, min(here_step - cols // 2, long - cols))
         top = max(0, min(self.row - (rows_ // 2 - 1), len(rows) + 1 - rows_))
         head = "P%d" % (s["pattern"] + 1)
         if s["queued"] is not None and s["queued"] != s["pattern"]:
@@ -433,8 +468,8 @@ class Auto:
             head += "   " + r["steps"][str(pos - 1)][1]
         text(name, head, PILL, left=(8, 16), most=left - 14)
         for c in range(cols):
-            p = off + c
-            if rows and 1 <= p <= long:
+            p = off + c + 1
+            if rows and p <= long:
                 text(small, str(p), WHITE if p % 4 == 1 else DIM, (left + c * pitch + cell // 2, 16))
         for n_row in range(min(rows_, len(rows) + 1 - top)):
             y = top_ + n_row * pitch
@@ -448,13 +483,13 @@ class Auto:
                 continue
             r = rows[top + n_row]
             text(name, r["name"], WHITE if here else DIM, left=(8, y + cell // 2), most=left - 14)
+            ends(screen, big, left + cols * pitch + mark, y, cell, pos if here else None)
+            if 0 <= r["len"] - off <= cols:
+                end_mark(screen, left + (r["len"] - off) * pitch, y, mark, cell)
             for c in range(cols):
-                p = off + c
+                p = off + c + 1
                 box = pygame.Rect(left + c * pitch, y, cell, cell)
-                if p == 0 or p == r["len"] + 1:
-                    pygame.draw.rect(screen, PILL, box, border_radius=cell // 4)
-                    text(big, "-" if p == 0 else "+", (0, 0, 0), box.center)
-                elif p <= r["len"]:
+                if p <= r["len"]:
                     step = p - 1
                     back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
                     pygame.draw.rect(screen, back, box, border_radius=12)
