@@ -280,6 +280,205 @@ class Roll:
                                          int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
 
 
+class Auto:
+    """The automation page: the piano roll's look, a row per automated setting, a step filled as high as its value.
+    The row under the last one adds a setting from a list."""
+    ROWS, COLS, LEFT = 8, 9, 210
+
+    def __init__(self, roll):
+        self.sock, self.s, self.text, self.fonts = roll.sock, None, "", None
+        self.row, self.pos, self.key = 0, 1, None
+        self.hold = None                 # the step a held A is working on
+        self.pick = None                 # the list's cursor while it is up
+        self.sure = None                 # the row Select + X was pressed on once
+
+    def read(self):
+        try:
+            with open("/tmp/console-wide") as fh:
+                if fh.read() != "auto":
+                    raise ValueError
+            with open("/tmp/console-auto.json") as fh:
+                self.text = fh.read()
+            self.s = json.loads(self.text)
+        except (OSError, ValueError):
+            self.s = None
+            return False
+        if (self.s["kind"], self.s["slot"]) != self.key:
+            self.key = (self.s["kind"], self.s["slot"])
+            self.row, self.pos, self.pick, self.hold, self.sure = 0, 1, None, None, None
+        self.row = max(0, min(len(self.s["rows"]), self.row))
+        return True
+
+    def lane(self):
+        return self.s["rows"][self.row] if self.row < len(self.s["rows"]) else None
+
+    def at(self):
+        return min(self.pos, self.lane()["len"] + 1) if self.lane() else self.pos
+
+    def send(self, op, id_, **more):
+        msg = dict(more, op=op, id=id_, kind=self.s["kind"], page="auto")
+        self.sock.sendto(json.dumps(msg).encode(), ("127.0.0.1", 17902))
+
+    def drum(self, way):
+        self.sock.sendto(json.dumps({"op": "drum", "d": way}).encode(), ("127.0.0.1", 17902))
+
+    def move(self, x, y):
+        self.sure = None
+        if self.pick is not None:                    # the list: up / down picks, left / right is the drum
+            if y:
+                self.pick = max(0, min(len(self.s["choices"]) - 1, self.pick - y))
+            elif x and self.s["kind"] == "drum":
+                self.drum(x)
+            return
+        h = self.hold
+        if h:                                        # A held: up / down the value, left / right carries it on
+            if y:
+                self.send("turn", h["id"], step=h["step"], d=y, undo=not h["used"])
+                h["used"] = True
+            elif x:
+                to = max(0, min(self.lane()["len"] - 1, h["step"] + x))
+                if to != h["step"]:
+                    self.send("paint", h["id"], step=h["step"], to=to, undo=not h["used"])
+                    h["step"], h["used"], self.pos = to, True, to + 1
+            return
+        if x:
+            end = self.lane()["len"] + 1 if self.lane() else 1
+            self.pos = max(0, min(end, self.at() + x))
+        if y:
+            self.row = max(0, min(len(self.s["rows"]), self.row - y))
+
+    def a(self, down, every):
+        if not down:
+            h, self.hold = self.hold, None
+            if h and h["take_off"] and not h["used"]:
+                self.send("off", h["id"], step=h["step"])
+            return
+        self.sure = None
+        if self.pick is not None:
+            if self.pick < len(self.s["choices"]):
+                self.send("new", self.s["choices"][self.pick][0])
+                self.pick, self.pos = None, 1
+            return
+        r = self.lane()
+        if r is None:                                # the + SETTING row: the list
+            if self.s["choices"]:
+                self.pick = 0
+            return
+        pos = self.at()
+        if pos in (0, r["len"] + 1):
+            d = -1 if pos == 0 else 1
+            self.send("len", r["id"], d=d, all=every)
+            if d > 0:
+                self.pos = min(65, pos + 1)
+            return
+        step = pos - 1
+        have = str(step) in r["steps"]
+        if not have:
+            self.send("on", r["id"], step=step)
+        self.hold = {"id": r["id"], "step": step, "take_off": have, "used": False}
+
+    def back(self):
+        """B: out of the list. False when there is no list up."""
+        was, self.pick, self.sure = self.pick is not None, None, None
+        return was
+
+    def drop(self):
+        """Select + X, twice: the row goes."""
+        r = self.lane()
+        if r is None or self.pick is not None:
+            return
+        if self.sure == r["id"]:
+            self.send("drop", r["id"])
+            self.sure = None
+        else:
+            self.sure = r["id"]
+
+    def draw(self, screen):
+        if self.fonts is None:
+            self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 56, 36)]
+        small, name, big, mid = self.fonts
+        s, rows = self.s, self.s["rows"]
+        screen.fill((0, 0, 0))
+
+        def text(font, words, colour, centre=None, left=None, most=None):
+            img = font.render(words, True, colour)
+            if most and img.get_width() > most:
+                img = pygame.transform.smoothscale(img, (most, img.get_height()))
+            screen.blit(img, img.get_rect(center=centre) if centre else img.get_rect(midleft=left))
+
+        if self.pick is not None:                    # the settings that can be added
+            choices = s["choices"]
+            pick = max(0, min(len(choices) - 1, self.pick))
+            if s["drum"]:
+                text(mid, "<  %s  >" % s["drum"], PILL, centre=(512, 34))
+            first = max(0, min(pick - 5, len(choices) - 11))
+            for n, (_p, words) in enumerate(choices[first:first + 11]):
+                box = pygame.Rect(152, 70 + n * 62, 720, 56)
+                here = first + n == pick
+                pygame.draw.rect(screen, ON if here else OFF, box, border_radius=12)
+                text(mid, words, (0, 0, 0) if here else WHITE, centre=box.center)
+            return
+        rows_, cols, left, top_, pitch, cell = self.ROWS, self.COLS, self.LEFT, 34, 90, 84
+        pos = self.at()
+        long = max([r["len"] for r in rows] or [16])
+        off = max(0, min(pos - (cols // 2 - 1), long + 2 - cols))
+        top = max(0, min(self.row - (rows_ // 2 - 1), len(rows) + 1 - rows_))
+        head = "P%d" % (s["pattern"] + 1)
+        if s["queued"] is not None and s["queued"] != s["pattern"]:
+            head += " > %d" % (s["queued"] + 1)
+        r = self.lane()
+        if r and self.sure == r["id"]:
+            head = "REMOVE? AGAIN"
+        elif r and str(pos - 1) in r["steps"]:
+            head += "   " + r["steps"][str(pos - 1)][1]
+        text(name, head, PILL, left=(8, 16), most=left - 14)
+        for c in range(cols):
+            p = off + c
+            if rows and 1 <= p <= long:
+                text(small, str(p), WHITE if p % 4 == 1 else DIM, (left + c * pitch + cell // 2, 16))
+        for n_row in range(min(rows_, len(rows) + 1 - top)):
+            y = top_ + n_row * pitch
+            here = top + n_row == self.row
+            if top + n_row == len(rows):
+                box = pygame.Rect(8, y, left - 20, cell)
+                pygame.draw.rect(screen, PILL, box, border_radius=20)
+                text(big, "+", (0, 0, 0), box.center)
+                if here:
+                    pygame.draw.rect(screen, WHITE, box.inflate(10, 10), 6, border_radius=24)
+                continue
+            r = rows[top + n_row]
+            text(name, r["name"], WHITE if here else DIM, left=(8, y + cell // 2), most=left - 14)
+            for c in range(cols):
+                p = off + c
+                box = pygame.Rect(left + c * pitch, y, cell, cell)
+                if p == 0 or p == r["len"] + 1:
+                    pygame.draw.rect(screen, PILL, box, border_radius=cell // 4)
+                    text(big, "-" if p == 0 else "+", (0, 0, 0), box.center)
+                elif p <= r["len"]:
+                    step = p - 1
+                    back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
+                    pygame.draw.rect(screen, back, box, border_radius=12)
+                    v = r["steps"].get(str(step))
+                    if v:                            # filled from the bottom as far as the value, which is written on it
+                        high = max(8, round(cell * v[0]))
+                        fill = pygame.Rect(box.x, box.bottom - high, cell, high)
+                        screen.set_clip(fill)
+                        pygame.draw.rect(screen, ON, box, border_radius=12)
+                        screen.set_clip(None)
+                        pygame.draw.rect(screen, ON, box, 4, border_radius=12)
+                        img = small.render(v[1], True, ON)
+                        if img.get_width() > cell - 8:
+                            img = pygame.transform.smoothscale(img, (cell - 8, img.get_height()))
+                        tag = img.get_rect(center=box.center)
+                        screen.blit(img, tag)
+                        screen.set_clip(fill)
+                        dark = small.render(v[1], True, (0, 0, 0))
+                        screen.blit(pygame.transform.smoothscale(dark, img.get_size()), tag)
+                        screen.set_clip(None)
+                if here and p == pos:
+                    pygame.draw.rect(screen, WHITE, box.inflate(12, 12), 6, border_radius=18)
+
+
 class Inputs:
     """The tape's third page: a line per track: mono / stereo, then what each side records. Up / down picks a track,
     left / right a box; A swaps mono / stereo; hold A + up / down changes an input."""

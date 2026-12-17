@@ -13,6 +13,7 @@ import time
 import nav
 
 STATE, PORT = "/tmp/console-seq.json", 17902
+AUTO = "/tmp/console-auto.json"       # written while the automation page is up
 SONG = "/tmp/console-song.json"       # written while the song page is up
 NEW_VEL = 127                   # a note put on here starts at full velocity
 
@@ -76,6 +77,112 @@ def state(T):
         for r in rows:
             r["at"] = _playhead(e, seq, synth, r["id"])
     return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows}
+
+
+def _auto_shown(T):
+    native = sys.modules.get("native")
+    return bool(T.seq_page and not T.fx_page and getattr(T, "auto_page", False) is True
+                and getattr(native, "WIDE", None) not in ("menu", "make", "song", "mixer", "fx", "lfo", "tape")
+                and T.engine.drums)
+
+
+def _owners(d, synth):
+    """{setting: the drums whose pages have it}, and every drum's settings in page order. A synth has one "drum"."""
+    voices = [0] if synth else [d.lane_voice[i] if i < len(getattr(d, "lane_voice", [])) else i for i in range(d.lanes)]
+    owners, mine = {}, []
+    for i, voice in enumerate(voices):
+        params = []
+        for _name, page in d.pages(voice):
+            for p in page:
+                if p is not None and p not in params and d.lockable(p):
+                    params.append(p)
+                    owners.setdefault(p, []).append(i)
+        mine.append(params)
+    return owners, mine
+
+
+def auto_state(T):
+    """The automation page: a row per automated setting, and the settings that can be added (for the drum picked)."""
+    import autom
+    e = T.engine
+    seq, d = e.seq, e.drums
+    synth = bool(T.synth_shown())
+    owners, mine = _owners(d, synth)
+    names = [] if synth else [str(x) for x in (getattr(d, "lane_names", None) or d.lane_short)]
+
+    def name(p, drum=None):
+        at = owners.get(p, [])
+        label = str(d.label(p))
+        if synth or not at or len(at) == len(mine):
+            return label
+        i = at[0] if drum is None else drum
+        return "%s %s" % (names[i] if i < len(names) else "L%d" % (i + 1), label)
+
+    rows = []
+    with seq.lock:
+        lanes = autom.lanes(seq.pattern)
+        for p in sorted(lanes):
+            ln = lanes[p]
+            at = -1
+            if e.playing:
+                _k, at = autom.position(seq, ln, e._heard_frame(), e.frames_per_beat())
+                at = -1 if at is None else at
+            steps = {i: [round(float(d.fraction(p, v)), 3), str(d.value_text(p, v))]
+                     for i, v in ln.steps.items() if i < ln.length}
+            rows.append({"id": p, "name": name(p), "len": ln.length, "steps": steps, "at": at})
+        drum = 0 if synth else max(0, min(len(mine) - 1, T.seqp.lane))
+        choices = [[p, name(p, drum)] for p in mine[drum] if p not in lanes]
+    return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued,
+            "drum": "" if synth else (names[drum] if drum < len(names) else ""), "rows": rows, "choices": choices}
+
+
+_auto_resized = [0.0]
+
+
+def auto_command(T, c):
+    import autom
+    import knobgate
+    e = T.engine
+    seq, d = e.seq, e.drums
+    op, p = c["op"], int(c["id"])
+    synth = bool(T.synth_shown())
+    with seq.lock:
+        lanes = autom.lanes(seq.pattern)
+        ln = lanes.get(p)
+        undo = c.get("undo", True)
+        if op == "len":
+            now = time.time()
+            undo, _auto_resized[0] = now - _auto_resized[0] > 1.5, now
+        if undo:
+            seq.snapshot()
+            lanes = autom.lanes(seq.pattern)
+            ln = lanes.get(p)
+        if op == "new":
+            if ln is None:
+                src = seq.pattern if synth else seq.lane(T.seqp.lane)
+                lanes[p] = autom.Lane(max(16, src.length), src.rate)
+        elif ln is None:
+            return
+        elif op == "drop":
+            del lanes[p]
+        elif op == "len":
+            for x in (lanes.values() if c.get("all") else [ln]):
+                if x is not ln:
+                    x.length = max(1, min(64, ln.length + int(c["d"])))
+            ln.length = max(1, min(64, ln.length + int(c["d"])))
+        else:
+            i = int(c["step"])
+            if op == "off":
+                ln.steps.pop(i, None)
+            elif op == "on":                            # the value of the step before it, else the setting as it is now
+                before = [k for k in ln.steps if k < i]
+                ln.steps[i] = ln.steps[max(before)] if before else int(d.get_param(p))
+            elif op == "turn" and i in ln.steps:
+                way = 1 if int(c["d"]) > 0 else -1
+                ln.steps[i] = int(d.stepped(p, ln.steps[i], way if knobgate.is_choice(d, p) else way * 8))
+            elif op == "paint" and i in ln.steps and 0 <= int(c["to"]) < ln.length:
+                ln.steps[int(c["to"])] = ln.steps[i]
+    e.seq_changed()
 
 
 def song_state(T):
@@ -193,6 +300,10 @@ def command(T, c):
             e.audition(T.seqp.lane, 100)
         return
     if c.get("kind") != ("synth" if synth else "drum"):
+        return
+    if c.get("page") == "auto":
+        if e.drums:
+            auto_command(T, c)
         return
     rid, op = int(c["id"]), c["op"]
     if op == "move":
@@ -313,7 +424,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, nav.INPUTS: None, SONG: None}
+    shown = {STATE: None, AUTO: None, nav.INPUTS: None, SONG: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -347,6 +458,7 @@ def run():
             shown[nav.INPUTS] = write(nav.INPUTS, None if rows is None else rows,
                                       shown[nav.INPUTS])
             shown[SONG] = write(SONG, song_state(T), shown[SONG])
+            shown[AUTO] = write(AUTO, auto_state(T) if _auto_shown(T) else None, shown[AUTO])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)
             print("brick roll:", type(ex).__name__, ex, flush=True)

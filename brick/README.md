@@ -11,7 +11,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Button | Does |
 |---|---|
 | L2 / R2 | section: Instrument, Song, Mixer, Tape |
-| L1 / R1 | page within the section (instrument: automation, punch FX, sequencer, sound pages, LFO, insert and send pages, arpeggiator, pads; tape: tape, zoomed, inputs) |
+| L1 / R1 | page within the section (instrument: sound pages, sequencer, automation, LFO, insert and send pages, arpeggiator, pads; tape: tape, zoomed, inputs) |
 | Select + A | change or remove the picked instrument |
 | Sound pages: Y / B / A / X | play four drums, or steps 1-4 of the scale (on a sampler A still chooses the sample) |
 | Sound pages: hold one of those + left / right | give that button the next drum, or the next note of the scale (synths: up / down jumps 4 notes) |
@@ -30,6 +30,12 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Sequencer: hold X on a note + left / right | change its length (synths) |
 | Sequencer: Select + left / right | previous / next pattern |
 | Sequencer: Select + up | copy the pattern into the next empty one |
+| Automation: A on the + below the rows | add a setting (left / right picks the drum) |
+| Automation: A on a step | put a value there, or take it off |
+| Automation: hold A + up / down | change the value |
+| Automation: hold A + left / right | carry the value across steps |
+| Automation: A on - / + | that row shorter / longer (with Select: every row) |
+| Automation: Select + X, twice | remove the row |
 | Song page | A on + adds a row, on - removes it; hold A + up / down changes a pattern or times played; SONG and LOOP are at the top |
 | Y | project menu |
 | Select | shift |

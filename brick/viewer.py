@@ -42,6 +42,7 @@ shift = False
 roll = rollview.Roll()                        # the sequencer page is drawn here, not by Console
 inputs = rollview.Inputs(roll)               # ... and so is the tape's inputs page
 song = rollview.Song(roll)                    # ... and the song page
+auto = rollview.Auto(roll)                    # ... and the automation page
 
 def page():
     try:
@@ -142,7 +143,7 @@ def button(b, down):
         return
     if b in NAV:
         if down:
-            roll.hold_a = roll.hold_b = roll.hold_x = None
+            roll.hold_a = roll.hold_b = roll.hold_x = auto.hold = auto.pick = None
             send(0xBF, 116, NAV[b])
     elif b == A and (song.hold or (down and song.read())):
         song.a(down)
@@ -151,6 +152,16 @@ def button(b, down):
     elif b == SELECT:
         shift = down
         send(0xBF, 49, 127 if down else 0)
+    elif b == A and (auto.hold or (down and auto.read())):
+        if down or auto.read():
+            auto.a(down, shift)
+        else:
+            auto.hold = None
+    elif b == X and down and auto.read():
+        if shift:
+            auto.drop()                       # Select + X, twice: the row goes
+    elif b == B and down and auto.read() and auto.back():
+        pass                                  # (the list of settings closes)
     elif b == X and (roll.hold_x or (down and roll.read())):
         if down:
             roll.x_down()                     # hold on a note + left / right: its length
@@ -220,6 +231,12 @@ def dpad(x, y, repeat=False):
             ask("pattern", d=x)
         elif y > 0 and not repeat:
             ask("copy")
+        return
+    if auto.read():
+        if shift and x:                       # Select + left / right: the pattern, as in the sequencer
+            ask("pattern", d=x)
+        else:
+            auto.move(x, y)
         return
     if song.read():
         song.move(x, y)
@@ -300,6 +317,8 @@ def changed():
     and Console needs that time)."""
     if roll.read():
         return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"])
+    if auto.read():
+        return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure)
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
     if inputs.read():
@@ -369,6 +388,9 @@ def main():
             shown, redraw = now, time.time() + 0.5
             if roll.read():
                 roll.draw(screen)
+                pygame.display.flip()
+            elif auto.read():
+                auto.draw(screen)
                 pygame.display.flip()
             elif song.read():
                 song.draw(screen)
