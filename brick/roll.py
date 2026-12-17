@@ -74,6 +74,9 @@ def state(T):
     return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "home": home, "rows": rows}
 
 
+_resized = [0.0, None]            # when a row was last made longer or shorter, and in which pattern
+
+
 def command(T, c):
     e = T.engine
     seq = e.seq
@@ -92,7 +95,12 @@ def command(T, c):
     if c.get("kind") != ("synth" if synth else "drum"):
         return
     rid, op = int(c["id"]), c["op"]
-    if c.get("undo", True):                      # (one undo step for a whole hold, not one per press)
+    undo = c.get("undo", True)                   # (one undo step for a whole hold, not one per press)
+    if op == "len":                              # a run of + / - presses is one undo step too: copying the pattern
+        now, what = time.time(), (synth, e.slot, seq.current)      # for each one left the Brick seconds behind
+        undo = now - _resized[0] > 1.5 or what != _resized[1]
+        _resized[0], _resized[1] = now, what
+    if undo:
         seq.snapshot()
     if op == "toggle":
         step = int(c["step"])
@@ -196,6 +204,14 @@ def run():
                 continue
             if data:
                 command(T, json.loads(data))
+                sock.setblocking(False)              # everything else already waiting, before writing it out once
+                try:
+                    for _ in range(100):
+                        command(T, json.loads(sock.recv(2000)))
+                except BlockingIOError:
+                    pass
+                finally:
+                    sock.settimeout(0.05)
             text = json.dumps(state(T)) if _shown(T) else None
             if text != last:
                 last = text

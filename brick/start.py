@@ -51,6 +51,14 @@ def _tell_page():
 
     native.publish, native.remove = told(native.publish), told(native.remove)
 
+    def hidden(draw):                                # the piano roll covers Console's own sequencer page, so
+        def brick_draw(T):                           # that page isn't drawn while the roll is up
+            if not os.path.exists("/tmp/console-seq.json"):
+                draw(T)
+        return brick_draw
+
+    native.draw_seq, native.draw_synth_seq = hidden(native.draw_seq), hidden(native.draw_synth_seq)
+
 
 threading.Thread(target=_tell_page, daemon=True).start()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

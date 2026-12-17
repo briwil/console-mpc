@@ -29,7 +29,8 @@ class Roll:
                 if fh.read() != "seq":                   # left over from the last run is not shown
                     raise ValueError
             with open(STATE) as fh:
-                self.s = json.load(fh)
+                self.text = fh.read()
+            self.s = json.loads(self.text)
         except (OSError, ValueError):
             self.s = None
             return False

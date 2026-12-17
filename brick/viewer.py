@@ -149,6 +149,19 @@ def picture():
         pass
     return None
 
+def changed():
+    """What the screen shows, in short: it is drawn again only when this differs (drawing takes the Brick a while,
+    and Console needs that time)."""
+    if roll.read():
+        return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"])
+    stamps = []
+    for path in (NATIVE, MOVE):
+        try:
+            stamps.append(os.stat(path).st_mtime_ns)
+        except OSError:
+            stamps.append(None)
+    return ("page", page(), cursor["knob"], tuple(settings()), tuple(stamps))
+
 def main():
     try:
         os.remove(LOG)
@@ -163,6 +176,7 @@ def main():
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     log("start: controllers", [(p.get_name(), p.get_numbuttons(), p.get_numhats(), p.get_numaxes()) for p in pads])
     held, again = (0, 0), 0.0
+    shown, redraw = None, 0.0
     stick = [0, 0]                            # the d-pad when the Brick reports it as a stick
     while time.time() < end:
         for e in pygame.event.get():
@@ -196,17 +210,20 @@ def main():
             again = time.time() + 0.09
             dpad(*held)
         hear(time.time())
-        if roll.read():
-            roll.draw(screen)
-            pygame.display.flip()
-        else:
-            p = picture()
-            if p:
-                img, size = p
-                screen.fill((0, 0, 0))
-                screen.blit(pygame.transform.scale(img, size), (0, (768 - size[1]) // 2))
-                overlay(screen)
+        now = changed()
+        if now != shown or time.time() > redraw:          # (and twice a second whatever happens)
+            shown, redraw = now, time.time() + 0.5
+            if roll.read():
+                roll.draw(screen)
                 pygame.display.flip()
+            else:
+                p = picture()
+                if p:
+                    img, size = p
+                    screen.fill((0, 0, 0))
+                    screen.blit(pygame.transform.scale(img, size), (0, (768 - size[1]) // 2))
+                    overlay(screen)
+                    pygame.display.flip()
         if app:
             try:
                 os.kill(app, 0)
