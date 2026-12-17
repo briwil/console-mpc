@@ -64,6 +64,14 @@ def _tell_page():
     import lists
     lists.install()
     _box_pictures()
+    _mixer_knobs()
+
+
+def _mixer_knobs():
+    """On the MPC the mixer's first knobs only work with a pad held. The Brick has no pads: they always work."""
+    while not hasattr(sys.modules.get("stepentry"), "mixer_pots"):
+        time.sleep(0.01)
+    sys.modules["stepentry"].mixer_pots = lambda T, num, val: False
 
 
 def _box_pictures():

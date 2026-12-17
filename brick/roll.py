@@ -257,7 +257,7 @@ def command(T, c):
 
 
 def _sound_page():
-    """The sound and LFO pages on the Brick: the first setting is top left (the MPC starts bottom left, like its pads), and
+    """The sound, LFO, mixer and effect pages on the Brick: the first setting is top left (the MPC starts bottom left, like its pads), and
     which of the 8 places hold a setting is written out so the selector can skip the blank ones."""
     sp, fx = sys.modules.get("soundpage"), sys.modules.get("fxpages")
     if sp is None or not hasattr(sp, "draw") or not hasattr(fx, "draw_lfo") or getattr(sp, "_brick", False):
@@ -266,7 +266,7 @@ def _sound_page():
 
     def in_order(items, active):
         out = (list(items[:8]) + [("", "", 0.0)] * 8)[:8]
-        full = [i for i, it in enumerate(out) if it[0] or it[1]]
+        full = [i for i, it in enumerate(out) if (it[0] or it[1]) and it[1] != "-"]   # ("-": an empty slot)
         if full != seen[0]:
             seen[0] = full
             with open("/tmp/console-knobs", "w") as fh:
@@ -279,11 +279,13 @@ def _sound_page():
             try:
                 draw(T, nat)
             finally:
-                sp.by_pad_rows = rows                    # (the mixer and the other pages keep the MPC's rows)
+                sp.by_pad_rows = rows
         return brick_draw
 
     sp.draw = turned_over(sp.draw)
     fx.draw_lfo = turned_over(fx.draw_lfo)
+    sp.draw_mixer = turned_over(sp.draw_mixer)       # the mixer, reverb, delay and song inserts: the same way
+    fx.draw_fx = turned_over(fx.draw_fx)
     sp._brick = True
 
 

@@ -11,10 +11,11 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Button | Does |
 |---|---|
 | L2 / R2 | section: Instrument, Song, Mixer, Tape |
-| L1 / R1 | page within the section (instrument: automation, punch FX, sequencer, sound pages, LFO pages; tape: tape, zoomed, inputs) |
+| L1 / R1 | page within the section (instrument: automation, punch FX, sequencer, sound pages, LFO, insert and send pages, arpeggiator, pads; tape: tape, zoomed, inputs) |
 | Select + A | change or remove the picked instrument |
 | Sound pages: Y / B / A / X | play four drums, or steps 1-4 of the scale (on a sampler A still chooses the sample) |
 | Sound pages: hold one of those + left / right | give that button the next drum, or the next note of the scale (synths: up / down jumps 4 notes) |
+| Mixer, reverb, delay, song inserts | d-pad: left / right picks, up / down changes (mixer: Select + up / down pans) |
 | L3 (away from the tape) | back to the instrument list |
 | Sound pages: Select + X | record what you play into the pattern |
 | A / B | choose / back to the instrument list |

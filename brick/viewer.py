@@ -234,8 +234,8 @@ def dpad(x, y, repeat=False):
     if shift and x and page() == "sound":     # Select + left / right: the next drum
         ask("drum", d=x)
         return
-    where = "" if shift else page()
-    if where in ("sound", "lfo"):             # left / right picks one of the 8 settings, up / down changes it
+    where = "" if shift and page() != "mixer" else page()       # (mixer: Select + up / down is the pan)
+    if where in ("sound", "lfo", "mixer", "fx"):             # left / right picks one of the 8 settings, up / down changes it
         full = settings()
         if cursor["knob"] not in full:
             cursor["knob"] = full[0]
@@ -273,7 +273,7 @@ def settings():
 
 def overlay(screen):
     """On a sound page: a line under the picked setting."""
-    if page() in ("sound", "lfo"):
+    if page() in ("sound", "lfo", "mixer", "fx"):
         full = settings()
         k = cursor["knob"] if cursor["knob"] in full else full[0]
         pygame.draw.rect(screen, (255, 255, 255), (93 + (k % 4) * 145, 603 + (k // 4) * 134, 110, 7))

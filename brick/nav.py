@@ -69,11 +69,13 @@ def _show(T, kind, i):
 
 
 def _instrument_page(T, way):
-    """Round an instrument's pages: automation, punch FX, the sound pages, the sequencer, the LFO and effect pages."""
+    """Round an instrument's pages: automation, punch FX, the sound pages, the sequencer, the LFO and effect
+    pages, then (synths) the two arpeggiator pages, and the pads' settings."""
     last = len(T.drum_pages()) - 1
     extra = [] if T.guitar_shown() else [("auto", 0), ("punch", 0)]
     ring = extra + [("sound", i) for i in range(last + 1)] + ([] if T.guitar_shown() else [("seq", 0)])
-    ring += [("lfo", i) for i in range(T.mlfo.last() + 1)]
+    end = T.mlfo.last() if T.guitar_shown() else T.mlfo.pads_tab()     # (ARP and PADS come after the last "LFO" page)
+    ring += [("lfo", i) for i in range(end + 1)]
     here = _here(T)
     _show(T, *ring[(ring.index(here if here in ring else ("sound", 0)) + way) % len(ring)])
 
