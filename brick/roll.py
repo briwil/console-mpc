@@ -423,6 +423,7 @@ def _sound_page():
     fx.draw_lfo = turned_over(fx.draw_lfo)
     sp.draw_mixer = turned_over(sp.draw_mixer)       # the mixer, reverb, delay and song inserts: the same way
     fx.draw_fx = turned_over(fx.draw_fx)
+    sp.TAU, sp.TAU_BACK = 0.02, 0.012                # the setting being changed grows and shrinks back sooner
     sp._brick = True
 
 
@@ -443,6 +444,17 @@ def instrument(T):
         with open(INST + ".new", "w") as fh:
             fh.write(text)
         os.replace(INST + ".new", INST)
+
+
+def _simian_labels(T):
+    """SIMIAN's settings by their own names: with the drum's name in front they were cut off ("MID TOM PITC")."""
+    d = T.engine.drums
+    if getattr(d, "id", "") != "simian" or getattr(d, "_brick_labels", False):
+        return
+    for p in d.params:
+        if p.get("voice") is not None:
+            p["label"] = p["key"].split("_", 1)[1].replace("_", " ").upper()[:12]
+    getattr(d, "m", d)._brick_labels = True
 
 
 def run():
@@ -470,6 +482,7 @@ def run():
                     envpage.hide(type(T))
                 continue
             hooked = hooked or nav.install()
+            _simian_labels(T)
             instrument(T)
             T.engine.select_arms = not T.engine.arm_extra    # tracks armed: only those record; none: the picked one
             if data:

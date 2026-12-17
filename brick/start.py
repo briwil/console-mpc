@@ -256,6 +256,24 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roll                                          # noqa: E402  (the piano roll's side inside Console)
 
 threading.Thread(target=roll.run, daemon=True).start()
-app = os.path.join(os.environ.get("CONSOLE_HOME", "/userdata/console-brick"), "mpc", "mpc_app.py")
+HOME = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
+
+
+def _simian_names():
+    """SIMIAN's sixteen pads, in the order they play. Console takes the names from its list of ten drums, which put
+    them on the wrong pads (LO TOM played the clap, MID TOM the closed hat)."""
+    where = os.path.join(HOME, "pi-app", "schwung")
+    try:
+        sys.path.append(where)
+        import catalog
+        catalog.BY_ID["simian"]["pads"] = ["Kick", "Rim", "Snare", "Snare 2", "Clap", "Lo Tom", "HH Cl", "HH Cl 2",
+                                           "Hi Tom", "Lo Tom 2", "HH Open", "Mid Tom", "Hi Tom 2", "Cymbal",
+                                           "Cymbal 2", "Mid Tom2"]
+    except (ImportError, KeyError) as ex:
+        print("brick: SIMIAN's names left as they were:", ex, flush=True)
+
+
+_simian_names()
+app = os.path.join(HOME, "mpc", "mpc_app.py")
 sys.argv = [app]
 runpy.run_path(app, run_name="__main__")

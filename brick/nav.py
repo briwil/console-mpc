@@ -79,8 +79,10 @@ def _instrument_page(T, way):
     (synths) the two arpeggiator pages, and the pads' settings. (No punch FX: it is all pads.)"""
     last = len(T.drum_pages()) - 1
     ring = [("sound", i) for i in range(last + 1)] + ([("env", 0)] if envpage.items(T) else []) + ([] if T.guitar_shown() else [("seq", 0), ("auto", 0)])
-    end = T.mlfo.last() if T.guitar_shown() else T.mlfo.pads_tab()     # (ARP and PADS come after the last "LFO" page)
-    ring += [("lfo", i) for i in range(end + 1)]
+    # (ARP comes after the last "LFO" page. PADS, the very last, is left out: it sets up pads the Brick hasn't got,
+    # and KEY and SCALE are in the project menu's SETTINGS)
+    end = T.mlfo.last() + 1 if T.guitar_shown() else T.mlfo.pads_tab()
+    ring += [("lfo", i) for i in range(end)]
     here = _here(T)
     _show(T, *ring[(ring.index(here if here in ring else ("sound", 0)) + way) % len(ring)])
 
