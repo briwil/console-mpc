@@ -1,6 +1,7 @@
 """Update Console, from the Brick's Ports menu: fetches the newest Brick files and says how it went on screen."""
 import os
 import subprocess
+import sys
 
 import pygame
 
@@ -13,6 +14,8 @@ def main():
     pygame.font.init()
     screen = pygame.display.set_mode((1024, 768), pygame.FULLSCREEN)
     try:                                  # the menu's black and white, with its letters
+        # the letters need numpy, which lives here and is only on the path when run.sh starts Console
+        sys.path.append("/userdata/console-libs")
         import rollview
 
         def draw(title, line):
@@ -21,7 +24,8 @@ def main():
                 words = words[:1024 // (6 * size)]
                 rollview._words(screen, 512 - len(words) * 3 * size, y, words, rollview.MENU_WHITE, size)
         rollview._words(screen, 0, 0, " ", (0, 0, 0))     # (its letters load now, before any update)
-    except Exception:                     # noqa: BLE001 (updating is how a broken copy gets mended: never stop here)
+    except Exception as ex:               # noqa: BLE001 (updating is how a broken copy gets mended: never stop here)
+        print("plain letters:", ex)
         big, small = pygame.font.Font(None, 96), pygame.font.Font(None, 48)
 
         def draw(title, line):
