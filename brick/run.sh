@@ -8,7 +8,7 @@ find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +       
 rm -f /tmp/console-native.rgb /tmp/console-move.bin /tmp/console-pagemode /tmp/console-wide /tmp/console.pid /tmp/console-seq.json /tmp/console-knobs
 # from the Brick's own menu (Ports), the menu is already out of the way; over ssh it has to be paused
 [ -n "$BRICK_FROM_MENU" ] || killall -STOP emulationstation
-# the speaker's switch has been found off (no sound anywhere on the Brick): turn it on at start and on quit
+# the speaker's switch has been found off (no sound anywhere on the Brick): keep it on while Console runs
 speaker() { amixer -c 0 cset name='HpSpeaker Switch' on >/dev/null 2>&1; }
 speaker
 APP=""
@@ -26,6 +26,6 @@ trap done_ EXIT
 trap 'exit 0' INT TERM HUP
 PYTHONPATH=/userdata/console-libs python3 $B/brick/start.py > $B/app.log 2>&1 &
 APP=$!
-(sleep 3; speaker; sleep 7; speaker) &        # once more, in case starting up switched it off
+(while kill -0 $APP 2>/dev/null; do speaker; sleep 2; done) &   # and keep it on: something switches it off again
 PYTHONPATH=/userdata/console-libs python3 $B/brick/viewer.py $APP
 tail -n 25 $B/app.log
