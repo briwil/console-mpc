@@ -5,8 +5,9 @@ B=${B:-/userdata/console-brick}
 L=$B/check.log
 cd $B || exit 1
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run} CONSOLE_HOME=$B CONSOLE_DATA=$B/data CONSOLE_PLATFORM=move
-export CONSOLE_PIDFILE=/tmp/console-check.pid CONSOLE_LIBJACK=$B/brick/libjack_brick.so
+export OPENBLAS_NUM_THREADS=1 CONSOLE_PIDFILE=/tmp/console-check.pid CONSOLE_LIBJACK=$B/brick/libjack_brick.so
 rm -f /tmp/console-check.pid
+find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +
 say() { echo "$@" | tee -a $L; sync; }
 : > $L
 say "start"

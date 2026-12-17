@@ -23,7 +23,7 @@ cp $B/mpc/libsampler.so $B/pi-app/drums/sampler/
 for m in cyc snap duo; do [ -d $B/pi-app/drums/$m ] && cp $B/mpc/lib$m.so $B/pi-app/drums/$m/; done
 cp $S/brick/jack_brick.so $B/brick/libjack_brick.so
 cp $S/brick/*.py $S/brick/*.sh $B/brick/
-find $B/pi-app $B/mpc -name "*.so" -exec touch {} +
+find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +
 rm -rf $T $B/console-src
 sync
 echo "Installed."
