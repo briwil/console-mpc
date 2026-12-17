@@ -10,6 +10,7 @@ NAV_CC = 116                                  # a controller number Console does
 INPUTS = "/tmp/console-inputs.json"           # written while the tape's inputs page is up
 SECTIONS = ("inst", "song", "mixer", "tape")
 _inputs = [False]                             # the tape's third page
+_board = [None]
 
 
 def section(T):
@@ -88,11 +89,34 @@ def _busy(T, m):
     return m.open or m.kits.open or T.fxpick.active       # a menu or a list has the screen
 
 
+def ask_song(c):
+    """A press on the song page, handed to Console's own thread (changing rows under it from another could crash it)."""
+    if _board[0]:
+        _board[0].keys.put(("BSONG", c))
+
+
+def song(T, c):
+    sg, do, i = T.song, c["do"], int(c.get("row", 0))
+    if do == "on":
+        sg.toggle()
+    elif do == "loop":
+        sg.toggle_loop()
+    elif do == "add":
+        sg.row_button(len(sg.rows) + 1)
+    elif 0 <= i < len(sg.rows):
+        if do == "remove":
+            sg.row_button(i + 1, True)
+        else:
+            sg.pick = i
+            sg.change(int(c["col"]), int(c["d"]))
+
+
 def install():
     """Hooks into Console's button handling, once it is running. True when done."""
     board = next((o for o in gc.get_objects() if type(o).__name__ == "MoveBoard"), None)
     if board is None:
         return False
+    _board[0] = board
     cls = type(board)
     g = cls.__init__.__globals__                          # app.py's own names (other parts wrap __call__)
     if "PRESS" not in g or "handle" not in g:
@@ -107,6 +131,9 @@ def install():
 
     def brick_handle(name, T, m, e):
         try:
+            if isinstance(name, tuple) and name[0] == "BSONG":
+                song(T, name[1])
+                return
             if isinstance(name, tuple) and name[0] == "NAV":
                 if not _busy(T, m):
                     code = name[1]                        # 1, 2: page back / on; 3, 4: section back / on

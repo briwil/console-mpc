@@ -18,7 +18,7 @@ class Roll:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s = None                   # what Console last wrote
         self.row = self.pos = 0         # pos 0: the -; 1-64: the steps; past the row's end: the +
-        self.key = None
+        self.key = self.pattern = self.on_id = None
         self.fonts = None
         self.hold_a = self.hold_b = None     # the note a held A or B is working on
 
@@ -35,12 +35,17 @@ class Roll:
             self.s = None
             return False
         key = (self.s["kind"], self.s["slot"])
+        if key == self.key and self.s["pattern"] != self.pattern:     # another pattern: stay on the same note
+            self.row = next((i for i, r in enumerate(self.s["rows"]) if r["id"] == self.on_id), self.row)
+        self.pattern = self.s["pattern"]
         if key != self.key:             # another instrument: start on its first step
             self.key = key
             rows = self.s["rows"]
             self.row = next((i for i, r in enumerate(rows) if r["id"] == self.s["home"]), 0)
             self.pos = 1
         self.row = max(0, min(len(self.s["rows"]) - 1, self.row))
+        if self.s["rows"]:
+            self.on_id = self.s["rows"][self.row]["id"]
         return bool(self.s["rows"])
 
     def at(self):
@@ -161,6 +166,10 @@ class Roll:
                 img = pygame.transform.smoothscale(img, (LEFT - 14, img.get_height()))
             screen.blit(img, img.get_rect(center=centre) if centre else img.get_rect(midleft=left))
 
+        which, queued = "P%d" % (self.s["pattern"] + 1), self.s["queued"]
+        if queued is not None and queued != self.s["pattern"]:       # (playing: the next one starts when this ends)
+            which += " > %d" % (queued + 1)
+        text(name, which, PILL, left=(8, 16))
         for c in range(COLS):
             p = off + c
             if 1 <= p <= long:
@@ -250,3 +259,107 @@ class Inputs:
             for words, x in (("TRACK %d" % (r["t"] + 1), 56), (("<  %s  >" if here else "%s") % r["text"], 340)):
                 img = row_font.render(words, True, colour)
                 screen.blit(img, img.get_rect(midleft=(x, box.centery)))
+
+
+class Song:
+    """The song page: a line per row, a column per instrument (its pattern, - silent), then how many times the row
+    plays. - takes a row out, + adds one. SONG and LOOP are along the top. Hold A + up / down changes a number."""
+
+    def __init__(self, roll):
+        self.sock, self.s, self.text, self.fonts = roll.sock, None, "", None
+        self.row, self.col = 0, 1               # row -1: the top line; len(rows): the +. col 0: the -
+        self.hold = False
+
+    def read(self):
+        try:
+            with open("/tmp/console-wide") as fh:
+                if fh.read() != "song":
+                    raise ValueError
+            with open("/tmp/console-song.json") as fh:
+                self.text = fh.read()
+            self.s = json.loads(self.text)
+        except (OSError, ValueError):
+            self.s = None
+            return False
+        self.row = max(-1, min(len(self.s["rows"]), self.row))
+        return True
+
+    def send(self, do, **more):
+        self.sock.sendto(json.dumps(dict(more, op="song", do=do)).encode(), ("127.0.0.1", 17902))
+
+    def times(self):
+        return len(self.s["names"]) + 1         # the last column
+
+    def move(self, x, y):
+        rows = len(self.s["rows"])
+        if self.hold:
+            if y and 0 <= self.row < rows and 1 <= self.col <= self.times():
+                self.send("set", row=self.row, col=self.col - 1, d=y)
+            return
+        if y:
+            was = self.row
+            self.row = max(-1, min(rows, self.row - y))
+            if was == -1 and self.row >= 0:
+                self.col = 1
+            elif self.row == -1:
+                self.col = 0
+        if x:
+            self.col = max(0, min(1 if self.row == -1 else self.times(), self.col + x))
+
+    def a(self, down):
+        if not down:
+            self.hold = False
+        elif self.row == -1:
+            self.send("on" if self.col == 0 else "loop")
+        elif self.row == len(self.s["rows"]):
+            self.send("add")
+            self.row += 1                       # (stay on the +)
+        elif self.col == 0:
+            self.send("remove", row=self.row)
+        else:
+            self.hold = True
+
+    def draw(self, screen):
+        if self.fonts is None:
+            self.fonts = [pygame.font.Font(None, s) for s in (32, 40, 64)]
+        small, mid, big = self.fonts
+        s = self.s
+        rows, names = s["rows"], s["names"] + ["TIMES"]
+        screen.fill((0, 0, 0))
+
+        def text(font, words, colour, centre):
+            img = font.render(words, True, colour)
+            screen.blit(img, img.get_rect(center=centre))
+
+        def cell(rect, colour, words, font, ink, here, radius=12):
+            pygame.draw.rect(screen, colour, rect, border_radius=radius)
+            text(font, words, ink, rect.center)
+            if here:
+                pygame.draw.rect(screen, WHITE, rect.inflate(10, 10), 5, border_radius=radius + 4)
+
+        for i, (words, lit) in enumerate((("SONG ON" if s["on"] else "SONG OFF", s["on"]),
+                                          ("LOOP ON" if s["loop"] else "LOOP OFF", s["loop"]))):
+            cell(pygame.Rect(12 + i * 276, 12, 260, 60), ON if lit else BEAT, words, mid,
+                 (0, 0, 0) if lit else WHITE, self.row == -1 and self.col == i)
+        wide = min(170, 870 // max(1, len(names)))
+        x0, top, pitch, high, fit = 150, 128, 76, 68, 8
+        for c, words in enumerate(names):
+            text(small, words, DIM, (x0 + c * wide + wide // 2, 106))
+        first = max(0, min(self.row - 3, len(rows) + 1 - fit))
+        for line in range(first, min(len(rows) + 1, first + fit)):
+            y = top + (line - first) * pitch
+            minus = pygame.Rect(66, y, 72, high)
+            if line == len(rows):
+                cell(minus, PILL, "+", big, (0, 0, 0), self.row == line, 20)
+                break
+            r, playing = rows[line], line == s["playing"]
+            text(mid, str(line + 1), WHITE if playing else DIM, (30, y + high // 2))
+            cell(minus, PILL, "-", big, (0, 0, 0), self.row == line and self.col == 0, 20)
+            for c in range(len(names)):
+                last = c == len(names) - 1
+                v = "x%d" % r["repeat"] if last else "-" if r["pats"][c] < 0 else "P%d" % (r["pats"][c] + 1)
+                colour = OFF if last or v == "-" else BEAT
+                if playing and not last:
+                    colour = PLAY
+                cell(pygame.Rect(x0 + c * wide + 3, y, wide - 6, high), colour, v, mid, WHITE,
+                     self.row == line and self.col == c + 1)

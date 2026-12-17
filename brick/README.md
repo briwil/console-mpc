@@ -15,6 +15,9 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Select + A | change or remove the picked instrument |
 | A / B | choose / back to the instrument list |
 | Start | play, stop |
+| Sequencer: Select + left / right | previous / next pattern |
+| Sequencer: Select + up | copy the pattern into the next empty one |
+| Song page | A on + adds a row, on - removes it; hold A + up / down changes a pattern or times played; SONG and LOOP are at the top |
 | Y | project menu |
 | Select | shift |
 | Menu | save and quit |

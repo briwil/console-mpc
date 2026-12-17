@@ -1,6 +1,7 @@
 """The Brick's piano roll, Console's side: writes out the shown instrument's sequencer for the viewer to draw, and
 does the edits the viewer asks for. Runs as a thread inside Console (see start.py); Console's own files are not
 changed. Drums have a row per drum, synths a row per note; every row has its own length."""
+import copy
 import gc
 import json
 import os
@@ -12,6 +13,7 @@ import time
 import nav
 
 STATE, PORT = "/tmp/console-seq.json", 17902
+SONG = "/tmp/console-song.json"       # written while the song page is up
 NEW_VEL = 127                   # a note put on here starts at full velocity
 
 
@@ -73,7 +75,50 @@ def state(T):
             home = 0
         for r in rows:
             r["at"] = _playhead(e, seq, synth, r["id"])
-    return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "home": home, "rows": rows}
+    return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows}
+
+
+def song_state(T):
+    """What the Brick's song page shows: a column per instrument, a line per row."""
+    if nav.section(T) != "song":
+        return None
+    sg = T.song
+    slots = sg.slots()
+    rows = [{"pats": [-1 if r["pats"].get(s) is None else r["pats"][s] for s in slots], "repeat": r["repeat"]}
+            for r in list(sg.rows)]
+    return {"names": [sg.short(s) for s in slots], "rows": rows, "on": sg.on, "loop": sg.loop,
+            "playing": sg.playing_row if T.playing else None}
+
+
+def change_pattern(T, way=0, copy_it=False):
+    """The shown instrument's next / previous pattern, or a copy of this one in the first empty place."""
+    e = T.engine
+    seq = e.seq
+    with seq.lock:
+        now = seq.current if seq.queued is None else seq.queued
+        if copy_it:
+            free = [i for i, p in enumerate(seq.patterns) if i != now and p.empty()]
+            if not free:
+                return
+            n = next((i for i in free if i > now), free[0])
+            seq.patterns[n] = copy.deepcopy(seq.patterns[now])
+        else:
+            n = max(0, min(len(seq.patterns) - 1, now + way))
+        seq.choose_pattern(n, e.playing)
+    e.seq_changed()
+
+
+def write(path, data, last):
+    """Puts data (None: no file) in the file, only when it differs from last time. Returns the text."""
+    text = None if data is None else json.dumps(data)
+    if text != last:
+        if text is None:
+            os.remove(path)
+        else:
+            with open(path + ".new", "w") as fh:
+                fh.write(text)
+            os.replace(path + ".new", path)
+    return text
 
 
 _resized = [0.0, None]            # when a row was last made longer or shorter, and in which pattern
@@ -85,6 +130,12 @@ def command(T, c):
     synth = bool(T.synth_shown())
     if c["op"] == "input":                               # the tape's inputs page
         nav.step_input(T, int(c["t"]), int(c["d"]))
+        return
+    if c["op"] == "song":                                # done by Console's own thread, which plays the song
+        nav.ask_song(c)
+        return
+    if c["op"] in ("pattern", "copy"):
+        change_pattern(T, int(c.get("d", 0)), c["op"] == "copy")
         return
     if c["op"] in ("preview", "drum"):                   # the sound page: hear it, or go to the next drum
         if synth:
@@ -191,15 +242,13 @@ def run():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
-    T, last, hooked, listed = None, None, False, None
-    try:
-        os.remove(STATE)                             # (left from the last run)
-    except OSError:
-        pass
-    try:
-        os.remove(nav.INPUTS)
-    except OSError:
-        pass
+    T, hooked = None, False
+    shown = {STATE: None, nav.INPUTS: None, SONG: None}
+    for path in shown:
+        try:
+            os.remove(path)                          # (left from the last run)
+        except OSError:
+            pass
     while True:
         try:
             data = sock.recv(2000)
@@ -223,24 +272,10 @@ def run():
                 finally:
                     sock.settimeout(0.05)
             rows = nav.inputs(T)
-            rows = None if rows is None else json.dumps(rows)
-            if rows != listed:
-                listed = rows
-                if rows is None:
-                    os.remove(nav.INPUTS)
-                else:
-                    with open(nav.INPUTS + ".new", "w") as fh:
-                        fh.write(rows)
-                    os.replace(nav.INPUTS + ".new", nav.INPUTS)
-            text = json.dumps(state(T)) if _shown(T) else None
-            if text != last:
-                last = text
-                if text is None:
-                    os.remove(STATE)
-                else:
-                    with open(STATE + ".new", "w") as fh:
-                        fh.write(text)
-                    os.replace(STATE + ".new", STATE)
+            shown[nav.INPUTS] = write(nav.INPUTS, None if rows is None else rows,
+                                      shown[nav.INPUTS])
+            shown[SONG] = write(SONG, song_state(T), shown[SONG])
+            shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)
             print("brick roll:", type(ex).__name__, ex, flush=True)
             time.sleep(0.5)

@@ -39,6 +39,7 @@ def hear(now):
 shift = False
 roll = rollview.Roll()                        # the sequencer page is drawn here, not by Console
 inputs = rollview.Inputs(roll)               # ... and so is the tape's inputs page
+song = rollview.Song(roll)                    # ... and the song page
 
 def page():
     try:
@@ -66,6 +67,8 @@ def button(b, down):
         if down:
             roll.hold_a = roll.hold_b = None
             send(0xBF, 116, NAV[b])
+    elif b == A and (song.hold or (down and song.read())):
+        song.a(down)
     elif b == A and inputs.read():
         pass
     elif b == SELECT:
@@ -91,9 +94,18 @@ def wheel(forward, times=1):
         send(0xBF, WHEEL, 1 if forward else 127)      # one click = one step (only knobs 1-8 count 4 clicks)
         time.sleep(0.02)
 
-def dpad(x, y):
+def dpad(x, y, repeat=False):
     if x or y:
         log("dpad", x, y)
+    if roll.read() and shift:                 # Select + left / right: the pattern; Select + up: a copy of it
+        if x:
+            ask("pattern", d=x)
+        elif y > 0 and not repeat:
+            ask("copy")
+        return
+    if song.read():
+        song.move(x, y)
+        return
     if roll.read():
         if roll.move(x, y) and roll.s["kind"] == "drum" and roll.row < 16:
             note(pad_note(roll.row))          # picks that drum (for the sound page) and plays it
@@ -165,6 +177,8 @@ def changed():
     and Console needs that time)."""
     if roll.read():
         return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"])
+    if song.read():
+        return ("song", song.text, song.row, song.col)
     if inputs.read():
         return ("inputs", inputs.text, inputs.row)
     stamps = []
@@ -221,13 +235,16 @@ def main():
                         dpad(way if e.axis == 0 else 0, way if e.axis == 1 else 0)
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
-            dpad(*held)
+            dpad(*held, repeat=True)
         hear(time.time())
         now = changed()
         if now != shown or time.time() > redraw:          # (and twice a second whatever happens)
             shown, redraw = now, time.time() + 0.5
             if roll.read():
                 roll.draw(screen)
+                pygame.display.flip()
+            elif song.read():
+                song.draw(screen)
                 pygame.display.flip()
             elif inputs.read():
                 inputs.draw(screen)

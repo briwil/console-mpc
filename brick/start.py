@@ -58,6 +58,71 @@ def _tell_page():
         return brick_draw
 
     native.draw_seq, native.draw_synth_seq = hidden(native.draw_seq), hidden(native.draw_synth_seq)
+    _top_bar()
+
+
+def _top_bar():
+    """The words along the top, in the order L2 / R2 go through them."""
+    import stagebar
+    stage = stagebar.stage
+
+    def brick_stage(T):
+        if getattr(T, "song_page", False) and not getattr(T, "fx_page", None):
+            return "SONG"
+        now = stage(T)
+        return "INSTR" if now == "MAKE" else now
+
+    stagebar.STAGES, stagebar.stage = ("INSTR", "SONG", "MIX", "TAPE"), brick_stage
+
+    import transition                                # the little map shown on the way between places: the same four
+
+    def brick_where(T):
+        st = brick_stage(T)
+        if st == "INSTR":
+            if getattr(T, "inst_page", False) and not getattr(T, "drum_page", False):
+                return st, 0
+            if getattr(T, "seq_page", False):
+                a = getattr(T, "auto_page", False)
+                return st, 4 if a == "punch" else 3 if a else 2
+            return st, 1
+        if st == "MIX":
+            return st, transition.MIX_PAGES.get(getattr(T, "fx_page", None), 0)
+        return st, 0
+
+    pages = transition.PAGES
+    transition.PAGES = {"INSTR": [p for p in pages["MAKE"] if p != "SONG"], "SONG": ["SONG"],
+                        "MIX": pages["MIX"], "TAPE": pages["TAPE"]}
+    transition.STAGES = list(stagebar.STAGES)
+    transition.COL_X, transition.COL_W = (26, 94, 162, 230), 66
+    transition.where = brick_where
+
+    def brick_map(canvas):                           # (Console's own has colours for three columns only)
+        if transition._MAP["img"] is not None:
+            return transition._MAP["img"]
+        import colour
+        import native
+        import soundpage
+        G = colour.GREENS
+        keep, styled, ox = canvas.px.copy(), canvas.styled, canvas.ox
+        canvas.clear(native.BG)
+        canvas.ox = 0
+        w, hy, hh = transition.COL_W, transition.HEAD_Y, transition.HEAD_H
+        for i, st in enumerate(transition.STAGES):
+            x = transition.COL_X[i]
+            canvas.rect(x, hy, w, hh, (G[5], G[3], G[2], G[4])[i])
+            canvas.text_px(x + (w - soundpage.c_w(canvas, 8, st)) // 2, hy + 13, st, native.BG, 8)
+            for d, name in enumerate(transition.PAGES[st]):
+                cx, cy, cw, ch = transition.cell((st, d))
+                for edge in ((cx, cy, cw, 1), (cx, cy + ch - 1, cw, 1), (cx, cy, 1, ch), (cx + cw - 1, cy, 1, ch)):
+                    canvas.rect(*edge, G[2])
+                canvas.text_px(cx + (cw - soundpage.c_w(canvas, 8, name)) // 2, cy + ch // 2 + 4, name, G[4], 8)
+        img = canvas.px.copy()
+        canvas.px[:] = keep
+        canvas.styled, canvas.ox = styled, ox
+        transition._MAP["img"] = img
+        return img
+
+    transition._map = brick_map
 
 
 threading.Thread(target=_tell_page, daemon=True).start()
