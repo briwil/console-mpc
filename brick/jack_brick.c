@@ -11,6 +11,14 @@
 #include <arpa/inet.h>
 #include <sys/socket.h>
 
+/* Console's level is low for the Brick's small speaker: 3x louder, with the peaks rounded off instead of clipped */
+static float loud(float v) {
+    v *= 3.0f;
+    float a = v < 0 ? -v : v;
+    if (a > 0.8f) a = 0.8f + 0.2f * (a - 0.8f) / (a - 0.6f);
+    return v < 0 ? -a : a;
+}
+
 #define RATE 44100
 #define PERIOD 128
 #define NPORTS 8
@@ -71,7 +79,7 @@ static void *run(void *arg) {
         }
         for (int i = 0; i < PERIOD; i++) {
             float x = l ? l->audio[i] : 0, y = r ? r->audio[i] : 0;
-            x = x > 1 ? 1 : x < -1 ? -1 : x; y = y > 1 ? 1 : y < -1 ? -1 : y;
+            x = loud(x); y = loud(y);
             out[2 * i] = x * 32767; out[2 * i + 1] = y * 32767;
         }
         static int blocks, errors, peak;
