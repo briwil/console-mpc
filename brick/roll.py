@@ -128,7 +128,7 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
-    if c["op"] in ("song", "input", "mode", "track"):    # done by Console's own thread, which plays the tape
+    if c["op"] in ("song", "input", "mode", "track", "arm"):    # done by Console's own thread, which plays the tape
         nav.ask(c)
         return
     if c["op"] in ("pattern", "copy"):
@@ -258,7 +258,7 @@ def run():
                 T = _transport()
                 continue
             hooked = hooked or nav.install()
-            T.engine.select_arms = True              # the picked track records (the Brick has no arm buttons)
+            T.engine.select_arms = not T.engine.arm_extra    # tracks armed: only those record; none: the picked one
             if data:
                 command(T, json.loads(data))
                 sock.setblocking(False)              # everything else already waiting, before writing it out once

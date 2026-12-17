@@ -98,7 +98,9 @@ def ask(c):
 
 def pressed(T, c):
     op = c["op"]
-    if op == "track":
+    if op == "arm":
+        arm(T)
+    elif op == "track":
         step_track(T, int(c["d"]))
     elif op == "input":
         step_input(T, int(c["t"]), int(c["c"]), int(c["d"]))
@@ -218,8 +220,17 @@ def set_mode(T, t):
         e.dirty.add(-1)
 
 
+def arm(T):
+    """L3: arm the picked track, or disarm it. With any armed only those record; with none, the picked one does."""
+    if T.engine and not T.recording:
+        T.key("ARM%d" % T.armed)
+        T.engine.select_arms = not T.engine.arm_extra
+
+
 def step_track(T, way):
     """Up / down on the tape: the track above / below."""
+    if T.recording and not T.engine.arm_extra:
+        return                                       # (the recording stays on the track it started on)
     n = max(1, min(8, T.armed + way))
     if n != T.armed:
         T.key("TRACK%d" % n)

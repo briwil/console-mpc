@@ -65,7 +65,7 @@ CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58,
 Y, X, START = 7, 6, 13
 TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, CUT), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
-r3 = [None]                                   # R3's button number on this device
+r3, l3 = [None], [None]                       # their button numbers on this device
 
 def plain(cc, down=None):
     """A Console key without its shift, whether or not Select is held. down None: a press and let go."""
@@ -76,9 +76,9 @@ def plain(cc, down=None):
     if shift:
         send(0xBF, 49, 127)
 
-def find_r3(name, files=("/userdata/system/configs/emulationstation/es_input.cfg",
+def find_button(name, which, files=("/userdata/system/configs/emulationstation/es_input.cfg",
                          "/usr/share/emulationstation/es_input.cfg")):
-    """R3's number for the controller called name, from the Brick's own button settings."""
+    """R3's / L3's (which: "r3" / "l3") number on the controller called name, from the Brick's own button settings."""
     for path in files:
         try:
             for pad in ElementTree.parse(path).getroot().iter("inputConfig"):
@@ -86,7 +86,7 @@ def find_r3(name, files=("/userdata/system/configs/emulationstation/es_input.cfg
                     continue
                 for i in pad.iter("input"):
                     n = int(i.get("id", -1))
-                    if i.get("name") == "r3" and i.get("type") == "button" and n not in (A, B, X, Y, START, SELECT, MENU, *NAV):
+                    if i.get("name") == which and i.get("type") == "button" and n not in (A, B, X, Y, START, SELECT, MENU, *NAV):
                         return n
         except (OSError, ValueError, ElementTree.ParseError):
             pass
@@ -107,6 +107,10 @@ def button(b, down):
     if b == r3[0]:                            # R3: the project menu, from anywhere
         if down:
             plain(PROJECT)
+        return
+    if b == l3[0]:                            # L3 on the tape: arm / disarm the picked track
+        if down and on_tape():
+            ask("arm")
         return
     if down and b in TAPE and on_tape():
         cc = TAPE[b][1 if shift else 0]
@@ -260,8 +264,9 @@ def main():
     pygame.font.init()
     end = time.time() + float(os.environ.get("BRICK_SECONDS", "1e9"))
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
-    r3[0] = next((n for n in (find_r3(p.get_name()) for p in pads) if n is not None), None)
-    log("R3 is button", r3[0])
+    for button_, which in ((r3, "r3"), (l3, "l3")):
+        button_[0] = next((n for n in (find_button(p.get_name(), which) for p in pads) if n is not None), None)
+        log(which, "is button", button_[0])
     log("start: controllers", [(p.get_name(), p.get_numbuttons(), p.get_numhats(), p.get_numaxes()) for p in pads])
     held, again = (0, 0), 0.0
     shown, redraw = None, 0.0
