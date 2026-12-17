@@ -35,8 +35,55 @@ def install():
     kitmenu = _wait("kitmenu", "KitMenu")
     pages = _wait("pages", "text_page")
     _wait("pages", "menu_list_page")
+    _scale(menu)
     _order(menu, kitmenu)
     _pages(menu, kitmenu, pages)
+
+
+def _scale(menu):
+    """SETTINGS > KEY and SCALE: of the synth you're on (the notes its pads, buttons and sequencer use)."""
+    import notes
+    rows = ("KEY", "SCALE")
+    at = menu.SETTINGS.index("TRIPLETS") + 1 if "TRIPLETS" in menu.SETTINGS else len(menu.SETTINGS)
+    menu.SETTINGS[at:at] = rows
+    menu.LABELS.update(KEY="KEY", SCALE="SCALE")
+    M = menu.Menu
+    change, text, key = M.change, M.setting_text, M.settings_key
+
+    def synth(m):
+        e = m.engine
+        mid = e.slots[e.slot] if e and e.slot is not None else None
+        return e.seqs.get(mid) if mid and e.is_synth(mid) else None
+
+    def brick_change(self, delta, fine=False):
+        what = menu.SETTINGS[self.row]
+        if what not in rows:
+            return change(self, delta, fine)
+        seq = synth(self)
+        if seq is None:
+            return self.say("PICK A SYNTH FIRST")
+        if what == "KEY":
+            seq.set_scale(root=seq.root + (1 if delta > 0 else -1))
+        else:
+            seq.set_scale(scale=seq.scale + (1 if delta > 0 else -1))
+        self.engine.seq_changed()
+        self.msg = ""
+
+    def brick_text(self, what):
+        if what not in rows:
+            return text(self, what)
+        seq = synth(self)
+        if seq is None:
+            return "SYNTHS"
+        return notes.NAMES[seq.root] if what == "KEY" else notes.SCALES[seq.scale][0]
+
+    def brick_key(self, name):
+        if name in menu.CONFIRM and menu.SETTINGS[self.row] in rows:
+            self.editing = not self.editing
+            return
+        key(self, name)
+
+    M.change, M.setting_text, M.settings_key = brick_change, brick_text, brick_key
 
 
 def _order(menu, kitmenu):

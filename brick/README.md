@@ -48,4 +48,6 @@ Starting another program from inside Console hung the Brick, so `start.py` block
 
 **Updating:** project menu (R3) > UPDATE CONSOLE, pressed twice: Console saves, updates and reopens. "Update Console" in the Ports menu still works. Both need Wi-Fi.
 
+**Key and scale:** project menu > SETTINGS > KEY / SCALE, for the synth you're on.
+
 **Ableton Link:** project menu > SETTINGS > SYNC > LINK, on the same Wi-Fi as the other devices.
