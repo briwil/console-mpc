@@ -16,7 +16,7 @@ def turn(cc, up):
     for _ in range(4):                       # Console takes 4 clicks as one step
         send(0xBF, cc, 1 if up else 127)
 
-BUTTONS = {5: 3, 4: 51, 6: 86, 7: 50, 8: 43, 9: 40, 10: 41, 11: 42, 13: 85}   # A B X Y L1 R1 L2 R2 Start
+BUTTONS = {5: 3, 4: 51, 6: 86, 7: 50, 8: 40, 9: 43, 10: 41, 11: 42, 13: 85}   # A B X Y L1 R1 L2 R2 Start (R1 goes on through the instrument pages)
 A, SELECT, MENU = 5, 14, 12
 WHEEL, KNOB1 = 14, 71
 
@@ -36,8 +36,19 @@ def page():
 def pad_note(p):
     return 68 + (p // 4) * 8 + p % 4          # pad 0-15 = the left 4 x 4 of the Move's pads
 
+LOG = os.path.join(os.environ.get("CONSOLE_HOME", "/tmp"), "viewer.log")
+
+def log(*what):                              # the last session's presses, for finding faults
+    try:
+        with open(LOG, "a") as f:
+            print(*what, "page=" + page(), "shift=%d" % shift, cursor, file=f)
+    except OSError:
+        pass
+
 def button(b, down):
     global shift
+    if down:
+        log("button", b)
     if b == SELECT:
         shift = down
         send(0xBF, 49, 127 if down else 0)
@@ -52,6 +63,8 @@ def wheel(forward, times=1):
         time.sleep(0.02)
 
 def dpad(x, y):
+    if x or y:
+        log("dpad", x, y)
     where = "" if shift else page()
     if where == "seq":
         if x:
@@ -86,6 +99,8 @@ def overlay(screen, font):
         return
     if page() != "seq":
         return
+    c = cursor["step"]                        # a frame round that step on Console's own row of steps
+    pygame.draw.rect(screen, (255, 255, 255), (int((8 + 19 * c) * 3.2) - 6, 96, 66, 140), 6)
     for i in range(16):
         r = pygame.Rect(8 + i * 56, 744, 48, 18)
         pygame.draw.rect(screen, (255, 255, 255) if i == cursor["step"] else (90, 90, 90), r, 0 if i == cursor["step"] else 2)
@@ -109,6 +124,10 @@ def picture():
     return None
 
 def main():
+    try:
+        os.remove(LOG)
+    except OSError:
+        pass
     pygame.display.init()
     pygame.joystick.init()
     screen = pygame.display.set_mode((1024, 768), pygame.FULLSCREEN)

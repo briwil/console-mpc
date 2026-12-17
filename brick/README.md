@@ -10,10 +10,12 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 
 | Button | Does |
 |---|---|
-| L1 | instruments, then sound, then sequencer |
-| R1 / L2 / R2 | tape / mixer and effects / song |
+| R1 | instruments, then sound, then sequencer |
+| L1 / L2 / R2 | tape / mixer and effects / song |
+| Select + A | change or remove the picked instrument |
 | A / B | choose / back |
 | Start | play, stop |
+| Y | project menu |
 | Select | shift |
 | Menu | save and quit |
 
