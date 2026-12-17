@@ -69,7 +69,7 @@ def log(*what):                              # the last session's presses, for f
 # Console's own keys (controller numbers) for the tape's buttons
 CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58, 86, 50
 Y, X, START = 7, 6, 13
-TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, CUT), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
+TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, LOOP), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
 playing = {}                                  # a face button held on a sound page: (its pad, the note sounding)
 FACE = {Y: 0, B: 1, A: 2, X: 3}               # (the pads they start on: four drums, or steps 1-4 of a synth's scale)
@@ -164,6 +164,9 @@ def button(b, down):
         elif down:                            # anywhere else: back to the instruments
             roll.hold_a = roll.hold_b = roll.hold_x = None
             press(BUTTONS[B])
+        return
+    if down and b == A and shift and on_tape():
+        ask("start")                          # Select + A: the head back to the beginning
         return
     if down and b in TAPE and on_tape():
         cc = TAPE[b][1 if shift else 0]
@@ -321,6 +324,12 @@ def dpad(x, y, repeat=False):
             send(0xBF, 49, 127)
         else:
             ask("preset", d=x)
+        return
+    if shift and on_tape():                   # Select + left / right: a grid step; up / down: finer / coarser grid
+        if x:
+            plain(63 if x > 0 else 62)
+        elif y and not repeat:
+            ask("grid", d=y)
         return
     where = "" if shift and page() != "mixer" else page()       # (mixer: Select + up / down is the pan)
     if where in ("sound", "lfo", "mixer", "fx"):             # left / right picks one of the 8 settings, up / down changes it

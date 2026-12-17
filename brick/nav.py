@@ -140,6 +140,14 @@ def ask(c):
         _board[0].keys.put(("BRICK", c))
 
 
+def set_grid(T, way):
+    """One finer (way 1) or coarser (-1) grid on the tape: 1/4 to 1/32, stopping at the ends."""
+    import tape
+    t = T.tape
+    t.grid = max(0, min(len(tape.GRIDS) - 1, t.grid + way))
+    T.say("GRID %s" % tape.GRIDS[t.grid][0], 2)
+
+
 def pressed(T, c):
     op = c["op"]
     if op == "preset":                               # the next / previous preset, heard straight away
@@ -153,6 +161,10 @@ def pressed(T, c):
         arm(T)
     elif op == "track":
         step_track(T, int(c["d"]))
+    elif op == "start":
+        T.set_pos(0.0)
+    elif op == "grid":
+        set_grid(T, int(c["d"]))
     elif op == "input":
         step_input(T, int(c["t"]), int(c["c"]), int(c["d"]))
     elif op == "mode":

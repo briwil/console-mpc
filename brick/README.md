@@ -22,7 +22,10 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Start | play, stop |
 | Tape: left / right, up / down | move the tape head, pick a track |
 | Tape: A / B / X / Y | splice (again on a join: rejoin) / copy / cut / drop; hold B or X and press left / right for several pieces |
-| Tape: Select + A / B / Start | loop on/off / undo / record |
+| Tape: Select + A | head back to the beginning |
+| Tape: Select + left / right | move the head one grid step |
+| Tape: Select + up / down | finer / coarser grid (1/4 to 1/32) |
+| Tape: Select + X / B / Start | loop on/off / undo / record |
 | L3 on the tape | arm / disarm the picked track (none armed: the picked one records) |
 | R3 (or Y away from the tape, sound pages and sequencer, Select + Y on the tape) | project menu |
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
