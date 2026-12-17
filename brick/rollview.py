@@ -32,20 +32,21 @@ WHITE, DIM, ON, TAIL, BEAT, OFF, PILL, PLAY = ((255, 255, 255), (143, 166, 124),
                                                (52, 66, 31), (34, 43, 22), (232, 185, 35), (110, 130, 80))
 
 
-LESS, MORE = 101, 102          # the cursor on a row's - or +: they stand together at the right and never scroll away
+LESS, MORE = 101, 102          # the cursor on a row's - or +: they stand together before step 1 and never scroll away
 
 
 def step_right(pos, x, length):
-    """Left / right along a row: its steps, then - and +."""
-    where = list(range(1, length + 1)) + [LESS, MORE]
-    at = where.index(pos) if pos in where else length - 1
+    """Left / right along a row: - and +, then its steps."""
+    where = [LESS, MORE] + list(range(1, length + 1))
+    at = where.index(pos) if pos in where else length + 1
     return where[max(0, min(len(where) - 1, at + x))]
 
 
 def fit(left, cols, pitch, cell):
-    """The grid drawn a touch narrower, to leave room for the end mark: (pitch, cell, the mark's width)."""
+    """The grid drawn a touch narrower: - and + in the first place, then cols steps and the end mark.
+    (pitch, cell, the mark's width)"""
     mark, gap = cell // 4, pitch - cell
-    pitch = (1022 - left - mark - cell) // cols
+    pitch = (1022 - left - mark) // (cols + 1)
     return pitch, pitch - gap, mark
 
 
@@ -235,8 +236,9 @@ class Roll:
         rows = self.s["rows"]
         pos = self.at()
         long = max(r["len"] for r in rows)
-        cols = COLS_ - 1                        # (the last place is for - and +)
+        cols = COLS_ - 1                        # (the first place is for - and +)
         PITCH_, CELL_, mark = fit(LEFT, cols, PITCH_, CELL_)
+        first_x = LEFT + PITCH_                 # where the steps begin
         here_step = rows[self.row]["len"] if pos >= LESS else pos
         off = max(0, min(here_step - cols // 2, long - cols))
         top = max(0, min(self.row - (ROWS_ // 2 - 1), len(rows) - ROWS_))
@@ -255,7 +257,7 @@ class Roll:
         for c in range(cols):
             p = off + c + 1
             if p <= long:
-                text(small, str(p), WHITE if p % 4 == 1 else DIM, (LEFT + c * PITCH_ + CELL_ // 2, 16))
+                text(small, str(p), WHITE if p % 4 == 1 else DIM, (first_x + c * PITCH_ + CELL_ // 2, 16))
         for n_row, r in enumerate(rows[top:top + ROWS_]):
             y = TOP_ + n_row * PITCH_
             here = top + n_row == self.row
@@ -274,12 +276,12 @@ class Roll:
                             del on[s]
                     on[h["to"]] = [size, h["vel"], h["chance"], h.get("text", "")]
             tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
-            ends(screen, big, LEFT + cols * PITCH_ + mark, y, CELL_, pos if here else None)
+            ends(screen, big, LEFT, y, CELL_, pos if here else None)
             if 0 <= r["len"] - off <= cols:
-                end_mark(screen, LEFT + (r["len"] - off) * PITCH_, y, mark, CELL_)
+                end_mark(screen, first_x + (r["len"] - off) * PITCH_, y, mark, CELL_)
             for c in range(cols):
                 p = off + c + 1
-                box = pygame.Rect(LEFT + c * PITCH_, y, CELL_, CELL_)
+                box = pygame.Rect(first_x + c * PITCH_, y, CELL_, CELL_)
                 if p <= r["len"]:
                     step = p - 1
                     back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
@@ -453,8 +455,9 @@ class Auto:
         rows_, cols, left, top_, pitch, cell = self.ROWS, self.COLS, self.LEFT, 34, 90, 84
         pos = self.at()
         long = max([r["len"] for r in rows] or [16])
-        cols -= 1                               # (the last place is for - and +)
+        cols -= 1                               # (the first place is for - and +)
         pitch, cell, mark = fit(left, cols, pitch, cell)
+        first_x = left + pitch                  # where the steps begin
         here_step = self.lane()["len"] if pos >= LESS and self.lane() else min(pos, long)
         off = max(0, min(here_step - cols // 2, long - cols))
         top = max(0, min(self.row - (rows_ // 2 - 1), len(rows) + 1 - rows_))
@@ -470,7 +473,7 @@ class Auto:
         for c in range(cols):
             p = off + c + 1
             if rows and p <= long:
-                text(small, str(p), WHITE if p % 4 == 1 else DIM, (left + c * pitch + cell // 2, 16))
+                text(small, str(p), WHITE if p % 4 == 1 else DIM, (first_x + c * pitch + cell // 2, 16))
         for n_row in range(min(rows_, len(rows) + 1 - top)):
             y = top_ + n_row * pitch
             here = top + n_row == self.row
@@ -483,12 +486,12 @@ class Auto:
                 continue
             r = rows[top + n_row]
             text(name, r["name"], WHITE if here else DIM, left=(8, y + cell // 2), most=left - 14)
-            ends(screen, big, left + cols * pitch + mark, y, cell, pos if here else None)
+            ends(screen, big, left, y, cell, pos if here else None)
             if 0 <= r["len"] - off <= cols:
-                end_mark(screen, left + (r["len"] - off) * pitch, y, mark, cell)
+                end_mark(screen, first_x + (r["len"] - off) * pitch, y, mark, cell)
             for c in range(cols):
                 p = off + c + 1
-                box = pygame.Rect(left + c * pitch, y, cell, cell)
+                box = pygame.Rect(first_x + c * pitch, y, cell, cell)
                 if p <= r["len"]:
                     step = p - 1
                     back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
