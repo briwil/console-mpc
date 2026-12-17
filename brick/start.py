@@ -63,6 +63,47 @@ def _tell_page():
     _update_item()
     import lists
     lists.install()
+    _box_pictures()
+
+
+def _box_pictures():
+    """The instrument boxes show the middle of each instrument's picture (the one you choose it by)."""
+    while not hasattr(sys.modules.get("pages"), "instrument_image"):
+        time.sleep(0.01)
+    import colour
+    import homeview
+    pages = sys.modules["pages"]
+    plain_draw = homeview.draw
+
+    def draw(T, nat):
+        plain_draw(T, nat)
+        c, e = nat.canvas, T.engine
+        bw, gap, h = 60, 8, 100                          # (homeview's own boxes)
+        x0 = nat.OX + (nat.W - 2 * nat.OX - (4 * bw + 3 * gap)) // 2
+        for i, mid in enumerate(e.slots[:8]):
+            img = pages.instrument_image(mid) if mid else None
+            if img is None:
+                continue
+            x, y = x0 + (i % 4) * (bw + gap), 16 if i < 4 else 126
+            muted = i in e.slot_mutes
+            body = homeview.BODY[i]
+            body = colour.mix(body, (0, 0, 0), 0.55) if muted else body
+            try:
+                level = max(0.0, min(1.0, e.inst_levels[i]))
+            except Exception:                            # noqa: BLE001
+                level = 0.5
+            full = y + h - int((h - 18) * level)         # where the lighter (volume) fill starts
+            cut = img[:, (128 - bw) // 2:(128 + bw) // 2] != 0
+            top = y + 20
+            for row, lit in enumerate(cut):              # dark on the light fill, light above it
+                c.px[top + row, x:x + bw][lit] = colour.band(body) if top + row >= full else homeview.WHITE
+            if muted:
+                c.rect(x, y + 27, bw, 12, colour.band(body))
+                c.text_px(x + 5, y + 36, "MUTE", homeview.WHITE, 8, 0)
+            elif e.playing:
+                c.rect(x + bw - 11, y + 24, 6, 6, homeview.WHITE)
+
+    homeview.draw = draw
 
 
 def _update_item():
