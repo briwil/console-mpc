@@ -509,6 +509,7 @@ def run():
             if getattr(T, "presets", None) is not None:
                 envpage.presets_aside(type(T.presets))
             nav.keep_notes(type(T.engine))
+            nav.exports_on_top(type(T.engine))
             if "knobgate" in sys.modules:
                 nav.one_press(sys.modules["knobgate"])
             _simian_labels(T)

@@ -49,7 +49,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Mixer: A | mute / unmute the picked instrument |
 | Arpeggiator: Select + left / right | pick a rhythm step |
 | Arpeggiator: Select + up / down | that step: rest, note, accent |
-| Project menu: EXPORT SONG | write stems and a mix of the tape to `data/exports` |
+| Project menu: EXPORT SONG | write stems and a mix of the tape to `exports`, at the top of the card |
 
 While Console is open the processor runs at full speed, which uses more battery.
 | Song page | A on + adds a row, on - removes it; hold A + up / down changes a pattern or times played; SONG and LOOP are at the top |

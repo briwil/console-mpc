@@ -4,6 +4,7 @@ B goes back to the instrument list. Console's own files are not changed."""
 import gc
 import json
 import os
+import sys
 import traceback
 
 import envpage
@@ -260,6 +261,41 @@ def one_press(knobgate):
     gate = knobgate.gate
     knobgate.gate = lambda key, delta, shift=False, clicks=None: gate(key, delta, shift, min(clicks or 4, 4))
     knobgate._brick = True
+
+
+def _bring_out(inside, outside):
+    """Moves what is in Console's exports folder to the one at the top of the card (the same disk: instant)."""
+    if not os.path.isdir(inside):
+        return
+    for name in os.listdir(inside):
+        src, to = os.path.join(inside, name), os.path.join(outside, name)
+        os.makedirs(to, exist_ok=True)
+        for f in os.listdir(src):
+            os.replace(os.path.join(src, f), os.path.join(to, f))
+        os.rmdir(src)
+
+
+def exports_on_top(cls):
+    """EXPORT SONG writes to the card's top folder, "exports", where it is easy to find from a computer."""
+    if getattr(cls, "_brick_exports", False):
+        return
+    export = cls.export
+    inside = os.path.join(sys.modules[cls.__module__].DATA, "exports")
+    outside = os.environ.get("CONSOLE_EXPORTS", "/userdata/exports")
+
+    def bring():
+        try:
+            _bring_out(inside, outside)
+        except OSError as ex:                     # (they stay where Console put them)
+            print("brick exports:", ex, flush=True)
+
+    def brick_export(self):
+        name = export(self)
+        bring()
+        return name
+
+    cls.export, cls._brick_exports = brick_export, True
+    bring()                                       # (the ones exported before this)
 
 
 def install():
