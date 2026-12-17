@@ -123,7 +123,7 @@ def button(b, down):
         return
     if b in NAV:
         if down:
-            roll.hold_a = roll.hold_b = None
+            roll.hold_a = roll.hold_b = roll.hold_x = None
             send(0xBF, 116, NAV[b])
     elif b == A and (song.hold or (down and song.read())):
         song.a(down)
@@ -132,6 +132,11 @@ def button(b, down):
     elif b == SELECT:
         shift = down
         send(0xBF, 49, 127 if down else 0)
+    elif b == X and (roll.hold_x or (down and roll.read())):
+        if down:
+            roll.x_down()                     # hold on a note + left / right: its length
+        else:
+            roll.hold_x = None
     elif b == A and (roll.hold_a or (down and roll.read())):
         if down:
             roll.a_down(shift)                # a note on / off, or a row shorter / longer

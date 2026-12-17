@@ -37,7 +37,7 @@ class Roll:
         self.row = self.pos = 0         # pos 0: the -; 1-64: the steps; past the row's end: the +
         self.key = self.pattern = self.on_id = None
         self.fonts = None
-        self.hold_a = self.hold_b = None     # the note a held A or B is working on
+        self.hold_a = self.hold_b = self.hold_x = None     # the note a held A, B or X is working on
 
     def read(self):
         """True while the sequencer is the page up."""
@@ -76,7 +76,9 @@ class Roll:
 
     def move(self, x, y):
         """The d-pad (up is y = 1). True if the row changed."""
-        if self.hold_a:                             # A held: left / right makes the note shorter / longer
+        if self.hold_a:                             # A held: the note goes where the d-pad goes
+            return self.carry(x, y)
+        if self.hold_x:                             # X held: left / right makes the note shorter / longer
             if x:
                 self.stretch(x)
             return False
@@ -104,7 +106,7 @@ class Roll:
     def held(self, start, n):
         r = self.s["rows"][self.row]
         later = [int(s) for s in r["notes"] if int(s) > start]
-        return {"row": self.row, "id": r["id"], "start": start, "len": n[0], "vel": n[1] or 127, "chance": n[2],
+        return {"text": n[3] if len(n) > 3 else "", "row": self.row, "to_row": self.row, "to": start, "id": r["id"], "start": start, "len": n[0], "vel": n[1] or 127, "chance": n[2],
                 "most": min(later + [r["len"]]) - start, "used": False}
 
     def a_down(self, every):
@@ -127,12 +129,35 @@ class Roll:
 
     def a_up(self):
         h, self.hold_a = self.hold_a, None
-        if h and h["take_off"] and not h["used"] and h["row"] == self.row:
+        if not h:
+            return
+        rows = self.s["rows"]
+        row = rows[h["to_row"]]
+        if (row["id"], h["to"]) != (h["id"], h["start"]):     # dropped somewhere else
+            self.sock.sendto(json.dumps({"op": "move", "kind": self.s["kind"], "id": row["id"], "step": h["to"],
+                                         "from_id": h["id"], "from": h["start"]}).encode(), ("127.0.0.1", 17902))
+        elif h["take_off"] and not h["used"]:
             self.send("toggle", step=h["start"])
 
-    def stretch(self, x):
+    def carry(self, x, y):
+        """Moves the held note (it is put down when A is let go). True if it changed row."""
         h = self.hold_a
+        if not (x or y):
+            return False
+        before = h["to_row"]
+        h["to_row"] = max(0, min(len(self.s["rows"]) - 1, h["to_row"] - y))
+        h["to"] = max(0, min(self.s["rows"][h["to_row"]]["len"] - 1, h["to"] + x))
         h["used"] = True
+        self.row, self.pos = h["to_row"], h["to"] + 1
+        return before != h["to_row"]
+
+    def x_down(self):
+        found = self.note_here()
+        if found:
+            self.hold_x = self.held(*found)
+
+    def stretch(self, x):
+        h = self.hold_x
         if self.s["kind"] != "synth":           # (drum hits have no length in Console)
             return
         to = max(1, min(h["most"], h["len"] + x))
@@ -200,6 +225,12 @@ class Roll:
             here = top + n_row == self.row
             text(name, r["name"], WHITE if here else DIM, left=(8, y + CELL_ // 2))
             on = {int(s): v for s, v in r["notes"].items()}
+            h = self.hold_a
+            if h:
+                if top + n_row == h["row"]:
+                    on.pop(h["start"], None)
+                if top + n_row == h["to_row"]:
+                    on[h["to"]] = [min(h["len"], r["len"] - h["to"]), h["vel"], h["chance"], h.get("text", "")]
             tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
             for c in range(COLS_):
                 p = off + c
@@ -221,13 +252,14 @@ class Roll:
                         pygame.draw.rect(screen, colour, box, 4, border_radius=12)
                         if step == r["at"]:
                             pygame.draw.rect(screen, WHITE, box.inflate(-CELL_ // 4, -CELL_ // 4), 5, border_radius=8)
-                        h = self.hold_b
-                        asked = h and h["row"] == top + n_row and h["start"] == step
-                        if step in on and (n[2] or asked):          # the chance, small, on top of the fill
-                            img = (tiny if synth else small).render(n[3], True, WHITE)
+                        if step in on and n[2]:          # the chance, small and black, only when it isn't 100%
+                            font = tiny if synth else small
+                            img = font.render(n[3], True, colour)         # in the note's colour where it isn't filled
                             tag = img.get_rect(center=box.center)
-                            pygame.draw.rect(screen, (0, 0, 0), tag.inflate(*((4, 4) if synth else (10, 6))), border_radius=6)
                             screen.blit(img, tag)
+                            screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
+                            screen.blit(font.render(n[3], True, (0, 0, 0)), tag)
+                            screen.set_clip(None)
                 if here and p == pos:
                     pygame.draw.rect(screen, WHITE, box.inflate(*((8, 8) if synth else (12, 12))), 5 if synth else 6, border_radius=14 if synth else 18)
         wide = COLS_ * PITCH_ - (PITCH_ - CELL_)                       # the thin bar: the whole row, and the part on screen

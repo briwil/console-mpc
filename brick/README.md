@@ -21,6 +21,8 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | L3 on the tape | arm / disarm the picked track (none armed: the picked one records) |
 | R3 (or Y away from the tape, Select + Y on it) | project menu |
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
+| Sequencer: hold A on a note + d-pad | move it (dropping it on a note replaces that one) |
+| Sequencer: hold X on a note + left / right | change its length (synths) |
 | Sequencer: Select + left / right | previous / next pattern |
 | Sequencer: Select + up | copy the pattern into the next empty one |
 | Song page | A on + adds a row, on - removes it; hold A + up / down changes a pattern or times played; SONG and LOOP are at the top |

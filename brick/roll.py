@@ -134,6 +134,40 @@ def hear(T, synth, rid):
         e.audition(rid, 100)
 
 
+def move(T, synth, c):
+    """A note picked up and put down somewhere else; whatever was there is replaced. It keeps its velocity and chance."""
+    import sequencer
+    e = T.engine
+    seq = e.seq
+    frm, to = (int(c["from_id"]), int(c["from"])), (int(c["id"]), int(c["step"]))
+    with seq.lock:
+        if synth:
+            p = seq.pattern
+            note = seq.note(frm[1], frm[0])
+            if note is None or frm == to:
+                return
+            seq.snapshot()
+            seq.toggle(frm[1], frm[0])
+            note.length = max(1, min(note.length, p.lane_length(to[0]) - to[1]))
+            under = [s for s, ns in p.notes.items() if to[0] in ns
+                     and s < to[1] + note.length and s + ns[to[0]].length > to[1]]
+            for s in under:
+                seq.toggle(s, to[0])
+            seq.toggle(to[1], to[0])
+            p.notes[to[1]][to[0]] = note
+        else:
+            old = seq.step(*frm)
+            if not old.on or frm == to:
+                return
+            seq.snapshot()
+            if frm[0] != to[0]:
+                old.locks = {}                        # (they belong to the other drum's settings)
+            seq.lane(to[0]).steps[to[1]] = old
+            seq.lane(frm[0]).steps[frm[1]] = sequencer.Step()
+    hear(T, synth, to[0])
+    e.seq_changed()
+
+
 def command(T, c):
     e = T.engine
     seq = e.seq
@@ -158,6 +192,9 @@ def command(T, c):
     if c.get("kind") != ("synth" if synth else "drum"):
         return
     rid, op = int(c["id"]), c["op"]
+    if op == "move":
+        move(T, synth, c)
+        return
     undo = c.get("undo", True)                   # (one undo step for a whole hold, not one per press)
     if op == "len":                              # a run of + / - presses is one undo step too: copying the pattern
         now, what = time.time(), (synth, e.slot, seq.current)      # for each one left the Brick seconds behind

@@ -11,6 +11,7 @@ INPUTS = "/tmp/console-inputs.json"           # written while the tape's inputs 
 SECTIONS = ("inst", "song", "mixer", "tape")
 _inputs = [False]                             # the tape's third page
 _board = [None]
+_last = {}                                     # (slot, instrument) -> the page you were on with it
 
 
 def section(T):
@@ -42,18 +43,16 @@ def go(T, where):
         T.fx_page = "mixer"
 
 
-def _instrument_page(T, way):
-    """Round an instrument's pages: automation, punch FX, sequencer, the sound pages, the LFO and effect pages."""
-    last = len(T.drum_pages()) - 1
-    extra = [] if T.guitar_shown() else [("auto", 0), ("punch", 0)]
-    ring = extra + [("sound", i) for i in range(last + 1)] + ([] if T.guitar_shown() else [("seq", 0)])
-    ring += [("lfo", i) for i in range(T.mlfo.last() + 1)]
+def _here(T):
+    """Which of an instrument's pages is up."""
     if T.seq_page:
         a = getattr(T, "auto_page", False)
-        here = ("punch" if a == "punch" else "auto" if a else "seq", 0)
-    else:
-        here = ("sound", T.drum_tab) if T.mlfo.tab is None else ("lfo", T.mlfo.tab)
-    kind, i = ring[(ring.index(here if here in ring else ("sound", 0)) + way) % len(ring)]
+        return ("punch" if a == "punch" else "auto" if a else "seq", 0)
+    return ("sound", T.drum_tab) if T.mlfo.tab is None else ("lfo", T.mlfo.tab)
+
+
+def _show(T, kind, i):
+    last = len(T.drum_pages()) - 1
     T.punch.leave()
     T.auto_page = False
     T.seq_page = kind in ("auto", "punch", "seq")
@@ -64,9 +63,40 @@ def _instrument_page(T, way):
     elif kind == "punch":
         T.auto_page, T.punch.page = "punch", 0
     elif kind == "sound":
-        T.drum_tab = i
+        T.drum_tab = min(i, last)
     elif kind == "lfo":
         T.drum_tab = last
+
+
+def _instrument_page(T, way):
+    """Round an instrument's pages: automation, punch FX, the sound pages, the sequencer, the LFO and effect pages."""
+    last = len(T.drum_pages()) - 1
+    extra = [] if T.guitar_shown() else [("auto", 0), ("punch", 0)]
+    ring = extra + [("sound", i) for i in range(last + 1)] + ([] if T.guitar_shown() else [("seq", 0)])
+    ring += [("lfo", i) for i in range(T.mlfo.last() + 1)]
+    here = _here(T)
+    _show(T, *ring[(ring.index(here if here in ring else ("sound", 0)) + way) % len(ring)])
+
+
+def _on_instrument(T):
+    """The key of the instrument whose pages are up, else None (the list, another section, a menu)."""
+    e = T.engine
+    if not e or T.fx_page or getattr(T, "song_page", False) or not (T.drum_page or T.seq_page) or e.slot is None:
+        return None
+    return (e.slot, e.slots[e.slot])
+
+
+def remember(T):
+    key = _on_instrument(T)
+    if key:
+        _last[key] = _here(T)
+
+
+def recall(T, was_list):
+    """Picked an instrument from the list: back to the page you left it on."""
+    key = _on_instrument(T)
+    if was_list and key in _last:
+        _show(T, *_last[key])
 
 
 def page(T, way):
@@ -146,7 +176,10 @@ def install():
             self.keys.put(("NAV", val))
 
     def brick_handle(name, T, m, e):
+        was_list = False
         try:
+            remember(T)                                   # (before this press takes you anywhere)
+            was_list = bool(T.inst_page and not T.drum_page and not T.seq_page)
             if isinstance(name, tuple) and name[0] == "BRICK":
                 pressed(T, name[1])
                 return
@@ -166,6 +199,10 @@ def install():
             print("brick nav:\n" + traceback.format_exc(), flush=True)
             return
         handle(name, T, m, e)
+        try:
+            recall(T, was_list)
+        except Exception:                                 # noqa: BLE001
+            print("brick nav:\n" + traceback.format_exc(), flush=True)
 
     cls.cc, g["handle"] = brick_cc, brick_handle
     return True
