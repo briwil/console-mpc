@@ -15,7 +15,7 @@ cp -R $S/console/pi-app/. $B/pi-app/
 cp -R $S/console/move/. $B/move/
 cp -R $S/console/tools/sim/stubs/. $B/tools/sim/stubs/
 find $B/pi-app -name "*.so" -delete
-tar xzf $T/libs.tgz -C $B/pi-app
+tar xzf $T/libs.tgz -C $B/pi-app --exclude='*/roms'     # (a shortcut in there, which the Brick's card format can't hold)
 tar xzf $T/bridge.tgz -C $B
 cp $B/mpc/libconsolecore.so $B/pi-app/core/
 cp $B/mpc/libschwunghost.so $B/pi-app/schwung/
