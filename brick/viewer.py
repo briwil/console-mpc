@@ -139,6 +139,7 @@ def main():
     end = time.time() + float(os.environ.get("BRICK_SECONDS", "1e9"))
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     held, again = (0, 0), 0.0
+    stick = [0, 0]                            # the d-pad when the Brick reports it as a stick
     while time.time() < end:
         for e in pygame.event.get():
             if e.type == pygame.JOYBUTTONDOWN:
@@ -150,6 +151,16 @@ def main():
             elif e.type == pygame.JOYHATMOTION:
                 held, again = e.value, time.time() + 0.35
                 dpad(*held)
+            elif e.type == pygame.JOYAXISMOTION and e.axis < 2:
+                way = (e.value > 0.5) - (e.value < -0.5)
+                if e.axis == 1:
+                    way = -way                # (a stick's down is positive; the d-pad's up is)
+                if way != stick[e.axis]:
+                    stick[e.axis] = way
+                    log("stick", e.axis, way)
+                    held, again = tuple(stick), time.time() + 0.35
+                    if way:
+                        dpad(way if e.axis == 0 else 0, way if e.axis == 1 else 0)
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held)
