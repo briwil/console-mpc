@@ -6,6 +6,8 @@ import json
 import os
 import traceback
 
+import envpage
+
 NAV_CC = 116                                  # a controller number Console doesn't use: the viewer's page / section keys
 INPUTS = "/tmp/console-inputs.json"           # written while the tape's inputs page is up
 SECTIONS = ("inst", "song", "mixer", "tape")
@@ -25,6 +27,7 @@ def section(T):
 def go(T, where):
     """To a section's first page (INSTRUMENT: the instrument list)."""
     _inputs[0] = False
+    envpage.show(T, False)
     if T.sbrowse.active:
         T.sbrowse.close(False)
     if T.inst_page and T.instp.mode:
@@ -48,6 +51,8 @@ def _here(T):
     if T.seq_page:
         a = getattr(T, "auto_page", False)
         return ("punch" if a == "punch" else "auto" if a else "seq", 0)
+    if envpage.up(T):
+        return ("env", 0)
     return ("sound", T.drum_tab) if T.mlfo.tab is None else ("lfo", T.mlfo.tab)
 
 
@@ -58,6 +63,7 @@ def _show(T, kind, i):
     T.seq_page = kind in ("auto", "punch", "seq")
     T.seqp.held, T.synthp.held = {}, {}
     T.mlfo.tab = i if kind == "lfo" else None
+    envpage.show(T, kind == "env")
     if kind == "auto":
         T.auto_page = True
     elif kind == "punch":
@@ -72,7 +78,7 @@ def _instrument_page(T, way):
     """Round an instrument's pages: the sound pages, the sequencer, automation, the LFO and effect pages, then
     (synths) the two arpeggiator pages, and the pads' settings. (No punch FX: it is all pads.)"""
     last = len(T.drum_pages()) - 1
-    ring = [("sound", i) for i in range(last + 1)] + ([] if T.guitar_shown() else [("seq", 0), ("auto", 0)])
+    ring = [("sound", i) for i in range(last + 1)] + ([("env", 0)] if envpage.items(T) else []) + ([] if T.guitar_shown() else [("seq", 0), ("auto", 0)])
     end = T.mlfo.last() if T.guitar_shown() else T.mlfo.pads_tab()     # (ARP and PADS come after the last "LFO" page)
     ring += [("lfo", i) for i in range(end + 1)]
     here = _here(T)
@@ -135,6 +141,8 @@ def pressed(T, c):
             T.presets.turn(int(c["d"]))
             T.presets.keep()
             T.message, T.message_until = "", 0.0     # (the box names it: no need to say it along the top too)
+    elif op == "env":
+        envpage.turn(T, int(c["param"]), int(c["d"]))
     elif op == "arm":
         arm(T)
     elif op == "track":

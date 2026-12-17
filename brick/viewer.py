@@ -43,6 +43,7 @@ roll = rollview.Roll()                        # the sequencer page is drawn here
 inputs = rollview.Inputs(roll)               # ... and so is the tape's inputs page
 song = rollview.Song(roll)                    # ... and the song page
 auto = rollview.Auto(roll)                    # ... and the automation page
+env = rollview.Env(roll)                      # ... and the envelope page
 
 def page():
     try:
@@ -267,6 +268,12 @@ def dpad(x, y, repeat=False):
     if inputs.read():
         inputs.move(x, y)
         return
+    if env.read():
+        if shift and x:                       # Select + left / right: the next drum, as on the sound page
+            ask("drum", d=x)
+        else:
+            env.move(x, y)
+        return
     if shift and x and page() == "sound":     # Select + left / right: the next drum
         ask("drum", d=x)
         return
@@ -356,6 +363,8 @@ def changed():
         return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure)
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
+    if env.read():
+        return ("env", env.text, env.pick)
     if inputs.read():
         return ("inputs", inputs.text, inputs.row, inputs.col, inputs.sure, rollview.top_bar())
     stamps = []
@@ -426,6 +435,9 @@ def main():
                 pygame.display.flip()
             elif auto.read():
                 auto.draw(screen)
+                pygame.display.flip()
+            elif env.read():
+                env.draw(screen)
                 pygame.display.flip()
             elif song.read():
                 song.draw(screen)

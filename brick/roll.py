@@ -10,10 +10,12 @@ import sys
 import threading
 import time
 
+import envpage
 import nav
 
 STATE, PORT = "/tmp/console-seq.json", 17902
 AUTO = "/tmp/console-auto.json"       # written while the automation page is up
+ENV = "/tmp/console-env.json"         # written while the envelope page is up
 ARP = "/tmp/console-arp.json"         # written while an arpeggiator page is up
 SONG = "/tmp/console-song.json"       # written while the song page is up
 NEW_VEL = 127                   # a note put on here starts at full velocity
@@ -291,7 +293,7 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
-    if c["op"] in ("song", "input", "mode", "track", "arm", "preset"):    # done by Console's own thread, which plays the tape
+    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env"):    # done by Console's own thread, which plays the tape
         nav.ask(c)
         return
     if c["op"] == "undo":
@@ -448,7 +450,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None}
+    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -464,6 +466,8 @@ def run():
             if T is None:
                 time.sleep(0.2)
                 T = _transport()
+                if T is not None:
+                    envpage.hide(type(T))
                 continue
             hooked = hooked or nav.install()
             instrument(T)
@@ -483,6 +487,7 @@ def run():
                                       shown[nav.INPUTS])
             shown[SONG] = write(SONG, song_state(T), shown[SONG])
             shown[AUTO] = write(AUTO, auto_state(T) if _auto_shown(T) else None, shown[AUTO])
+            shown[ENV] = write(ENV, envpage.state(T), shown[ENV])
             shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)

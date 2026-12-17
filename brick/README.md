@@ -36,6 +36,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Automation: hold A + left / right | carry the value across steps |
 | Automation: A on - / + | that row shorter / longer (with Select: every row) |
 | Automation: Select + X, twice | remove the row |
+| Envelope page (just before the sequencer) | left / right picks attack, decay, sustain or release; up / down changes it (Select + left / right: the next drum) |
 | Sequencer and automation: Select + B | undo |
 | Synth presets page: left / right | previous / next preset (with Select: the bank) |
 | Mixer: A | mute / unmute the picked instrument |
