@@ -7,6 +7,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <sched.h>
 #include <time.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -63,6 +64,10 @@ static void *run(void *arg) {
     a.sin_family = AF_INET; a.sin_port = htons(17901); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(sock, (struct sockaddr *)&a, sizeof a)) perror("brick input");
     struct port *in = find("controls_in"), *disp = find("display_out"), *l = find("out_L"), *r = find("out_R");
+    /* ahead of the screen and everything else, so a busy moment there doesn't break up the sound */
+    struct sched_param rt = { .sched_priority = 20 };
+    int plain = pthread_setschedparam(pthread_self(), SCHED_FIFO, &rt);
+    fprintf(stderr, "brick audio: %s priority\n", plain ? "normal" : "real-time");
     struct timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
     int16_t out[PERIOD * 2];
     for (;;) {
@@ -90,7 +95,7 @@ static void *run(void *arg) {
         }
         if (pcm) {
             long w = writei(pcm, out, PERIOD);
-            if (w < 0) { errors++; recover(pcm, (int)w, 1); }
+            if (w < 0) { errors++; recover(pcm, (int)w, 1); usleep(2000); }   /* (never a tight loop) */
         } else {
             next.tv_nsec += 1000000000L / RATE * PERIOD;
             if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }

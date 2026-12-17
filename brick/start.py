@@ -65,6 +65,7 @@ def _tell_page():
     lists.install()
     _box_pictures()
     _mixer_knobs()
+    _quick_undo()
 
 
 def _mixer_knobs():
@@ -72,6 +73,22 @@ def _mixer_knobs():
     while not hasattr(sys.modules.get("stepentry"), "mixer_pots"):
         time.sleep(0.01)
     sys.modules["stepentry"].mixer_pots = lambda T, num, val: False
+
+
+def _quick_undo():
+    """Every edit first keeps a copy of the pattern for undo. Copied Console's way that held everything up long
+    enough on the Brick to make playback stutter; packing and unpacking it is several times quicker."""
+    import pickle
+    while not hasattr(sys.modules.get("sequencer"), "Sequencer"):
+        time.sleep(0.01)
+    seq = sys.modules["sequencer"]
+
+    def snapshot(self):
+        with self.lock:
+            self.undo_stack.append((self.current, pickle.loads(pickle.dumps(self.pattern, -1))))
+            del self.undo_stack[:-seq.UNDO_STEPS]
+
+    seq.Sequencer.snapshot = snapshot
 
 
 def _box_pictures():

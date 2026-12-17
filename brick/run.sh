@@ -11,6 +11,11 @@ rm -f /tmp/console-native.rgb /tmp/console-move.bin /tmp/console-pagemode /tmp/c
 # the speaker's switch has been found off (no sound anywhere on the Brick): keep it on while Console runs
 speaker() { amixer -c 0 cset name='HpSpeaker Switch' on >/dev/null 2>&1; }
 speaker
+# the processor at full speed while Console is open (the screen keeps up better; uses more battery), then as it was
+GOV=/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+WAS=$(cat $GOV 2>/dev/null)
+governor() { for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo "$1" > $g 2>/dev/null; done; }
+governor performance
 APP=""
 done_() {
   if [ -n "$APP" ]; then
@@ -19,6 +24,7 @@ done_() {
     kill -9 $APP 2>/dev/null
   fi
   speaker
+  [ -z "$WAS" ] || governor "$WAS"
   sync
   [ -n "$BRICK_FROM_MENU" ] || killall -CONT emulationstation
 }
