@@ -45,8 +45,9 @@ def go(T, where):
 def _instrument_page(T, way):
     """Round an instrument's pages: automation, punch FX, sequencer, the sound pages, the LFO and effect pages."""
     last = len(T.drum_pages()) - 1
-    ring = [] if T.guitar_shown() else [("auto", 0), ("punch", 0), ("seq", 0)]
-    ring += [("sound", i) for i in range(last + 1)] + [("lfo", i) for i in range(T.mlfo.last() + 1)]
+    extra = [] if T.guitar_shown() else [("auto", 0), ("punch", 0)]
+    ring = extra + [("sound", i) for i in range(last + 1)] + ([] if T.guitar_shown() else [("seq", 0)])
+    ring += [("lfo", i) for i in range(T.mlfo.last() + 1)]
     if T.seq_page:
         a = getattr(T, "auto_page", False)
         here = ("punch" if a == "punch" else "auto" if a else "seq", 0)
