@@ -44,6 +44,8 @@ inputs = rollview.Inputs(roll)               # ... and so is the tape's inputs p
 song = rollview.Song(roll)                    # ... and the song page
 auto = rollview.Auto(roll)                    # ... and the automation page
 env = rollview.Env(roll)                      # ... and the envelope page
+keys = rollview.Keyboard(roll)                # typing a name
+files = rollview.Browser(roll)                # picking a sample
 
 def page():
     try:
@@ -123,6 +125,26 @@ def button(b, down):
         return
     if not down and b in playing:
         send(0x9F, playing.pop(b), 0)
+        return
+    if down and keys.read():                  # typing a name has every button
+        if b == A:
+            keys.press()
+        elif b == B:
+            keys.send("delete")
+        elif b == X:
+            keys.send("type", ch=" ")
+        elif b == Y:
+            keys.caps = not keys.caps
+        elif b == START:
+            keys.send("PLAY")
+        elif b in NAV and NAV[b] <= 2:
+            keys.send("LEFT" if NAV[b] == 1 else "RIGHT")
+        return
+    if down and files.read() and b != START:  # so does the sample list (START still plays)
+        if b == A:
+            files.send("push")
+        elif b == B:
+            files.send("back")
         return
     if down and b in FACE and page() in ("sound", "presets"):        # (a synth's first page is its presets)
         if b == X and shift:
@@ -246,6 +268,12 @@ def dpad(x, y, repeat=False):
             for b in list(playing):
                 play(b, step)
         return
+    if keys.read():
+        keys.move(x, y)
+        return
+    if files.read():
+        files.move(x, y)
+        return
     if roll.read() and shift:                 # Select + left / right: the pattern; Select + up: a copy of it
         if x:
             ask("pattern", d=x)
@@ -328,8 +356,20 @@ def settings():
     except (OSError, ValueError):
         return list(range(8))
 
+_hint = []
+
+def hint_font():
+    if not _hint:
+        _hint.append(pygame.font.Font(None, 56))
+    return _hint[0]
+
 def overlay(screen):
     """On a sound page: a line under the picked setting."""
+    if page() == "sound" and instrument()["sample"]:       # nothing else says how to get at the samples
+        box = pygame.Rect(690, 600, 250, 76)       # (beside the settings, clear of the waveform)
+        pygame.draw.rect(screen, (168, 198, 144), box, border_radius=20)
+        words = hint_font().render("A : SAMPLES", True, (0, 0, 0))
+        screen.blit(words, words.get_rect(center=box.center))
     if page() in ("sound", "lfo", "mixer", "fx"):
         full = settings()
         k = cursor["knob"] if cursor["knob"] in full else full[0]
@@ -357,6 +397,10 @@ def picture():
 def changed():
     """What the screen shows, in short: it is drawn again only when this differs (drawing takes the Brick a while,
     and Console needs that time)."""
+    if keys.read():
+        return ("keys", keys.text, keys.row, keys.col, keys.caps)
+    if files.read():
+        return ("files", files.text)
     if roll.read():
         return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"])
     if auto.read():
@@ -430,7 +474,13 @@ def main():
         now = changed()
         if now != shown or time.time() > redraw:          # (and twice a second whatever happens)
             shown, redraw = now, time.time() + 0.5
-            if roll.read():
+            if keys.read():
+                keys.draw(screen)
+                pygame.display.flip()
+            elif files.read():
+                files.draw(screen)
+                pygame.display.flip()
+            elif roll.read():
                 roll.draw(screen)
                 pygame.display.flip()
             elif auto.read():

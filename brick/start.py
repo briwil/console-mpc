@@ -274,6 +274,12 @@ def _simian_names():
 
 
 _simian_names()
+# where the Brick keeps samples (Console's own places are the Move's): /userdata/console-samples, and the music share
+os.environ.setdefault("CONSOLE_SAMPLES", "/userdata/console-samples:/userdata/music")
+try:
+    os.makedirs("/userdata/console-samples", exist_ok=True)
+except OSError:
+    pass
 app = os.path.join(HOME, "mpc", "mpc_app.py")
 sys.argv = [app]
 runpy.run_path(app, run_name="__main__")

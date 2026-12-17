@@ -7,12 +7,14 @@ import os
 import traceback
 
 import envpage
+import popups
 
 NAV_CC = 116                                  # a controller number Console doesn't use: the viewer's page / section keys
 INPUTS = "/tmp/console-inputs.json"           # written while the tape's inputs page is up
 SECTIONS = ("inst", "song", "mixer", "tape")
 _inputs = [False]                             # the tape's third page
 _board = [None]
+_menu = [None]                                 # Console's project menu, for typing names (popups.py)
 _last = {}                                     # (slot, instrument) -> the page you were on with it
 
 
@@ -193,11 +195,17 @@ def install():
 
     def brick_handle(name, T, m, e):
         was_list = False
+        _menu[0] = m
         try:
             remember(T)                                   # (before this press takes you anywhere)
             was_list = bool(T.inst_page and not T.drum_page and not T.seq_page)
             if isinstance(name, tuple) and name[0] == "BRICK":
-                pressed(T, name[1])
+                if name[1]["op"] == "name":
+                    popups.name_press(m, name[1])
+                elif name[1]["op"] == "browse":
+                    popups.browse_press(T, name[1])
+                else:
+                    pressed(T, name[1])
                 return
             if isinstance(name, tuple) and name[0] == "NAV":
                 if not _busy(T, m):

@@ -38,6 +38,8 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Automation: Select + X, twice | remove the row |
 | Envelope page (just before the sequencer) | left / right picks attack, decay, sustain or release; up / down changes it (Select + left / right: the next drum) |
 | Sequencer and automation: Select + B | undo |
+| Sampler sound page: A | pick a sample (A opens / takes, B goes back). `.wav` files go in `/userdata/music` or `/userdata/console-samples` |
+| Typing a name | A types, B deletes, X space, Y capitals, L1 / R1 move, Start OK |
 | Synth presets page: left / right | previous / next preset (with Select: the bank) |
 | Mixer: A | mute / unmute the picked instrument |
 | Arpeggiator: Select + left / right | pick a rhythm step |

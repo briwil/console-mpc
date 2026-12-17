@@ -12,6 +12,7 @@ import time
 
 import envpage
 import nav
+import popups
 
 STATE, PORT = "/tmp/console-seq.json", 17902
 AUTO = "/tmp/console-auto.json"       # written while the automation page is up
@@ -293,7 +294,7 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
-    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env"):    # done by Console's own thread, which plays the tape
+    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "name", "browse"):    # done by Console's own thread, which plays the tape
         nav.ask(c)
         return
     if c["op"] == "undo":
@@ -462,7 +463,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None}
+    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -500,6 +501,8 @@ def run():
                                       shown[nav.INPUTS])
             shown[SONG] = write(SONG, song_state(T), shown[SONG])
             shown[AUTO] = write(AUTO, auto_state(T) if _auto_shown(T) else None, shown[AUTO])
+            shown[popups.NAME] = write(popups.NAME, popups.name_state(nav._menu[0]), shown[popups.NAME])
+            shown[popups.BROWSE] = write(popups.BROWSE, popups.browse_state(T), shown[popups.BROWSE])
             shown[ENV] = write(ENV, envpage.state(T), shown[ENV])
             shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])

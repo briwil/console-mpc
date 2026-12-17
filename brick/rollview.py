@@ -561,6 +561,136 @@ class Env:
             text(mid, row["value"], ink, (box.centerx, box.y + 150), wide - 16)
 
 
+class Keyboard:
+    """Typing a name: A types the key, B rubs out, X is a space, Y swaps capitals, L1 / R1 move in the name, START is OK."""
+    KEYS = ("1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm_.'")
+    BOTTOM = (("Aa", "case"), ("SPACE", "space"), ("DELETE", "delete"), ("CANCEL", "FILE"), ("OK", "PLAY"))
+
+    def __init__(self, roll):
+        self.sock, self.s, self.text, self.fonts = roll.sock, None, "", None
+        self.row, self.col, self.caps = 1, 0, True
+
+    def read(self):
+        try:
+            with open("/tmp/console-name.json") as fh:
+                self.text = fh.read()
+            self.s = json.loads(self.text)
+        except (OSError, ValueError):
+            self.s = None
+            self.row, self.col, self.caps = 1, 0, True
+            return False
+        return True
+
+    def send(self, do, **more):
+        self.sock.sendto(json.dumps(dict(more, op="name", do=do)).encode(), ("127.0.0.1", 17902))
+
+    def _wide(self, row):
+        return len(self.BOTTOM) if row == len(self.KEYS) else len(self.KEYS[row])
+
+    def move(self, x, y):
+        if y:
+            was = self._wide(self.row)
+            self.row = (self.row - y) % (len(self.KEYS) + 1)
+            self.col = min(self._wide(self.row) - 1, int((self.col + 0.5) * self._wide(self.row) / was))
+        if x:
+            self.col = (self.col + x) % self._wide(self.row)
+
+    def press(self):
+        if self.row < len(self.KEYS):
+            ch = self.KEYS[self.row][self.col]
+            self.send("type", ch=ch.upper() if self.caps else ch)
+            return
+        do = self.BOTTOM[self.col][1]
+        if do == "case":
+            self.caps = not self.caps
+        elif do == "space":
+            self.send("type", ch=" ")
+        else:
+            self.send(do)
+
+    def draw(self, screen):
+        if self.fonts is None:
+            self.fonts = [pygame.font.Font(None, s) for s in (34, 52, 72)]
+        small, mid, big = self.fonts
+        screen.fill((0, 0, 0))
+
+        def text(font, words, colour, centre):
+            img = font.render(words, True, colour)
+            if img.get_width() > 980:
+                img = pygame.transform.smoothscale(img, (980, img.get_height()))
+            screen.blit(img, img.get_rect(center=centre))
+
+        text(mid, self.s["title"], PILL, (512, 46))
+        name, cur = self.s["name"], self.s["cursor"]
+        pygame.draw.rect(screen, OFF, (40, 90, 944, 100), border_radius=18)
+        before, whole = big.size(name[:cur])[0], big.size(name)[0]
+        left = 512 - whole // 2
+        screen.blit(big.render(name, True, WHITE), (left, 116))
+        pygame.draw.rect(screen, ON, (left + before - 2, 112, 5, 56))
+        if self.s["msg"]:
+            text(small, self.s["msg"], PILL, (512, 222))
+        for r, keys in enumerate(self.KEYS):
+            for c, ch in enumerate(keys):
+                box = pygame.Rect(17 + c * 100, 252 + r * 96, 90, 86)
+                here = (r, c) == (self.row, self.col)
+                pygame.draw.rect(screen, ON if here else OFF, box, border_radius=14)
+                text(big, ch.upper() if self.caps else ch, (0, 0, 0) if here else WHITE, box.center)
+        for c, (words, _do) in enumerate(self.BOTTOM):
+            box = pygame.Rect(17 + c * 200, 252 + 4 * 96, 190, 86)
+            here = (len(self.KEYS), c) == (self.row, self.col)
+            pygame.draw.rect(screen, ON if here else OFF, box, border_radius=14)
+            text(mid, words, (0, 0, 0) if here else WHITE, box.center)
+        text(small, "A type   B delete   X space   Y capitals   L1 R1 move   START ok", DIM, (512, 738))
+
+
+class Browser:
+    """Picking a sample: up / down through the list, A (or right) opens or takes it, B (or left) goes back."""
+
+    def __init__(self, roll):
+        self.sock, self.s, self.text, self.fonts = roll.sock, None, "", None
+
+    def read(self):
+        try:
+            with open("/tmp/console-browse.json") as fh:
+                self.text = fh.read()
+            self.s = json.loads(self.text)
+        except (OSError, ValueError):
+            self.s = None
+            return False
+        return True
+
+    def send(self, do, **more):
+        self.sock.sendto(json.dumps(dict(more, op="browse", do=do)).encode(), ("127.0.0.1", 17902))
+
+    def move(self, x, y):
+        if y:
+            self.send("turn", d=-y)
+        elif x:
+            self.send("push" if x > 0 else "back")
+
+    def draw(self, screen):
+        if self.fonts is None:
+            self.fonts = [pygame.font.Font(None, s) for s in (34, 52)]
+        small, mid = self.fonts
+        screen.fill((0, 0, 0))
+
+        def text(font, words, colour, centre):
+            img = font.render(words, True, colour)
+            if img.get_width() > 940:
+                img = pygame.transform.smoothscale(img, (940, img.get_height()))
+            screen.blit(img, img.get_rect(center=centre))
+
+        rows, pick = self.s["rows"], self.s["pick"]
+        text(mid, self.s["title"], PILL, (512, 44))
+        first = max(0, min(pick - 4, len(rows) - 9))
+        for n, words in enumerate(rows[first:first + 9]):
+            box = pygame.Rect(32, 86 + n * 68, 960, 62)
+            here = first + n == pick
+            pygame.draw.rect(screen, ON if here else OFF, box, border_radius=14)
+            text(mid, words, (0, 0, 0) if here else WHITE, box.center)
+        text(small, "A choose     B back", DIM, (512, 738))
+
+
 class Inputs:
     """The tape's third page: a line per track: mono / stereo, then what each side records. Up / down picks a track,
     left / right a box; A swaps mono / stereo; hold A + up / down changes an input."""
