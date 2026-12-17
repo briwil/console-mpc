@@ -178,7 +178,7 @@ def changed():
     if roll.read():
         return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"])
     if song.read():
-        return ("song", song.text, song.row, song.col)
+        return ("song", song.text, song.row, song.col, rollview.top_bar())
     if inputs.read():
         return ("inputs", inputs.text, inputs.row)
     stamps = []

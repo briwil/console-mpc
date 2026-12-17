@@ -7,6 +7,16 @@ import socket
 import pygame
 
 STATE = "/tmp/console-seq.json"
+
+
+def top_bar():
+    """Console's own strip of words along the top (INSTR SONG MIX TAPE): the top 9 lines of the picture it drew."""
+    try:
+        with open("/tmp/console-native.rgb", "rb") as fh:
+            d = fh.read(8 + 320 * 9 * 3)
+    except OSError:
+        return b""
+    return d[8:] if d[:4] == b"CNAT" and len(d) == 8 + 320 * 9 * 3 else b""
 ROWS, COLS = 8, 10                      # what fits on the screen (the - and + count as columns)
 LEFT, TOP, PITCH, CELL = 120, 34, 90, 84
 WHITE, DIM, ON, TAIL, BEAT, OFF, PILL, PLAY = ((255, 255, 255), (143, 166, 124), (168, 198, 144), (112, 140, 90),
@@ -326,6 +336,9 @@ class Song:
         s = self.s
         rows, names = s["rows"], s["names"] + ["TIMES"]
         screen.fill((0, 0, 0))
+        bar = top_bar()
+        if bar:
+            screen.blit(pygame.transform.scale(pygame.image.frombuffer(bar, (320, 9), "RGB"), (1024, 29)), (0, 0))
 
         def text(font, words, colour, centre):
             img = font.render(words, True, colour)
@@ -339,12 +352,12 @@ class Song:
 
         for i, (words, lit) in enumerate((("SONG ON" if s["on"] else "SONG OFF", s["on"]),
                                           ("LOOP ON" if s["loop"] else "LOOP OFF", s["loop"]))):
-            cell(pygame.Rect(12 + i * 276, 12, 260, 60), ON if lit else BEAT, words, mid,
+            cell(pygame.Rect(12 + i * 276, 38, 260, 54), ON if lit else BEAT, words, mid,
                  (0, 0, 0) if lit else WHITE, self.row == -1 and self.col == i)
         wide = min(170, 870 // max(1, len(names)))
-        x0, top, pitch, high, fit = 150, 128, 76, 68, 8
+        x0, top, pitch, high, fit = 150, 138, 76, 68, 8
         for c, words in enumerate(names):
-            text(small, words, DIM, (x0 + c * wide + wide // 2, 106))
+            text(small, words, DIM, (x0 + c * wide + wide // 2, 116))
         first = max(0, min(self.row - 3, len(rows) + 1 - fit))
         for line in range(first, min(len(rows) + 1, first + fit)):
             y = top + (line - first) * pitch
