@@ -10,13 +10,12 @@ rm -f /tmp/console-check.pid
 say() { echo "$@" | tee -a $L; sync; }
 : > $L
 say "start"
-PYTHONPATH=${LIBS:-/userdata/console-libs} nice -n 10 python3 -u -c 'import faulthandler,runpy
-faulthandler.dump_traceback_later(20)
-runpy.run_path("mpc/mpc_app.py", run_name="__main__")' >> $L 2>&1 &
+PYTHONPATH=${LIBS:-/userdata/console-libs} nice -n 10 python3 -u $B/brick/trace.py >> $L 2>&1 &
 P=$!
 i=0
 while [ $i -lt 30 ] && kill -0 $P 2>/dev/null; do
   sleep 1; i=$((i+1))
+  dmesg 2>/dev/null | tail -n 30 > $B/dmesg.txt
   free_mb=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
   say "-- ${i}s free ${free_mb}MB $(grep -E 'VmRSS|Threads' /proc/$P/status 2>/dev/null | tr -s '\t\n' '  ')"
   [ $((i % 10)) = 5 ] && { top -b -n 1 -H 2>/dev/null | head -n 16 >> $L; sync; }
