@@ -16,15 +16,16 @@ for name, call in (("speakerfix", "install"), ("powerkey", "install"), ("sf2link
 _Popen = subprocess.Popen
 
 
-class _NoBuilds(_Popen):
+class _NoPrograms(_Popen):
+    """Starting another program from inside Console hung the Brick, so none is started (nothing here needs one;
+    Console's own code treats it as a missing program)."""
+
     def __init__(self, args, *a, **k):
-        words = [args] if isinstance(args, str) else list(args)
-        if any(os.path.basename(str(w)) in ("build.sh", "build.py") for w in words):
-            raise OSError("brick: builds are off")        # (no program is started at all: that hung the Brick)
-        super().__init__(args, *a, **k)
+        raise OSError("brick: starting programs is off")
 
 
-subprocess.Popen = _NoBuilds
+subprocess.Popen = _NoPrograms
+os.system = lambda command: 1
 _start = threading.Thread.start
 threading.Thread.start = lambda t: None if t.name == "drum builds" else _start(t)   # (the background compiling job)
 

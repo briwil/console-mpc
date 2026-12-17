@@ -24,7 +24,7 @@ def note(num):
     send(0x9F, num, 100)
     send(0x9F, num, 0)
 
-cursor = {"step": 0, "pad": 0}
+cursor = {"step": 0, "pad": 0, "knob": 0}
 shift = False
 
 def page():
@@ -58,6 +58,11 @@ def dpad(x, y):
         if y:
             cursor["pad"] = max(0, min(15, cursor["pad"] + y))
             note(pad_note(cursor["pad"]))     # picks that drum (or note) and plays it
+    elif where == "sound":                    # left / right picks one of the 8 settings, up / down changes it
+        if x:
+            cursor["knob"] = (cursor["knob"] + x) % 8
+        if y:
+            turn(KNOB1 + (cursor["knob"] + 4) % 8, y > 0)     # (the top row is knobs 5-8)
     elif where == "make":                     # the instruments: 4 across, 2 down
         if x:
             wheel(x > 0)
@@ -71,6 +76,10 @@ def dpad(x, y):
 
 def overlay(screen, font):
     """On the sequencer: where the cursor is (16 boxes along the bottom)."""
+    if page() == "sound":                     # a line under the picked setting
+        k = cursor["knob"]
+        pygame.draw.rect(screen, (255, 255, 255), (93 + (k % 4) * 145, 603 + (k // 4) * 134, 110, 7))
+        return
     if page() != "seq":
         return
     for i in range(16):
@@ -104,6 +113,7 @@ def main():
     font = pygame.font.Font(None, 28)
     end = time.time() + float(os.environ.get("BRICK_SECONDS", "1e9"))
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    held, again = (0, 0), 0.0
     while time.time() < end:
         for e in pygame.event.get():
             if e.type == pygame.JOYBUTTONDOWN:
@@ -113,7 +123,11 @@ def main():
             elif e.type == pygame.JOYBUTTONUP:
                 button(e.button, False)
             elif e.type == pygame.JOYHATMOTION:
-                dpad(*e.value)
+                held, again = e.value, time.time() + 0.35
+                dpad(*held)
+        if held != (0, 0) and time.time() > again:          # a held d-pad repeats
+            again = time.time() + 0.09
+            dpad(*held)
         p = picture()
         if p:
             img, size = p

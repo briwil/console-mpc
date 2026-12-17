@@ -26,4 +26,8 @@ cp $S/brick/*.py $S/brick/*.sh $B/brick/
 find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +
 rm -rf $T $B/console-src
 sync
+if [ -d /userdata/roms/ports ]; then
+  printf '#!/bin/sh\nBRICK_FROM_MENU=1 sh %s/brick/run.sh\n' $B > /userdata/roms/ports/Console.sh
+  echo "Added Console to the Ports menu (restart the Brick, or update the game list, to see it)."
+fi
 echo "Installed."
