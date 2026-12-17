@@ -480,10 +480,10 @@ class Auto:
 
 
 class Env:
-    """The envelope page: the shape, and A D S R under it. Left / right picks one, up / down changes it."""
+    """The envelope page (drawn by Console, see envpage.py): left / right picks a setting, up / down changes it."""
 
     def __init__(self, roll):
-        self.sock, self.s, self.text, self.fonts, self.pick = roll.sock, None, "", None, 0
+        self.sock, self.s, self.text, self.pick = roll.sock, None, "", 0
 
     def read(self):
         try:
@@ -496,69 +496,18 @@ class Env:
         except (OSError, ValueError):
             self.s = None
             return False
-        self.pick = max(0, min(len(self.s["rows"]) - 1, self.pick))
+        self.pick = max(0, min(len(self.s["params"]) - 1, self.pick))
         return True
 
     def move(self, x, y):
-        rows = self.s["rows"]
-        if not rows:
+        params = self.s["params"]
+        if not params:
             return
         if x:
-            self.pick = (self.pick + x) % len(rows)
+            self.pick = (self.pick + x) % len(params)
         if y:
-            msg = {"op": "env", "param": rows[self.pick]["param"], "d": y}
+            msg = {"op": "env", "param": params[self.pick], "d": y}
             self.sock.sendto(json.dumps(msg).encode(), ("127.0.0.1", 17902))
-
-    def draw(self, screen):
-        if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (36, 48, 64)]
-        small, mid, big = self.fonts
-        rows = self.s["rows"]
-        screen.fill((0, 0, 0))
-
-        def text(font, words, colour, centre, most=None):
-            img = font.render(words, True, colour)
-            if most and img.get_width() > most:
-                img = pygame.transform.smoothscale(img, (most, img.get_height()))
-            screen.blit(img, img.get_rect(center=centre))
-
-        text(mid, "ENVELOPE" + ("   " + self.s["drum"] if self.s["drum"] else ""), PILL, (512, 46))
-        if not rows:
-            text(mid, "none on this one", DIM, (512, 384))
-            return
-
-        def first(letter):
-            return next((r["at"] for r in rows if r["l"] == letter), None)
-
-        # the shape: up (A), down (D) to the level held (S), and away (R) once the note is let go
-        a, d, s, r = (first(k) for k in "ADSR")
-        x0, floor, top = 62, 500, 110
-        high = floor - top
-        level = s if s is not None else 0.0 if d is not None else 1.0
-        peak = 1.0 if d is not None or a is not None else level
-        at = lambda x, v: (round(x), round(floor - v * high))
-        x1 = x0 + 8 + 250 * (a or 0.0)
-        x2 = x1 + (8 + 250 * d if d is not None else 0)
-        x3 = x2 + (150 if level > 0 else 0)
-        x4 = x3 + 8 + 230 * (r or 0.0)
-        points = [at(x0, 0), at(x1, peak), at(x2, level), at(x3, level), at(x4, 0)]
-        for n in range(1, 10):
-            pygame.draw.line(screen, OFF, (62 + n * 90, top), (62 + n * 90, floor), 2)
-        for n in range(5):
-            pygame.draw.line(screen, OFF, (62, top + n * high // 4), (962, top + n * high // 4), 2)
-        pygame.draw.lines(screen, ON, False, points + [(962, floor)], 8)
-
-        count = len(rows)
-        wide = min(230, (1000 - 12 * (count - 1)) // count)
-        left = (1024 - count * wide - 12 * (count - 1)) // 2
-        for n, row in enumerate(rows):
-            box = pygame.Rect(left + n * (wide + 12), 540, wide, 190)
-            here = n == self.pick
-            pygame.draw.rect(screen, ON if here else OFF, box, border_radius=18)
-            ink = (0, 0, 0) if here else WHITE
-            text(big, row["l"], ink, (box.centerx, box.y + 42))
-            text(small, row["name"], ink, (box.centerx, box.y + 96), wide - 16)
-            text(mid, row["value"], ink, (box.centerx, box.y + 150), wide - 16)
 
 
 class Keyboard:

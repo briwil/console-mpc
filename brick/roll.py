@@ -319,7 +319,7 @@ def command(T, c):
         if synth:
             note = seq.row_note(seq.low + 4)
             e.note_on(note, 100)
-            threading.Timer(0.3, e.note_off, (note,)).start()
+            threading.Timer(0.8 if c.get("long") else 0.3, e.note_off, (note,)).start()
         elif e.drums:
             if c["op"] == "drum":
                 T.seqp.lane = (T.seqp.lane + int(c["d"])) % e.drums.lanes
@@ -421,6 +421,15 @@ def _sound_page():
         return brick_draw
 
     sp.draw = turned_over(sp.draw)
+    sound = sp.draw
+
+    def sound_or_envelope(T, nat):
+        if envpage.up(T):
+            envpage.draw(T, nat, sp)
+        else:
+            sound(T, nat)
+
+    sp.draw = sound_or_envelope
     fx.draw_lfo = turned_over(fx.draw_lfo)
     sp.draw_mixer = turned_over(sp.draw_mixer)       # the mixer, reverb, delay and song inserts: the same way
     fx.draw_fx = turned_over(fx.draw_fx)
@@ -483,6 +492,8 @@ def run():
                     envpage.hide(type(T))
                 continue
             hooked = hooked or nav.install()
+            if getattr(T, "presets", None) is not None:
+                envpage.presets_aside(type(T.presets))
             _simian_labels(T)
             instrument(T)
             T.engine.select_arms = not T.engine.arm_extra    # tracks armed: only those record; none: the picked one

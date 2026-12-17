@@ -36,8 +36,9 @@ def ask(op, **more):
 
 def hear(now):
     if now < preview["until"] and now >= preview["next"] and page() == "sound":
-        preview["next"] = now + 0.5
-        ask("preview")
+        held = env.read()                     # (envelope page: a longer note, so attack and release can be heard)
+        preview["next"] = now + (1.2 if held else 0.5)
+        ask("preview", long=held) if held else ask("preview")
 shift = False
 roll = rollview.Roll()                        # the sequencer page is drawn here, not by Console
 inputs = rollview.Inputs(roll)               # ... and so is the tape's inputs page
@@ -301,6 +302,8 @@ def dpad(x, y, repeat=False):
             ask("drum", d=x)
         else:
             env.move(x, y)
+            if y:
+                preview["until"] = time.time() + 2.5
         return
     if shift and x and page() == "sound":     # Select + left / right: the next drum
         ask("drum", d=x)
@@ -358,6 +361,9 @@ def settings():
 
 def overlay(screen):
     """On a sound page: a line under the picked setting."""
+    if env.read():                            # (its settings are in the bottom row)
+        pygame.draw.rect(screen, (255, 255, 255), (93 + env.pick * 145, 737, 110, 7))
+        return
     if page() in ("sound", "lfo", "mixer", "fx"):
         full = settings()
         k = cursor["knob"] if cursor["knob"] in full else full[0]
@@ -396,7 +402,8 @@ def changed():
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
     if env.read():
-        return ("env", env.text, env.pick)
+        stamp = os.stat(NATIVE).st_mtime_ns if os.path.exists(NATIVE) else None
+        return ("env", env.text, env.pick, stamp)
     if inputs.read():
         return ("inputs", inputs.text, inputs.row, inputs.col, inputs.sure, rollview.top_bar())
     stamps = []
@@ -473,9 +480,6 @@ def main():
                 pygame.display.flip()
             elif auto.read():
                 auto.draw(screen)
-                pygame.display.flip()
-            elif env.read():
-                env.draw(screen)
                 pygame.display.flip()
             elif song.read():
                 song.draw(screen)

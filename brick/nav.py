@@ -70,6 +70,8 @@ def _show(T, kind, i):
         T.auto_page = True
     elif kind == "punch":
         T.auto_page, T.punch.page = "punch", 0
+    elif kind == "env":
+        T.drum_tab = last                             # (never the preset list behind it)
     elif kind == "sound":
         T.drum_tab = min(i, last)
     elif kind == "lfo":
