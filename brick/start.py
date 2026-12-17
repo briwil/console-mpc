@@ -31,15 +31,25 @@ threading.Thread.start = lambda t: None if t.name == "drum builds" else _start(t
 
 
 def _tell_page():
-    """Writes the name of the page that is up, so the viewer can give the d-pad the right job."""
-    last = None
-    while True:
-        page = getattr(sys.modules.get("native"), "WIDE", None)
-        if page != last:
-            last = page
-            with open("/tmp/console-wide", "w") as fh:
-                fh.write(str(page))
-        time.sleep(0.05)
+    """Writes the name of the page that is up, so the viewer can give the d-pad the right job. Console names every
+    frame "other" first and the real page a moment later, so the name is taken only when a frame is finished."""
+    native = None
+    while not hasattr(native, "install"):            # (the last thing native.py defines that is needed here)
+        time.sleep(0.01)
+        native = sys.modules.get("native")
+    last = [None]
+
+    def told(finish):
+        def done(*a, **k):
+            finish(*a, **k)
+            if native.WIDE != last[0]:
+                last[0] = native.WIDE
+                with open("/tmp/console-wide.new", "w") as fh:
+                    fh.write(str(native.WIDE))
+                os.replace("/tmp/console-wide.new", "/tmp/console-wide")
+        return done
+
+    native.publish, native.remove = told(native.publish), told(native.remove)
 
 
 threading.Thread(target=_tell_page, daemon=True).start()
