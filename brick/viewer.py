@@ -1,7 +1,8 @@
 """The Brick's screen and buttons for Console (the real pygame; Console itself runs beside it)."""
-import os, socket, sys, time
+import json, os, socket, sys, time
 import numpy as np
 import pygame
+import rollview
 
 NATIVE, MOVE = "/tmp/console-native.rgb", "/tmp/console-move.bin"
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -24,8 +25,9 @@ def note(num):
     send(0x9F, num, 100)
     send(0x9F, num, 0)
 
-cursor = {"step": 0, "pad": 0, "knob": 0}
+cursor = {"knob": 0}
 shift = False
+roll = rollview.Roll()                        # the sequencer page is drawn here, not by Console
 
 def page():
     try:
@@ -52,8 +54,8 @@ def button(b, down):
     if b == SELECT:
         shift = down
         send(0xBF, 49, 127 if down else 0)
-    elif down and b == A and page() == "seq" and not shift:
-        note(16 + cursor["step"])             # the step under the cursor on / off
+    elif down and b == A and roll.read():
+        roll.a(shift)                         # a note on / off, or a row shorter / longer
     elif down and b in BUTTONS:
         press(BUTTONS[b])
 
@@ -65,18 +67,19 @@ def wheel(forward, times=1):
 def dpad(x, y):
     if x or y:
         log("dpad", x, y)
+    if roll.read():
+        if roll.move(x, y) and roll.s["kind"] == "drum" and roll.row < 16:
+            note(pad_note(roll.row))          # picks that drum (for the sound page) and plays it
+        return
     where = "" if shift else page()
-    if where == "seq":
-        if x:
-            cursor["step"] = (cursor["step"] + x) % 16
+    if where in ("sound", "lfo"):             # left / right picks one of the 8 settings, up / down changes it
+        full = settings()
+        if cursor["knob"] not in full:
+            cursor["knob"] = full[0]
+        if x:                                                 # on to the next setting there is (blanks are skipped)
+            cursor["knob"] = full[(full.index(cursor["knob"]) + x) % len(full)]
         if y:
-            cursor["pad"] = max(0, min(15, cursor["pad"] + y))
-            note(pad_note(cursor["pad"]))     # picks that drum (or note) and plays it
-    elif where == "sound":                    # left / right picks one of the 8 settings, up / down changes it
-        if x:
-            cursor["knob"] = (cursor["knob"] + x) % 8
-        if y:
-            turn(KNOB1 + (cursor["knob"] + 4) % 8, y > 0)     # (the top row is knobs 5-8)
+            turn(KNOB1 + cursor["knob"], y > 0)
     elif where == "other":                    # the instrument picker (pictures side by side) and other menus
         if x or y:
             wheel(x > 0 if x else y < 0)
@@ -91,20 +94,20 @@ def dpad(x, y):
         if x:
             turn(KNOB1, x > 0)
 
-def overlay(screen, font):
-    """On the sequencer: where the cursor is (16 boxes along the bottom)."""
-    if page() == "sound":                     # a line under the picked setting
-        k = cursor["knob"]
+def settings():
+    """Which of the sound page's 8 places hold a setting (0-3 the top row, 4-7 the bottom)."""
+    try:
+        with open("/tmp/console-knobs") as fh:
+            return json.load(fh) or list(range(8))
+    except (OSError, ValueError):
+        return list(range(8))
+
+def overlay(screen):
+    """On a sound page: a line under the picked setting."""
+    if page() in ("sound", "lfo"):
+        full = settings()
+        k = cursor["knob"] if cursor["knob"] in full else full[0]
         pygame.draw.rect(screen, (255, 255, 255), (93 + (k % 4) * 145, 603 + (k // 4) * 134, 110, 7))
-        return
-    if page() != "seq":
-        return
-    c = cursor["step"]                        # a frame round that step on Console's own row of steps
-    pygame.draw.rect(screen, (255, 255, 255), (int((8 + 19 * c) * 3.2) - 6, 96, 66, 140), 6)
-    for i in range(16):
-        r = pygame.Rect(8 + i * 56, 744, 48, 18)
-        pygame.draw.rect(screen, (255, 255, 255) if i == cursor["step"] else (90, 90, 90), r, 0 if i == cursor["step"] else 2)
-    screen.blit(font.render("PAD %d" % (cursor["pad"] + 1), False, (255, 255, 255)), (910, 744))
 
 def picture():
     try:
@@ -133,7 +136,6 @@ def main():
     screen = pygame.display.set_mode((1024, 768), pygame.FULLSCREEN)
     pads = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
     pygame.font.init()
-    font = pygame.font.Font(None, 28)
     end = time.time() + float(os.environ.get("BRICK_SECONDS", "1e9"))
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     held, again = (0, 0), 0.0
@@ -151,13 +153,17 @@ def main():
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held)
-        p = picture()
-        if p:
-            img, size = p
-            screen.fill((0, 0, 0))
-            screen.blit(pygame.transform.scale(img, size), (0, (768 - size[1]) // 2))
-            overlay(screen, font)
+        if roll.read():
+            roll.draw(screen)
             pygame.display.flip()
+        else:
+            p = picture()
+            if p:
+                img, size = p
+                screen.fill((0, 0, 0))
+                screen.blit(pygame.transform.scale(img, size), (0, (768 - size[1]) // 2))
+                overlay(screen)
+                pygame.display.flip()
         if app:
             try:
                 os.kill(app, 0)

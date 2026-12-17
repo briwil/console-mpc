@@ -43,6 +43,10 @@ def _tell_page():
 
 
 threading.Thread(target=_tell_page, daemon=True).start()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import roll                                          # noqa: E402  (the piano roll's side inside Console)
+
+threading.Thread(target=roll.run, daemon=True).start()
 app = os.path.join(os.environ.get("CONSOLE_HOME", "/userdata/console-brick"), "mpc", "mpc_app.py")
 sys.argv = [app]
 runpy.run_path(app, run_name="__main__")

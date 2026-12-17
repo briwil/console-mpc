@@ -20,7 +20,9 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Menu | save and quit |
 
 D-pad: on the instrument list it moves around the grid. On a drum sound page left/right picks a setting and
-up/down changes it. On the sequencer left/right picks the step, up/down picks the drum, A turns the step on or off.
+up/down changes it. The sequencer is a piano roll
+(a row per drum, or per note): the d-pad moves round it and A turns a step on or off. Each row has its own length:
+A on the - or + at its ends makes it shorter or longer; Select + A there sets every row to that length.
 
 ## If it locks up
 

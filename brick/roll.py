@@ -1,0 +1,167 @@
+"""The Brick's piano roll, Console's side: writes out the shown instrument's sequencer for the viewer to draw, and
+does the edits the viewer asks for. Runs as a thread inside Console (see start.py); Console's own files are not
+changed. Drums have a row per drum, synths a row per note; every row has its own length."""
+import gc
+import json
+import os
+import socket
+import sys
+import time
+
+STATE, PORT = "/tmp/console-seq.json", 17902
+
+
+def _transport():
+    for o in gc.get_objects():
+        if type(o).__name__ == "Transport" and getattr(o, "engine", None) is not None:
+            return o
+    return None
+
+
+def _shown(T):
+    native = sys.modules.get("native")
+    return bool(T.seq_page and not T.fx_page and not getattr(T, "auto_page", False)
+                and getattr(native, "WIDE", None) not in ("menu", "make", "song", "mixer", "fx", "lfo", "tape")
+                and T.engine.drums)
+
+
+def _playhead(e, seq, synth, rid):
+    if not e.playing:
+        return -1
+    try:
+        if not synth:
+            return seq.position(e._heard_frame(), e.frames_per_beat())[rid]
+        import sequencer
+        n = seq.pattern.lane_length(rid)
+        k = seq.raw_step(e._heard_frame(), e.frames_per_beat(), rid)
+        return sequencer.phys(k % (sequencer.live_len(n, seq.trip) or 1), seq.trip)
+    except Exception:                                           # noqa: BLE001
+        return -1
+
+
+def state(T):
+    """The rows, top one first: {name, id, len, notes: {step: how many steps it lasts}, at: the step playing}."""
+    e = T.engine
+    seq = e.seq
+    synth = bool(T.synth_shown())
+    rows = []
+    with seq.lock:
+        if synth:
+            import notes
+            p = seq.pattern
+            used = {pitch for ns in p.notes.values() for pitch in ns}
+            scale = {seq.row_note(r) for r in range(seq.note_row_floor(127) + 1)}
+            for pitch in sorted(x for x in used | scale if 0 <= x <= 127)[::-1]:
+                on = {s: int(ns[pitch].length) for s, ns in p.notes.items() if pitch in ns}
+                rows.append({"name": notes.note_name(pitch), "id": pitch, "len": p.lane_length(pitch), "notes": on})
+            home = seq.row_note(seq.low)
+        else:
+            d = e.drums
+            names = getattr(d, "lane_names", None) or d.lane_short
+            for i in range(d.lanes):
+                ln = seq.lane(i)
+                on = {s: 1 for s in range(ln.length) if ln.steps[s].on}
+                rows.append({"name": str(names[i]) if i < len(names) else "L%d" % (i + 1), "id": i,
+                             "len": ln.length, "notes": on})
+            home = 0
+        for r in rows:
+            r["at"] = _playhead(e, seq, synth, r["id"])
+    return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "home": home, "rows": rows}
+
+
+def command(T, c):
+    e = T.engine
+    seq = e.seq
+    synth = bool(T.synth_shown())
+    if c.get("kind") != ("synth" if synth else "drum"):
+        return
+    rid, op = int(c["id"]), c["op"]
+    if op == "toggle":
+        step = int(c["step"])
+        seq.snapshot()
+        if synth:
+            start = seq.covering(step, rid)                  # (a long note: pressing anywhere on it takes it off)
+            seq.toggle(step if start is None else start, rid)
+        else:
+            seq.toggle(rid, step)
+    elif op == "len":
+        most = 64
+        seq.snapshot()
+        if synth:
+            p = seq.pattern
+            n = max(1, min(most, p.lane_length(rid) + int(c["d"])))
+            if c.get("all"):                                 # every row to this row's new length
+                with seq.lock:
+                    p.length, p.lane_len = n, {}
+            else:
+                seq.change_lane_length(rid, int(c["d"]))
+        else:
+            n = max(1, min(most, seq.lane(rid).length + int(c["d"])))
+            for i in (range(e.drums.lanes) if c.get("all") else [rid]):
+                seq.change_lane(i, "length", n - seq.lane(i).length)
+    else:
+        return
+    e.seq_changed()
+
+
+def _sound_page():
+    """The sound and LFO pages on the Brick: the first setting is top left (the MPC starts bottom left, like its pads), and
+    which of the 8 places hold a setting is written out so the selector can skip the blank ones."""
+    sp, fx = sys.modules.get("soundpage"), sys.modules.get("fxpages")
+    if sp is None or not hasattr(sp, "draw") or not hasattr(fx, "draw_lfo") or getattr(sp, "_brick", False):
+        return
+    rows, seen = sp.by_pad_rows, [None]
+
+    def in_order(items, active):
+        out = (list(items[:8]) + [("", "", 0.0)] * 8)[:8]
+        full = [i for i, it in enumerate(out) if it[0] or it[1]]
+        if full != seen[0]:
+            seen[0] = full
+            with open("/tmp/console-knobs", "w") as fh:
+                fh.write(json.dumps(full))
+        return out, active
+
+    def turned_over(draw):
+        def brick_draw(T, nat):
+            sp.by_pad_rows = in_order
+            try:
+                draw(T, nat)
+            finally:
+                sp.by_pad_rows = rows                    # (the mixer and the other pages keep the MPC's rows)
+        return brick_draw
+
+    sp.draw = turned_over(sp.draw)
+    fx.draw_lfo = turned_over(fx.draw_lfo)
+    sp._brick = True
+
+
+def run():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", PORT))
+    sock.settimeout(0.05)
+    T, last = None, None
+    while True:
+        try:
+            data = sock.recv(2000)
+        except socket.timeout:
+            data = None
+        try:
+            _sound_page()
+            if T is None:
+                time.sleep(0.2)
+                T = _transport()
+                continue
+            if data:
+                command(T, json.loads(data))
+            text = json.dumps(state(T)) if _shown(T) else None
+            if text != last:
+                last = text
+                if text is None:
+                    os.remove(STATE)
+                else:
+                    with open(STATE + ".new", "w") as fh:
+                        fh.write(text)
+                    os.replace(STATE + ".new", STATE)
+        except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)
+            print("brick roll:", type(ex).__name__, ex, flush=True)
+            time.sleep(0.5)
