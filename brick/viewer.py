@@ -209,10 +209,11 @@ def wheel(forward, times=1):
 def dpad(x, y, repeat=False):
     if x or y:
         log("dpad", x, y)
-    if playing:                               # holding a face button: left / right gives it the next drum or note
-        if x:
+    if playing:                               # holding a face button: left / right gives it the next drum or note,
+        step = x or (4 * y if instrument()["synth"] else 0)      # up / down on a synth: 4 notes of the scale
+        if step:
             for b in list(playing):
-                play(b, x)
+                play(b, step)
         return
     if roll.read() and shift:                 # Select + left / right: the pattern; Select + up: a copy of it
         if x:
