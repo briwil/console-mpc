@@ -65,6 +65,9 @@ CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58,
 Y, X, START = 7, 6, 13
 TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, CUT), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
+playing = {}                                  # a face button held on a sound page: the pad it is playing
+PADS = {Y: 68, B: 69, A: 70, X: 71}           # (left to right: the first four drums, or steps 1-4 of a synth's scale)
+b_since = [None]                              # B held a full second: back to the instruments
 r3, l3 = [None], [None]                       # their button numbers on this device
 
 def plain(cc, down=None):
@@ -104,6 +107,23 @@ def button(b, down):
         if cc:
             plain(cc, False)
         return
+    if not down and b in playing:
+        send(0x9F, playing.pop(b), 0)
+        if b == B:
+            b_since[0] = None
+        return
+    if down and b in PADS and page() == "sound":
+        if b == X and shift:
+            plain(RECORD)                     # Select + X: record what you play into the pattern
+            return
+        if not shift and not (b == A and os.path.exists("/tmp/console-sampler")):
+            playing[b] = PADS[b]
+            send(0x9F, playing[b], 100)
+            if b == B:
+                b_since[0] = time.time()
+            return
+        if b == Y:
+            return
     if b == r3[0]:                            # R3: the project menu, from anywhere
         if down:
             plain(PROJECT)
@@ -151,6 +171,12 @@ def button(b, down):
             press(BUTTONS[B])                 # a plain press still goes back
     elif down and b in BUTTONS:
         press(BUTTONS[b])
+
+def held_b(now):
+    if b_since[0] and now >= b_since[0] + 1.0:
+        b_since[0] = None
+        send(0x9F, playing.pop(B), 0)
+        press(BUTTONS[B])
 
 def wheel(forward, times=1):
     for _ in range(times):
@@ -250,7 +276,7 @@ def changed():
     if inputs.read():
         return ("inputs", inputs.text, inputs.row, inputs.col, inputs.sure, rollview.top_bar())
     stamps = []
-    for path in (NATIVE, MOVE):
+    for path in (NATIVE, MOVE, rollview.LIST):
         try:
             stamps.append(os.stat(path).st_mtime_ns)
         except OSError:
@@ -308,6 +334,7 @@ def main():
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held, repeat=True)
+        held_b(time.time())
         hear(time.time())
         now = changed()
         if now != shown or time.time() > redraw:          # (and twice a second whatever happens)
@@ -323,7 +350,10 @@ def main():
                 pygame.display.flip()
             else:
                 p = picture()
-                if p:
+                if p and p[1] == (1024, 512) and rollview.marked(p[0]):
+                    rollview.draw_list(screen)
+                    pygame.display.flip()
+                elif p:
                     img, size = p
                     screen.fill((0, 0, 0))
                     screen.blit(pygame.transform.scale(img, size), (0, (768 - size[1]) // 2))

@@ -61,6 +61,8 @@ def _tell_page():
     native.draw_seq, native.draw_synth_seq = hidden(native.draw_seq), hidden(native.draw_synth_seq)
     _top_bar()
     _update_item()
+    import lists
+    lists.install()
 
 
 def _update_item():
@@ -91,21 +93,6 @@ def _update_item():
             menu.ITEMS.append(extra)
 
     M.choose, M.refresh = brick_choose, brick_refresh
-
-    while not hasattr(sys.modules.get("pages"), "menu_list_page"):
-        time.sleep(0.01)
-    pages = sys.modules["pages"]                     # (the menu is drawn by the Move's own screen code)
-
-    def brick_list(f, m, T):
-        e = m.engine
-        shift = bool(getattr(T, "shift_held", lambda: False)())
-        pages.header(f, ((e.song or "UNTITLED") if e else "DEMO").upper()[:21])
-        words = {"NEW": "DELETE PROJECT" if shift else "NEW PROJECT", "SAVE": "RENAME PROJECT" if shift else "SAVE PROJECT",
-                 "LOAD": "LOAD PROJECT", "SETTINGS": "SETTINGS", "UPDATE": "UPDATE CONSOLE"}
-        pages.biglist(f, [words[label] for label, _ in menu.ITEMS], m.choice, fit=4)
-        f.small(1, 58, str(getattr(m, "msg", "") or ("SHIFT + PUSH: DELETE / RENAME" if shift else "")).upper()[:31])
-
-    pages.menu_list_page = brick_list
 
 
 def _top_bar():

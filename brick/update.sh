@@ -5,7 +5,7 @@ B=/userdata/console-brick
 T=/tmp/console-brick-update
 RAW=https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/brick
 rm -rf $T; mkdir -p $T
-for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py run.sh check.sh update.sh jack_brick.so; do
+for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py lists.py run.sh check.sh update.sh jack_brick.so; do
   echo "getting $f"
   curl -fsSL --retry 2 --max-time 120 $RAW/$f -o $T/$f
 done

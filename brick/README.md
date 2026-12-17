@@ -13,13 +13,16 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | L2 / R2 | section: Instrument, Song, Mixer, Tape |
 | L1 / R1 | page within the section (instrument: automation, punch FX, sequencer, sound pages, LFO pages; tape: tape, zoomed, inputs) |
 | Select + A | change or remove the picked instrument |
+| Sound pages: Y / B / A / X | play four drums, or steps 1-4 of the scale (on a sampler A still chooses the sample) |
+| Sound pages: hold B a second | back to the instrument list |
+| Sound pages: Select + X | record what you play into the pattern |
 | A / B | choose / back to the instrument list |
 | Start | play, stop |
 | Tape: left / right, up / down | move the tape head, pick a track |
 | Tape: A / B / X / Y | splice (again on a join: rejoin) / copy / cut / drop; hold B or X and press left / right for several pieces |
 | Tape: Select + A / B / Start | loop on/off / undo / record |
 | L3 on the tape | arm / disarm the picked track (none armed: the picked one records) |
-| R3 (or Y away from the tape, Select + Y on it) | project menu |
+| R3 (or Y away from the tape and sound pages, Select + Y on the tape) | project menu |
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
 | Sequencer: hold A on a note + d-pad | move it (dropping it on a note replaces that one) |
 | Sequencer: hold X on a note + left / right | change its length (synths) |

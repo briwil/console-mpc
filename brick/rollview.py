@@ -1,6 +1,8 @@
 """The Brick's piano roll, the viewer's side: draws the sequencer full screen and moves a cursor round it.
 Across, a row is: - (shorter), its steps, + (longer). The cursor stays in the middle while the grid slides under
 it, until the grid reaches an end."""
+import sys
+import os
 import json
 import socket
 
@@ -459,3 +461,67 @@ class Song:
                     colour = PLAY
                 cell(pygame.Rect(x0 + c * wide + 3, y, wide - 6, high), colour, v, mid, WHITE,
                      self.row == line and self.col == c + 1)
+
+
+# ------------------------------------------------------------------ menus and lists (what lists.py says is on them)
+
+LIST = "/tmp/console-list.json"
+_MARK = (1, 0, 1, 1, 0, 0, 1, 0) * 4
+_letters = {}
+
+
+def marked(img):
+    return all((img.get_at((x, 0))[0] > 100) == bool(b) for x, b in enumerate(_MARK))
+
+
+def _words(screen, x, y, words, colour, s=4):
+    """The Move's 5 x 7 letters, s pixels to the dot."""
+    if not _letters:
+        sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "move"))
+        from screen import FONT
+        _letters.update(FONT)
+    for k, ch in enumerate(str(words).upper()):
+        for col, bits in enumerate(_letters.get(ch, _letters["?"] if ch.strip() else _letters[" "])):
+            for row in range(7):
+                if bits >> row & 1:
+                    screen.fill(colour, (x + (k * 6 + col) * s, y + row * s, s, s))
+
+
+def draw_list(screen):
+    try:
+        with open(LIST) as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return
+    white, black = (235, 235, 235), (0, 0, 0)
+    screen.fill(black)
+    screen.fill(white, (0, 0, 1024, 48))
+    right = str(d["right"])[:18]
+    _words(screen, 12, 10, str(d["title"])[:40 - len(right)], black)
+    _words(screen, 1016 - len(right) * 24, 10, right, black)
+    rows, pick, pitch = d["rows"], d["pick"], 48
+    fit = 13
+    first = max(0, min(pick - fit // 2, len(rows) - fit))
+    y = 64
+    for i in range(first, min(len(rows), first + fit)):
+        words, value, gap = rows[i]
+        if gap and i != first:
+            y += 24
+        if y + 40 > 716:
+            break
+        on = i == pick
+        value = str(value)
+        ink = black if on and not d["boxed"] else white
+        if on and not d["boxed"]:
+            screen.fill(white, (0, y, 1024, 44))
+        _words(screen, 12, y + 8, str(words)[:41 - len(value)], ink)
+        if value:
+            x = 1012 - len(value) * 24
+            if on and d["boxed"]:
+                screen.fill(white, (x - 8, y, len(value) * 24 + 12, 44))
+                ink = black
+            _words(screen, x, y + 8, value, ink)
+        y += pitch
+    foot = str(d["foot"]).upper()
+    if foot:
+        _words(screen, 12, 730, foot[:56], white, 3)

@@ -6,6 +6,7 @@ import json
 import os
 import traceback
 
+SAMPLES = "/tmp/console-sampler"
 NAV_CC = 116                                  # a controller number Console doesn't use: the viewer's page / section keys
 INPUTS = "/tmp/console-inputs.json"           # written while the tape's inputs page is up
 SECTIONS = ("inst", "song", "mixer", "tape")
@@ -157,6 +158,17 @@ def song(T, c):
             sg.change(int(c["col"]), int(c["d"]))
 
 
+def _sample_flag(T):
+    """Tells the viewer the instrument takes samples, where A still has to choose one."""
+    d = getattr(T.engine, "drums", None) if T.engine else None
+    takes = d is not None and (getattr(d, "id", "") == "sampler" or getattr(d, "sample_param_index", None) is not None)
+    if takes != os.path.exists(SAMPLES):
+        if takes:
+            open(SAMPLES, "w").close()
+        else:
+            os.remove(SAMPLES)
+
+
 def install():
     """Hooks into Console's button handling, once it is running. True when done."""
     board = next((o for o in gc.get_objects() if type(o).__name__ == "MoveBoard"), None)
@@ -201,6 +213,7 @@ def install():
         handle(name, T, m, e)
         try:
             recall(T, was_list)
+            _sample_flag(T)
         except Exception:                                 # noqa: BLE001
             print("brick nav:\n" + traceback.format_exc(), flush=True)
 
