@@ -134,8 +134,6 @@ def button(b, down):
             keys.send("delete")
         elif b == X:
             keys.send("type", ch=" ")
-        elif b == Y:
-            keys.caps = not keys.caps
         elif b == START:
             keys.send("PLAY")
         elif b in NAV and NAV[b] <= 2:
@@ -394,7 +392,7 @@ def changed():
     """What the screen shows, in short: it is drawn again only when this differs (drawing takes the Brick a while,
     and Console needs that time)."""
     if keys.read():
-        return ("keys", keys.text, keys.row, keys.col, keys.caps)
+        return ("keys", keys.text, keys.row, keys.col)
     if files.read():
         return ("files", files.text)
     if roll.read():

@@ -546,13 +546,13 @@ class Env:
 
 
 class Keyboard:
-    """Typing a name: A types the key, B rubs out, X is a space, Y swaps capitals, L1 / R1 move in the name, START is OK."""
-    KEYS = ("1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm_.'")
-    BOTTOM = (("Aa", "case"), ("SPACE", "space"), ("DELETE", "delete"), ("CANCEL", "FILE"), ("OK", "PLAY"))
+    """Typing a name: A types the key, B rubs out, X is a space, L1 / R1 move in the name, START is OK."""
+    KEYS = ("1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM_.'")
+    BOTTOM = (("SPACE", "space"), ("DELETE", "delete"), ("CANCEL", "FILE"), ("OK", "PLAY"))
 
     def __init__(self, roll):
         self.sock, self.s, self.text, self.fonts = roll.sock, None, "", None
-        self.row, self.col, self.caps = 1, 0, True
+        self.row, self.col = 1, 0
 
     def read(self):
         try:
@@ -561,7 +561,7 @@ class Keyboard:
             self.s = json.loads(self.text)
         except (OSError, ValueError):
             self.s = None
-            self.row, self.col, self.caps = 1, 0, True
+            self.row, self.col = 1, 0
             return False
         return True
 
@@ -581,49 +581,37 @@ class Keyboard:
 
     def press(self):
         if self.row < len(self.KEYS):
-            ch = self.KEYS[self.row][self.col]
-            self.send("type", ch=ch.upper() if self.caps else ch)
+            self.send("type", ch=self.KEYS[self.row][self.col])
             return
         do = self.BOTTOM[self.col][1]
-        if do == "case":
-            self.caps = not self.caps
-        elif do == "space":
+        if do == "space":
             self.send("type", ch=" ")
         else:
             self.send(do)
 
     def draw(self, screen):
-        if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (34, 52, 72)]
-        small, mid, big = self.fonts
         screen.fill((0, 0, 0))
-
-        def text(font, words, colour, centre):
-            img = font.render(words, True, colour)
-            if img.get_width() > 980:
-                img = pygame.transform.smoothscale(img, (980, img.get_height()))
-            screen.blit(img, img.get_rect(center=centre))
-
-        text(mid, self.s["title"], PILL, (512, 46))
+        _title_bar(screen, self.s["title"])
         name, cur = self.s["name"], self.s["cursor"]
-        pygame.draw.rect(screen, OFF, (40, 90, 944, 100), border_radius=18)
-        before, whole = big.size(name[:cur])[0], big.size(name)[0]
-        left = 512 - whole // 2
-        screen.blit(big.render(name, True, WHITE), (left, 116))
-        pygame.draw.rect(screen, ON, (left + before - 2, 112, 5, 56))
+        size = 7 if len(name) <= 23 else 4                   # (dots to a pixel: long names get smaller)
+        left = 512 - max(len(name), 1) * 6 * size // 2
+        _words(screen, left, 108, name, MENU_WHITE, size)
+        screen.fill(MENU_WHITE, (left + cur * 6 * size - size, 108 + 9 * size, 6 * size, size))   # where the next letter goes
         if self.s["msg"]:
-            text(small, self.s["msg"], PILL, (512, 222))
+            _words(screen, 12, 196, str(self.s["msg"])[:56], MENU_WHITE, 3)
         for r, keys in enumerate(self.KEYS):
             for c, ch in enumerate(keys):
-                box = pygame.Rect(17 + c * 100, 252 + r * 96, 90, 86)
+                box = pygame.Rect(17 + c * 100, 252 + r * 90, 90, 80)
                 here = (r, c) == (self.row, self.col)
-                pygame.draw.rect(screen, ON if here else OFF, box, border_radius=14)
-                text(big, ch.upper() if self.caps else ch, (0, 0, 0) if here else WHITE, box.center)
+                if here:
+                    screen.fill(MENU_WHITE, box)
+                _words(screen, box.centerx - 15, box.centery - 21, ch, (0, 0, 0) if here else MENU_WHITE, 6)
         for c, (words, _do) in enumerate(self.BOTTOM):
-            box = pygame.Rect(17 + c * 200, 252 + 4 * 96, 190, 86)
+            box = pygame.Rect(c * 256, 642, 256, 60)
             here = (len(self.KEYS), c) == (self.row, self.col)
-            pygame.draw.rect(screen, ON if here else OFF, box, border_radius=14)
-            text(mid, words, (0, 0, 0) if here else WHITE, box.center)
+            if here:
+                screen.fill(MENU_WHITE, box)
+            _words(screen, box.centerx - len(words) * 12 + 2, box.centery - 14, words, (0, 0, 0) if here else MENU_WHITE)
 
 
 class Browser:
@@ -652,25 +640,15 @@ class Browser:
             self.send("push" if x > 0 else "back")
 
     def draw(self, screen):
-        if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (34, 52)]
-        small, mid = self.fonts
         screen.fill((0, 0, 0))
-
-        def text(font, words, colour, centre):
-            img = font.render(words, True, colour)
-            if img.get_width() > 940:
-                img = pygame.transform.smoothscale(img, (940, img.get_height()))
-            screen.blit(img, img.get_rect(center=centre))
-
+        _title_bar(screen, self.s["title"])
         rows, pick = self.s["rows"], self.s["pick"]
-        text(mid, self.s["title"], PILL, (512, 44))
-        first = max(0, min(pick - 4, len(rows) - 9))
-        for n, words in enumerate(rows[first:first + 9]):
-            box = pygame.Rect(32, 86 + n * 68, 960, 62)
-            here = first + n == pick
-            pygame.draw.rect(screen, ON if here else OFF, box, border_radius=14)
-            text(mid, words, (0, 0, 0) if here else WHITE, box.center)
+        first = max(0, min(pick - 6, len(rows) - 13))
+        for n, words in enumerate(rows[first:first + 13]):
+            y, here = 64 + n * 48, first + n == pick
+            if here:
+                screen.fill(MENU_WHITE, (0, y, 1024, 44))
+            _words(screen, 12, y + 8, str(words)[:41], (0, 0, 0) if here else MENU_WHITE)
 
 
 class Inputs:
@@ -880,18 +858,24 @@ def _words(screen, x, y, words, colour, s=4):
                     screen.fill(colour, (x + (k * 6 + col) * s, y + row * s, s, s))
 
 
+MENU_WHITE = (235, 235, 235)                 # the menu's look, for everything drawn here that is a menu
+
+
+def _title_bar(screen, title, right=""):
+    screen.fill(MENU_WHITE, (0, 0, 1024, 48))
+    _words(screen, 12, 10, str(title)[:40 - len(right)], (0, 0, 0))
+    _words(screen, 1016 - len(right) * 24, 10, right, (0, 0, 0))
+
+
 def draw_list(screen):
     try:
         with open(LIST) as fh:
             d = json.load(fh)
     except (OSError, ValueError):
         return
-    white, black = (235, 235, 235), (0, 0, 0)
+    white, black = MENU_WHITE, (0, 0, 0)
     screen.fill(black)
-    screen.fill(white, (0, 0, 1024, 48))
-    right = str(d["right"])[:18]
-    _words(screen, 12, 10, str(d["title"])[:40 - len(right)], black)
-    _words(screen, 1016 - len(right) * 24, 10, right, black)
+    _title_bar(screen, d["title"], str(d["right"])[:18])
     rows, pick, pitch = d["rows"], d["pick"], 48
     fit = 13
     first = max(0, min(pick - fit // 2, len(rows) - fit))
