@@ -17,6 +17,12 @@ def top_bar():
     except OSError:
         return b""
     return d[8:] if d[:4] == b"CNAT" and len(d) == 8 + 320 * 9 * 3 else b""
+
+
+def draw_top_bar(screen):
+    bar = top_bar()
+    if bar:
+        screen.blit(pygame.transform.scale(pygame.image.frombuffer(bar, (320, 9), "RGB"), (1024, 29)), (0, 0))
 ROWS, COLS = 8, 10                      # what fits on the screen (the - and + count as columns)
 LEFT, TOP, PITCH, CELL = 120, 34, 90, 84
 WHITE, DIM, ON, TAIL, BEAT, OFF, PILL, PLAY = ((255, 255, 255), (143, 166, 124), (168, 198, 144), (112, 140, 90),
@@ -230,10 +236,12 @@ class Roll:
 
 
 class Inputs:
-    """The tape's third page: every track and what it records. Up / down picks a track, left / right changes it."""
+    """The tape's third page: a line per track: mono / stereo, then what each side records. Up / down picks a track,
+    left / right a box; A swaps mono / stereo; hold A + up / down changes an input."""
 
     def __init__(self, roll):
         self.sock, self.row, self.rows, self.text, self.fonts = roll.sock, 0, [], "", None
+        self.col, self.hold, self.sure = 0, False, None     # sure: the track waiting for a second A (going to mono)
 
     def read(self):
         try:
@@ -247,28 +255,62 @@ class Inputs:
             return False
         return bool(self.rows)
 
+    def send(self, op, **more):
+        msg = dict(more, op=op, t=self.rows[self.row]["t"])
+        self.sock.sendto(json.dumps(msg).encode(), ("127.0.0.1", 17902))
+
     def move(self, x, y):
+        if self.hold:
+            if y:
+                self.send("input", c=self.col - 1, d=y)
+            return
+        if x or y:
+            self.sure = None
         self.row = max(0, min(len(self.rows) - 1, self.row - y))
-        if x:
-            msg = {"op": "input", "t": self.rows[self.row]["t"], "d": x}
-            self.sock.sendto(json.dumps(msg).encode(), ("127.0.0.1", 17902))
+        self.col = max(0, min(len(self.rows[self.row]["in"]), self.col + x))
+
+    def a(self, down):
+        if not down:
+            self.hold = False
+            return
+        r = self.rows[self.row]
+        self.col = min(self.col, len(r["in"]))
+        if self.col:
+            self.hold = True
+        elif r["stereo"] and r["audio"] and self.sure != self.row:
+            self.sure = self.row
+        else:
+            self.sure = None
+            self.send("mode")
 
     def draw(self, screen):
         if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (56, 64)]
-        row_font, head = self.fonts
+            self.fonts = [pygame.font.Font(None, s) for s in (26, 34)]
+        small, font = self.fonts
         screen.fill((0, 0, 0))
-        screen.blit(head.render("TAPE INPUTS", True, WHITE), (40, 26))
+        draw_top_bar(screen)
+
+        def text(f, words, colour, box):
+            img = f.render(words, True, colour)
+            if img.get_width() > box.width - 12:
+                img = pygame.transform.smoothscale(img, (box.width - 12, img.get_height()))
+            screen.blit(img, img.get_rect(center=box.center))
+
+        for words, x, w in (("MODE", 150, 150), ("INPUT  /  LEFT", 312, 346), ("RIGHT", 668, 346)):
+            text(small, words, DIM, pygame.Rect(x, 44, w, 28))
+        col = min(self.col, len(self.rows[self.row]["in"]))
         for i, r in enumerate(self.rows[:8]):
-            box = pygame.Rect(24, 92 + i * 82, 976, 74)
-            here = i == self.row
-            pygame.draw.rect(screen, BEAT if here else OFF, box, border_radius=12)
-            if here:
-                pygame.draw.rect(screen, WHITE, box, 5, border_radius=12)
-            colour = WHITE if here else DIM
-            for words, x in (("TRACK %d" % (r["t"] + 1), 56), (("<  %s  >" if here else "%s") % r["text"], 340)):
-                img = row_font.render(words, True, colour)
-                screen.blit(img, img.get_rect(midleft=(x, box.centery)))
+            y, here = 80 + i * 78, i == self.row
+            text(font, "TRACK %d" % (r["t"] + 1), WHITE if here else DIM, pygame.Rect(10, y, 130, 68))
+            boxes = [(pygame.Rect(150, y, 150, 68), "STEREO" if r["stereo"] else "MONO")]
+            boxes += [(pygame.Rect(312 + c * 356, y, 346, 68), words) for c, words in enumerate(r["in"])]
+            for c, (box, words) in enumerate(boxes):
+                pygame.draw.rect(screen, BEAT if c else OFF, box, border_radius=12)
+                text(font, words, WHITE, box)
+                if here and c == col:
+                    pygame.draw.rect(screen, WHITE, box.inflate(8, 8), 5, border_radius=14)
+        if self.sure is not None:
+            text(font, "A AGAIN: MIXES THIS TRACK'S RECORDING TO MONO", PILL, pygame.Rect(0, 712, 1024, 40))
 
 
 class Song:
@@ -336,9 +378,7 @@ class Song:
         s = self.s
         rows, names = s["rows"], s["names"] + ["TIMES"]
         screen.fill((0, 0, 0))
-        bar = top_bar()
-        if bar:
-            screen.blit(pygame.transform.scale(pygame.image.frombuffer(bar, (320, 9), "RGB"), (1024, 29)), (0, 0))
+        draw_top_bar(screen)
 
         def text(font, words, colour, centre):
             img = font.render(words, True, colour)

@@ -69,8 +69,8 @@ def button(b, down):
             send(0xBF, 116, NAV[b])
     elif b == A and (song.hold or (down and song.read())):
         song.a(down)
-    elif b == A and inputs.read():
-        pass
+    elif b == A and (inputs.hold or (down and inputs.read())):
+        inputs.a(down)
     elif b == SELECT:
         shift = down
         send(0xBF, 49, 127 if down else 0)
@@ -129,6 +129,11 @@ def dpad(x, y, repeat=False):
     elif where == "other":                    # the instrument picker (pictures side by side) and other menus
         if x or y:
             wheel(x > 0 if x else y < 0)
+    elif where in ("tape", "focus"):          # the tape: left / right moves the head, up / down picks a track
+        if x:
+            press(63 if x > 0 else 62)
+        if y:
+            ask("track", d=-y)
     elif where == "make":                     # the instruments: 4 across, 2 down
         if x:
             wheel(x > 0)
@@ -180,7 +185,7 @@ def changed():
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
     if inputs.read():
-        return ("inputs", inputs.text, inputs.row)
+        return ("inputs", inputs.text, inputs.row, inputs.col, inputs.sure, rollview.top_bar())
     stamps = []
     for path in (NATIVE, MOVE):
         try:

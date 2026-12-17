@@ -128,11 +128,8 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
-    if c["op"] == "input":                               # the tape's inputs page
-        nav.step_input(T, int(c["t"]), int(c["d"]))
-        return
-    if c["op"] == "song":                                # done by Console's own thread, which plays the song
-        nav.ask_song(c)
+    if c["op"] in ("song", "input", "mode", "track"):    # done by Console's own thread, which plays the tape
+        nav.ask(c)
         return
     if c["op"] in ("pattern", "copy"):
         change_pattern(T, int(c.get("d", 0)), c["op"] == "copy")

@@ -89,10 +89,23 @@ def _busy(T, m):
     return m.open or m.kits.open or T.fxpick.active       # a menu or a list has the screen
 
 
-def ask_song(c):
-    """A press on the song page, handed to Console's own thread (changing rows under it from another could crash it)."""
+def ask(c):
+    """A press on the song or tape pages, handed to Console's own thread (changing things under it from another could
+    crash it)."""
     if _board[0]:
-        _board[0].keys.put(("BSONG", c))
+        _board[0].keys.put(("BRICK", c))
+
+
+def pressed(T, c):
+    op = c["op"]
+    if op == "track":
+        step_track(T, int(c["d"]))
+    elif op == "input":
+        step_input(T, int(c["t"]), int(c["c"]), int(c["d"]))
+    elif op == "mode":
+        set_mode(T, int(c["t"]))
+    else:
+        song(T, c)
 
 
 def song(T, c):
@@ -131,8 +144,8 @@ def install():
 
     def brick_handle(name, T, m, e):
         try:
-            if isinstance(name, tuple) and name[0] == "BSONG":
-                song(T, name[1])
+            if isinstance(name, tuple) and name[0] == "BRICK":
+                pressed(T, name[1])
                 return
             if isinstance(name, tuple) and name[0] == "NAV":
                 if not _busy(T, m):
@@ -156,27 +169,57 @@ def install():
 
 
 def inputs(T):
-    """What the inputs page shows: every track and what it records. None when that page isn't up."""
+    """What the inputs page shows: every track, mono or stereo, and what each side records. None when it isn't up."""
     if not _inputs[0] or section(T) != "tape" or T.focus.track is not None:
         return None
     e = T.engine
-    return {"rows": [{"t": t, "text": e.input_text(t)} for t in range(len(e.inputs))]}
+    rows = []
+    for t in range(len(e.inputs)):
+        src = e.source(t)
+        sides = list(src) if isinstance(src, tuple) else [src]
+        heard = bool(e.regions[t] or e.regions[t + len(e.inputs)])
+        rows.append({"t": t, "stereo": t in e.stereo, "in": [e.channel_name(c) for c in sides], "audio": heard})
+    return {"rows": rows}
 
 
-def step_input(T, t, way):
-    """The next / previous thing track t can record. The Brick has no outside audio input, so those are left out."""
+def _choices(e, stereo):
+    """What a side of a track can record. The Brick has no outside audio input, so those are left out."""
     import audio
+    return [x for x in e.track_input_choices(stereo=stereo) if x is None or x < audio.EXT_IN]
+
+
+def step_input(T, t, side, way):
+    """The next / previous thing one side of track t records."""
     e = T.engine
     with e.lock:
-        if t in e.stereo:                                 # left and right together
-            c = [x for x in e.track_input_choices(stereo=True) if x < audio.EXT_IN]
-            choices = [(c[i], c[i + 1]) for i in range(0, len(c) - 1, 2)]
-        else:
-            choices = [x for x in e.track_input_choices() if x is None or x < audio.EXT_IN]
+        stereo = t in e.stereo
+        choices, now = _choices(e, stereo), e.source(t)
         if not choices:
             return
-        now = e.source(t)
-        i = choices.index(now) if now in choices else 0
-        new = choices[max(0, min(len(choices) - 1, i + way))]
-        e.inputs[t] = list(new) if isinstance(new, tuple) else "mix" if new is None else new
+        sides = list(now) if isinstance(now, tuple) else [now]
+        side = min(side, len(sides) - 1)
+        i = choices.index(sides[side]) if sides[side] in choices else 0
+        sides[side] = choices[max(0, min(len(choices) - 1, i + way))]
+        e.inputs[t] = sides if stereo else "mix" if sides[0] is None else sides[0]
         e.dirty.add(-1)
+
+
+def set_mode(T, t):
+    """Track t from mono to stereo, or back."""
+    e = T.engine
+    if not e.set_stereo(t, t not in e.stereo):
+        return                                       # (not while recording)
+    with e.lock:                                     # the outside input isn't there on a Brick: pick instruments
+        choices = _choices(e, t in e.stereo)
+        now = e.source(t)
+        sides = list(now) if isinstance(now, tuple) else [now]
+        if choices and any(c not in choices for c in sides):
+            e.inputs[t] = choices[:2] if t in e.stereo else "mix" if choices[0] is None else choices[0]
+        e.dirty.add(-1)
+
+
+def step_track(T, way):
+    """Up / down on the tape: the track above / below."""
+    n = max(1, min(8, T.armed + way))
+    if n != T.armed:
+        T.key("TRACK%d" % n)
