@@ -1,6 +1,7 @@
 """The menus and lists, in the same letters at half the size. Console's own list pages only say what is on them
 (/tmp/console-list.json) and leave a mark on the Move's screen; the viewer (rollview.draw_list) draws them.
 Also puts the instrument menu in order: project, presets, pattern, then settings and update."""
+import gc
 import json
 import os
 import sys
@@ -49,22 +50,21 @@ def _order(menu, kitmenu):
             [at["main", w] for w in ("SETTINGS", "UPDATE")]                 # (DRUM MACHINE isn't shown)
     kitmenu.ORDER = order
     kitmenu.GAPS = {at["item", "SAVE"], at["item", "COPY"], at["main", "SETTINGS"]}
-    K = kitmenu.KitMenu
-    show, turn = K.show, K.turn
+    # Console (console/move/app.py) puts its own turn on the menu it makes, so ours goes on that one, after it
+    k = None
+    while k is None:
+        time.sleep(0.05)
+        k = next((o for o in gc.get_objects() if type(o).__name__ == "KitMenu" and "show" in vars(o)), None)
+    turn = k.turn
 
-    def brick_show(self):
-        if self.choice not in order:
-            self.choice = order[0]
-        show(self)
+    def brick_turn(delta):
+        if k.mode != "list":
+            return turn(delta)
+        here = order.index(k.choice) if k.choice in order else 0
+        k.choice = order[max(0, min(len(order) - 1, here + delta))]        # (stops at the ends, as before)
+        k.msg = ""
 
-    def brick_turn(self, delta):
-        if self.mode != "list":
-            return turn(self, delta)
-        here = order.index(self.choice) if self.choice in order else 0
-        self.choice = order[(here + delta) % len(order)]
-        self.msg = ""
-
-    K.show, K.turn = brick_show, brick_turn
+    k.turn, k.choice = brick_turn, order[0]
 
 
 def _pages(menu, kitmenu, pages):

@@ -1,4 +1,5 @@
 """The Brick's screen and buttons for Console (the real pygame; Console itself runs beside it)."""
+import json
 import json, os, socket, sys, time
 from xml.etree import ElementTree
 import numpy as np
@@ -65,9 +66,9 @@ CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58,
 Y, X, START = 7, 6, 13
 TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, CUT), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
-playing = {}                                  # a face button held on a sound page: the pad it is playing
-PADS = {Y: 68, B: 69, A: 70, X: 71}           # (left to right: the first four drums, or steps 1-4 of a synth's scale)
-b_since = [None]                              # B held a full second: back to the instruments
+playing = {}                                  # a face button held on a sound page: (its pad, the note sounding)
+FACE = {Y: 0, B: 1, A: 2, X: 3}               # (the pads they start on: four drums, or steps 1-4 of a synth's scale)
+pads_file = os.path.join(os.environ.get("CONSOLE_HOME", "/tmp"), "pads.json")
 r3, l3 = [None], [None]                       # their button numbers on this device
 
 def plain(cc, down=None):
@@ -109,18 +110,13 @@ def button(b, down):
         return
     if not down and b in playing:
         send(0x9F, playing.pop(b), 0)
-        if b == B:
-            b_since[0] = None
         return
-    if down and b in PADS and page() == "sound":
+    if down and b in FACE and page() == "sound":
         if b == X and shift:
             plain(RECORD)                     # Select + X: record what you play into the pattern
             return
-        if not shift and not (b == A and os.path.exists("/tmp/console-sampler")):
-            playing[b] = PADS[b]
-            send(0x9F, playing[b], 100)
-            if b == B:
-                b_since[0] = time.time()
+        if not shift and not (b == A and instrument()["sample"]):
+            play(b)
             return
         if b == Y:
             return
@@ -128,9 +124,12 @@ def button(b, down):
         if down:
             plain(PROJECT)
         return
-    if b == l3[0]:                            # L3 on the tape: arm / disarm the picked track
+    if b == l3[0]:                            # L3: arm on the tape, else the instruments
         if down and on_tape():
             ask("arm")
+        elif down:                            # anywhere else: back to the instruments
+            roll.hold_a = roll.hold_b = roll.hold_x = None
+            press(BUTTONS[B])
         return
     if down and b in TAPE and on_tape():
         cc = TAPE[b][1 if shift else 0]
@@ -172,11 +171,35 @@ def button(b, down):
     elif down and b in BUTTONS:
         press(BUTTONS[b])
 
-def held_b(now):
-    if b_since[0] and now >= b_since[0] + 1.0:
-        b_since[0] = None
-        send(0x9F, playing.pop(B), 0)
-        press(BUTTONS[B])
+def instrument():
+    try:
+        with open("/tmp/console-inst") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {"id": None, "synth": False, "count": 16, "sample": False}
+
+def chosen():
+    """{instrument: {button: pad}}, kept from one run to the next."""
+    try:
+        with open(pads_file) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+def play(b, step=0):
+    """A face button's drum or note; step moves it on to the next (and it stays that button's)."""
+    inst, all_ = instrument(), chosen()
+    mine = all_.setdefault(str(inst["id"]), {})
+    pad = mine.get(str(b), FACE[b])
+    if step:
+        if b in playing:
+            send(0x9F, playing[b], 0)
+        pad = max(0, min(31, pad + step)) if inst["synth"] else (pad + step) % min(16, inst["count"])
+        mine[str(b)] = pad
+        with open(pads_file, "w") as fh:
+            json.dump(all_, fh)
+    playing[b] = 68 + pad if inst["synth"] else pad_note(pad)
+    send(0x9F, playing[b], 100)
 
 def wheel(forward, times=1):
     for _ in range(times):
@@ -186,6 +209,11 @@ def wheel(forward, times=1):
 def dpad(x, y, repeat=False):
     if x or y:
         log("dpad", x, y)
+    if playing:                               # holding a face button: left / right gives it the next drum or note
+        if x:
+            for b in list(playing):
+                play(b, x)
+        return
     if roll.read() and shift:                 # Select + left / right: the pattern; Select + up: a copy of it
         if x:
             ask("pattern", d=x)
@@ -334,7 +362,6 @@ def main():
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held, repeat=True)
-        held_b(time.time())
         hear(time.time())
         now = changed()
         if now != shown or time.time() > redraw:          # (and twice a second whatever happens)

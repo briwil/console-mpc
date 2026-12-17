@@ -287,6 +287,25 @@ def _sound_page():
     sp._brick = True
 
 
+INST = "/tmp/console-inst"                           # what the face buttons are playing (viewer.py)
+_inst = [None]
+
+
+def instrument(T):
+    e = T.engine
+    mid = e.slots[e.slot] if e and e.slot is not None else None
+    d = e.drums if mid else None
+    text = json.dumps({"id": mid, "synth": bool(mid and e.is_synth(mid)),
+                       "count": len(getattr(d, "names", None) or []) or 16,
+                       "sample": d is not None and (getattr(d, "id", "") == "sampler" or
+                                                    getattr(d, "sample_param_index", None) is not None)})
+    if text != _inst[0]:
+        _inst[0] = text
+        with open(INST + ".new", "w") as fh:
+            fh.write(text)
+        os.replace(INST + ".new", INST)
+
+
 def run():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", PORT))
@@ -310,6 +329,7 @@ def run():
                 T = _transport()
                 continue
             hooked = hooked or nav.install()
+            instrument(T)
             T.engine.select_arms = not T.engine.arm_extra    # tracks armed: only those record; none: the picked one
             if data:
                 command(T, json.loads(data))
