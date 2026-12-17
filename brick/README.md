@@ -24,7 +24,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Tape: A / B / X / Y | splice (again on a join: rejoin) / copy / cut / drop; hold B or X and press left / right for several pieces |
 | Tape: Select + A / B / Start | loop on/off / undo / record |
 | L3 on the tape | arm / disarm the picked track (none armed: the picked one records) |
-| R3 (or Y away from the tape and sound pages, Select + Y on the tape) | project menu |
+| R3 (or Y away from the tape, sound pages and sequencer, Select + Y on the tape) | project menu |
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
 | Sequencer: hold A on a note + d-pad | move it (dropping it on a note replaces that one) |
 | Sequencer: hold X on a note + left / right | change its length (synths) |
@@ -48,7 +48,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 
 While Console is open the processor runs at full speed, which uses more battery.
 | Song page | A on + adds a row, on - removes it; hold A + up / down changes a pattern or times played; SONG and LOOP are at the top |
-| Y | project menu |
+| Y | project menu (not in the sequencer or automation) |
 | Select | shift |
 | Menu | save and quit |
 
