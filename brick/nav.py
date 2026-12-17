@@ -130,7 +130,11 @@ def ask(c):
 
 def pressed(T, c):
     op = c["op"]
-    if op == "arm":
+    if op == "preset":                               # the next / previous preset, heard straight away
+        if T.presets.on_page():
+            T.presets.turn(int(c["d"]))
+            T.presets.keep()
+    elif op == "arm":
         arm(T)
     elif op == "track":
         step_track(T, int(c["d"]))

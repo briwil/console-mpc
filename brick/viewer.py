@@ -274,6 +274,14 @@ def dpad(x, y, repeat=False):
         elif y and not repeat:
             ask("rhythm", step=cursor["step"], d=y)
         return
+    if x and page() == "presets":             # a synth's presets: left / right goes through them, Select: the bank
+        if shift:
+            send(0xBF, 49, 0)                 # (with Shift held Console takes knob 1 for knob 5)
+            turn(KNOB1, x > 0)
+            send(0xBF, 49, 127)
+        else:
+            ask("preset", d=x)
+        return
     where = "" if shift and page() != "mixer" else page()       # (mixer: Select + up / down is the pan)
     if where in ("sound", "lfo", "mixer", "fx"):             # left / right picks one of the 8 settings, up / down changes it
         full = settings()
