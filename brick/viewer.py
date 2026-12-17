@@ -356,20 +356,8 @@ def settings():
     except (OSError, ValueError):
         return list(range(8))
 
-_hint = []
-
-def hint_font():
-    if not _hint:
-        _hint.append(pygame.font.Font(None, 56))
-    return _hint[0]
-
 def overlay(screen):
     """On a sound page: a line under the picked setting."""
-    if page() == "sound" and instrument()["sample"]:       # nothing else says how to get at the samples
-        box = pygame.Rect(690, 600, 250, 76)       # (beside the settings, clear of the waveform)
-        pygame.draw.rect(screen, (168, 198, 144), box, border_radius=20)
-        words = hint_font().render("A : SAMPLES", True, (0, 0, 0))
-        screen.blit(words, words.get_rect(center=box.center))
     if page() in ("sound", "lfo", "mixer", "fx"):
         full = settings()
         k = cursor["knob"] if cursor["knob"] in full else full[0]

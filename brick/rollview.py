@@ -640,7 +640,6 @@ class Keyboard:
             here = (len(self.KEYS), c) == (self.row, self.col)
             pygame.draw.rect(screen, ON if here else OFF, box, border_radius=14)
             text(mid, words, (0, 0, 0) if here else WHITE, box.center)
-        text(small, "A type   B delete   X space   Y capitals   L1 R1 move   START ok", DIM, (512, 738))
 
 
 class Browser:
@@ -688,7 +687,6 @@ class Browser:
             here = first + n == pick
             pygame.draw.rect(screen, ON if here else OFF, box, border_radius=14)
             text(mid, words, (0, 0, 0) if here else WHITE, box.center)
-        text(small, "A choose     B back", DIM, (512, 738))
 
 
 class Inputs:
