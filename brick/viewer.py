@@ -48,7 +48,8 @@ def button(b, down):
 
 def wheel(forward, times=1):
     for _ in range(times):
-        turn(WHEEL, forward)
+        send(0xBF, WHEEL, 1 if forward else 127)      # one click = one step (only knobs 1-8 count 4 clicks)
+        time.sleep(0.02)
 
 def dpad(x, y):
     where = "" if shift else page()
