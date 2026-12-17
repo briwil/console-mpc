@@ -28,7 +28,7 @@ def note(num):
     send(0x9F, num, 100)
     send(0x9F, num, 0)
 
-cursor = {"knob": 0}
+cursor = {"knob": 0, "step": 0}           # the setting picked, and the arpeggiator step
 preview = {"until": 0.0, "next": 0.0}         # the sound page: the drum repeats while you change a setting
 
 def ask(op, **more):
@@ -69,6 +69,7 @@ TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, CUT), Y: (DROP, PROJECT), S
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
 playing = {}                                  # a face button held on a sound page: (its pad, the note sounding)
 FACE = {Y: 0, B: 1, A: 2, X: 3}               # (the pads they start on: four drums, or steps 1-4 of a synth's scale)
+LOW = 16                                      # how many scale notes a synth's buttons go below where they start
 pads_file = os.path.join(os.environ.get("CONSOLE_HOME", "/tmp"), "pads.json")
 r3, l3 = [None], [None]                       # their button numbers on this device
 
@@ -97,6 +98,16 @@ def find_button(name, which, files=("/userdata/system/configs/emulationstation/e
             pass
     return None
 
+def arp():
+    """The arpeggiator's rhythm while its page is up, else None."""
+    if page() != "lfo":
+        return None
+    try:
+        with open("/tmp/console-arp.json") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
 def on_tape():
     return page() in ("tape", "focus") and not inputs.read()
 
@@ -112,7 +123,7 @@ def button(b, down):
     if not down and b in playing:
         send(0x9F, playing.pop(b), 0)
         return
-    if down and b in FACE and page() == "sound":
+    if down and b in FACE and page() in ("sound", "presets"):        # (a synth's first page is its presets)
         if b == X and shift:
             plain(RECORD)                     # Select + X: record what you play into the pattern
             return
@@ -137,6 +148,12 @@ def button(b, down):
         hold = cc in (CUT, COPY)              # (these act when let go: hold one and press left / right to take more)
         held_keys[b] = cc if hold else None
         plain(cc, True if hold else None)
+        return
+    if down and b == B and shift and (roll.read() or auto.read()):
+        ask("undo")                           # Select + B: undo, as on the tape
+        return
+    if down and b == A and page() == "mixer":
+        ask("mute", slot=cursor["knob"])
         return
     if down and b == Y:                       # elsewhere Y is the project menu, with or without Select
         plain(PROJECT)
@@ -205,11 +222,11 @@ def play(b, step=0):
     if step:
         if b in playing:
             send(0x9F, playing[b], 0)
-        pad = max(0, min(31, pad + step)) if inst["synth"] else (pad + step) % min(16, inst["count"])
+        pad = max(-LOW, min(31 - LOW, pad + step)) if inst["synth"] else (pad + step) % min(16, inst["count"])
         mine[str(b)] = pad
         with open(pads_file, "w") as fh:
             json.dump(all_, fh)
-    playing[b] = 68 + pad if inst["synth"] else pad_note(pad)
+    playing[b] = 68 + LOW + max(-LOW, min(31 - LOW, pad)) if inst["synth"] else pad_note(pad)
     send(0x9F, playing[b], 100)
 
 def wheel(forward, times=1):
@@ -250,6 +267,12 @@ def dpad(x, y, repeat=False):
         return
     if shift and x and page() == "sound":     # Select + left / right: the next drum
         ask("drum", d=x)
+        return
+    if shift and arp() is not None:           # Select + d-pad: the rhythm. Left / right a step, up / down what it plays
+        if x:
+            cursor["step"] = (cursor["step"] + x) % 16
+        elif y and not repeat:
+            ask("rhythm", step=cursor["step"], d=y)
         return
     where = "" if shift and page() != "mixer" else page()       # (mixer: Select + up / down is the pan)
     if where in ("sound", "lfo", "mixer", "fx"):             # left / right picks one of the 8 settings, up / down changes it
@@ -294,6 +317,8 @@ def overlay(screen):
         full = settings()
         k = cursor["knob"] if cursor["knob"] in full else full[0]
         pygame.draw.rect(screen, (255, 255, 255), (93 + (k % 4) * 145, 603 + (k // 4) * 134, 110, 7))
+    if arp() is not None:                     # under the picked rhythm step
+        pygame.draw.rect(screen, (255, 255, 255), (int((8 + cursor["step"] * 19) * 3.2), 300, 54, 7))
 
 def picture():
     try:
@@ -329,7 +354,7 @@ def changed():
             stamps.append(os.stat(path).st_mtime_ns)
         except OSError:
             stamps.append(None)
-    return ("page", page(), cursor["knob"], tuple(settings()), tuple(stamps))
+    return ("page", page(), cursor["knob"], cursor["step"], shift, tuple(settings()), tuple(stamps))
 
 def main():
     try:

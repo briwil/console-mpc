@@ -14,6 +14,7 @@ import nav
 
 STATE, PORT = "/tmp/console-seq.json", 17902
 AUTO = "/tmp/console-auto.json"       # written while the automation page is up
+ARP = "/tmp/console-arp.json"         # written while an arpeggiator page is up
 SONG = "/tmp/console-song.json"       # written while the song page is up
 NEW_VEL = 127                   # a note put on here starts at full velocity
 
@@ -185,6 +186,14 @@ def auto_command(T, c):
     e.seq_changed()
 
 
+def arp_state(T):
+    """The arpeggiator pages' 16-step rhythm (0 rest, 1 note, 2 accent), or None when they aren't up."""
+    native = sys.modules.get("native")
+    if getattr(native, "WIDE", None) != "lfo" or T.seq_page or not (T.drum_page and T.mlfo.arp_on_page()):
+        return None
+    return list(T.mlfo.cfg()["rhythm"][:16])
+
+
 def song_state(T):
     """What the Brick's song page shows: a column per instrument, a line per row."""
     if nav.section(T) != "song":
@@ -284,6 +293,21 @@ def command(T, c):
     synth = bool(T.synth_shown())
     if c["op"] in ("song", "input", "mode", "track", "arm"):    # done by Console's own thread, which plays the tape
         nav.ask(c)
+        return
+    if c["op"] == "undo":
+        if seq.undo() is not None:
+            e.seq_changed()
+        return
+    if c["op"] == "mute":                                # the mixer: the picked instrument
+        i = int(c["slot"])
+        if 0 <= i < len(e.slots) and e.slots[i]:
+            e.mute_slot(i)
+        return
+    if c["op"] == "rhythm":
+        if arp_state(T) is not None:
+            r, i = T.mlfo.cfg()["rhythm"], int(c["step"])
+            r[i] = max(0, min(2, r[i] + int(c["d"])))
+            e.seq_changed()
         return
     if c["op"] in ("pattern", "copy"):
         change_pattern(T, int(c.get("d", 0)), c["op"] == "copy")
@@ -424,7 +448,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, AUTO: None, nav.INPUTS: None, SONG: None}
+    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -459,6 +483,7 @@ def run():
                                       shown[nav.INPUTS])
             shown[SONG] = write(SONG, song_state(T), shown[SONG])
             shown[AUTO] = write(AUTO, auto_state(T) if _auto_shown(T) else None, shown[AUTO])
+            shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)
             print("brick roll:", type(ex).__name__, ex, flush=True)

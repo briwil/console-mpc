@@ -87,14 +87,15 @@ def _scale(menu):
 
 
 def _order(menu, kitmenu):
-    kitmenu.MAIN.append(("UPDATE", "menu_update"))
+    kitmenu.MAIN.extend((("EXPORT", "menu_export"), ("UPDATE", "menu_update")))
+    kitmenu.MAIN_TEXTS["EXPORT"] = "EXPORT SONG"
     kitmenu.MAIN_TEXTS["UPDATE"] = "UPDATE CONSOLE"
     kitmenu.ALL = len(kitmenu.ITEMS) + len(kitmenu.MAIN)
     at = {("item", w): i for i, (w, _) in enumerate(kitmenu.ITEMS)}
     at.update({("main", w): len(kitmenu.ITEMS) + i for i, (w, _) in enumerate(kitmenu.MAIN)})
     order = [at["main", w] for w in ("NEW", "SAVE", "LOAD")] + \
             [at["item", w] for w in ("SAVE", "LOAD", "COPY", "PASTE", "CLEAR_ALL", "CLEAR")] + \
-            [at["main", w] for w in ("SETTINGS", "UPDATE")]                 # (DRUM MACHINE isn't shown)
+            [at["main", w] for w in ("SETTINGS", "EXPORT", "UPDATE")]                 # (DRUM MACHINE isn't shown)
     kitmenu.ORDER = order
     kitmenu.GAPS = {at["item", "SAVE"], at["item", "COPY"], at["main", "SETTINGS"]}
     # Console (console/move/app.py) puts its own turn on the menu it makes, so ours goes on that one, after it
@@ -121,7 +122,7 @@ def _pages(menu, kitmenu, pages):
     def project_list(f, m, T):
         s = shift(T)
         words = {"NEW": "DELETE PROJECT" if s else "NEW PROJECT", "SAVE": "RENAME PROJECT" if s else "SAVE PROJECT",
-                 "LOAD": "LOAD PROJECT", "SETTINGS": "SETTINGS", "UPDATE": "UPDATE CONSOLE"}
+                 "LOAD": "LOAD PROJECT", "SETTINGS": "SETTINGS", "EXPORT": "EXPORT SONG", "UPDATE": "UPDATE CONSOLE"}
         e = m.engine
         say(f, (e.song or "UNTITLED") if e else "DEMO", [[words[w], "", w == "SETTINGS"] for w, _ in menu.ITEMS],
             m.choice, foot=str(getattr(m, "msg", "") or ""))

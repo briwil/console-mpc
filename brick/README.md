@@ -36,6 +36,11 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Automation: hold A + left / right | carry the value across steps |
 | Automation: A on - / + | that row shorter / longer (with Select: every row) |
 | Automation: Select + X, twice | remove the row |
+| Sequencer and automation: Select + B | undo |
+| Mixer: A | mute / unmute the picked instrument |
+| Arpeggiator: Select + left / right | pick a rhythm step |
+| Arpeggiator: Select + up / down | that step: rest, note, accent |
+| Project menu: EXPORT SONG | write stems and a mix of the tape to `data/exports` |
 | Song page | A on + adds a row, on - removes it; hold A + up / down changes a pattern or times played; SONG and LOOP are at the top |
 | Y | project menu |
 | Select | shift |
@@ -50,7 +55,7 @@ press up/down for its velocity (how full the box is), left/right for its chance.
 
 ## If it locks up
 
-Starting another program from inside Console hung the Brick, so `start.py` blocks that (no compiling, no export).
+Starting another program from inside Console hung the Brick, so `start.py` blocks that (no compiling, and exports are WAV only).
 `check.sh` runs Console for 30 seconds without the screen and keeps `check.log` and `trace.log`.
 
 **Updating:** project menu (R3) > UPDATE CONSOLE, pressed twice: Console saves, updates and reopens. "Update Console" in the Ports menu still works. Both need Wi-Fi.

@@ -206,6 +206,17 @@ def install():
             print("brick nav:\n" + traceback.format_exc(), flush=True)
 
     cls.cc, g["handle"] = brick_cc, brick_handle
+    pad = cls.pad
+
+    def brick_pad(self, p, vel):
+        """A synth's pads can't go below the first one. The viewer's buttons count from 16 scale notes under it
+        (viewer.LOW), so they can go down as well as up."""
+        e = self.T.engine
+        if e and e.slot is not None and e.drums and e.is_synth(e.slots[e.slot]):
+            p -= 16
+        return pad(self, p, vel)
+
+    cls.pad = brick_pad
     return True
 
 

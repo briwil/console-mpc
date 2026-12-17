@@ -134,15 +134,21 @@ def _box_pictures():
 
 
 def _update_item():
-    """A fifth row in the project menu: UPDATE CONSOLE. Console saves and closes, run.sh updates and reopens it."""
+    """Two more rows in the project menu. EXPORT: stems and a mix, written to data/exports as WAV. UPDATE CONSOLE:
+    Console saves and closes, run.sh updates and reopens it."""
     while not hasattr(sys.modules.get("menu"), "Menu"):
         time.sleep(0.01)
     menu = sys.modules["menu"]
     M, ask = menu.Menu, "PRESS AGAIN"
     choose, refresh = M.choose, M.refresh
-    menu.ITEMS.append(("UPDATE", "menu_update"))
+    menu.ITEMS.extend((("EXPORT", "menu_export"), ("UPDATE", "menu_update")))
 
     def brick_choose(self):
+        if menu.ITEMS[self.choice][0] == "EXPORT":
+            if not self.engine:
+                return self.say("EXPORTING NEEDS THE AUDIO ENGINE")
+            self.close()
+            return self.transport.export()
         if menu.ITEMS[self.choice][0] != "UPDATE":
             return choose(self)
         if self.msg != ask:                          # (moving off the row clears this)
@@ -152,13 +158,14 @@ def _update_item():
         self.restart = True                          # Console's own way out: it saves, then stops
 
     def brick_refresh(self):                         # (the Move's own screen knows only the four rows)
-        row, extra, choice = None, menu.ITEMS.pop(), self.choice
+        extra, choice = menu.ITEMS[4:], self.choice
+        del menu.ITEMS[4:]
         self.choice = min(choice, len(menu.ITEMS) - 1)
         try:
             return refresh(self)
         finally:
             self.choice = choice
-            menu.ITEMS.append(extra)
+            menu.ITEMS.extend(extra)
 
     M.choose, M.refresh = brick_choose, brick_refresh
 
