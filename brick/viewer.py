@@ -63,6 +63,9 @@ def dpad(x, y):
             cursor["knob"] = (cursor["knob"] + x) % 8
         if y:
             turn(KNOB1 + (cursor["knob"] + 4) % 8, y > 0)     # (the top row is knobs 5-8)
+    elif where == "other":                    # the instrument picker (pictures side by side) and other menus
+        if x or y:
+            wheel(x > 0 if x else y < 0)
     elif where == "make":                     # the instruments: 4 across, 2 down
         if x:
             wheel(x > 0)
