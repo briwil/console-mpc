@@ -134,6 +134,7 @@ def pressed(T, c):
         if T.presets.on_page():
             T.presets.turn(int(c["d"]))
             T.presets.keep()
+            T.message, T.message_until = "", 0.0     # (the box names it: no need to say it along the top too)
     elif op == "arm":
         arm(T)
     elif op == "track":
