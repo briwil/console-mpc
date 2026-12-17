@@ -25,5 +25,5 @@ def hook(event, args):
 
 sys.addaudithook(hook)
 faulthandler.dump_traceback_later(20)
-sys.argv = ["mpc/mpc_app.py"]
-runpy.run_path("mpc/mpc_app.py", run_name="__main__")
+sys.argv = ["brick/start.py"]
+runpy.run_path("brick/start.py", run_name="__main__")
