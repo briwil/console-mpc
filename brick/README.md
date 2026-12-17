@@ -30,3 +30,5 @@ press up/down for its velocity (how full the box is), left/right for its chance.
 
 Starting another program from inside Console hung the Brick, so `start.py` blocks that (no compiling, no export).
 `check.sh` runs Console for 30 seconds without the screen and keeps `check.log` and `trace.log`.
+
+**Updating:** run "Update Console" from the Ports menu (needs Wi-Fi).
