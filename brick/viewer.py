@@ -152,6 +152,8 @@ def button(b, down):
     if down and b == B and shift and (roll.read() or auto.read()):
         ask("undo")                           # Select + B: undo, as on the tape
         return
+    if down and b == B and shift and not on_tape():
+        return                                # (Console's own Shift + Back closes it: MENU does that here)
     if down and b == A and page() == "mixer":
         ask("mute", slot=cursor["knob"])
         return
