@@ -230,7 +230,13 @@ class Roll:
                 if top + n_row == h["row"]:
                     on.pop(h["start"], None)
                 if top + n_row == h["to_row"]:
-                    on[h["to"]] = [min(h["len"], r["len"] - h["to"]), h["vel"], h["chance"], h.get("text", "")]
+                    size = min(h["len"], r["len"] - h["to"])
+                    for s, v in list(on.items()):            # as it will be once dropped
+                        if s < h["to"] < s + v[0]:
+                            on[s] = [h["to"] - s] + v[1:]
+                        elif h["to"] <= s < h["to"] + size:
+                            del on[s]
+                    on[h["to"]] = [size, h["vel"], h["chance"], h.get("text", "")]
             tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
             for c in range(COLS_):
                 p = off + c

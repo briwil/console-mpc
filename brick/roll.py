@@ -149,10 +149,13 @@ def move(T, synth, c):
             seq.snapshot()
             seq.toggle(frm[1], frm[0])
             note.length = max(1, min(note.length, p.lane_length(to[0]) - to[1]))
-            under = [s for s, ns in p.notes.items() if to[0] in ns
-                     and s < to[1] + note.length and s + ns[to[0]].length > to[1]]
-            for s in under:
-                seq.toggle(s, to[0])
+            for s, ns in list(p.notes.items()):
+                if to[0] not in ns:
+                    continue
+                if s < to[1] < s + ns[to[0]].length:         # dropped on a long note's tail: it stops short here
+                    ns[to[0]].length = to[1] - s
+                elif to[1] <= s < to[1] + note.length:       # a note starting under this one: replaced
+                    seq.toggle(s, to[0])
             seq.toggle(to[1], to[0])
             p.notes[to[1]][to[0]] = note
         else:
