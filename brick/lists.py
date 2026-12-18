@@ -162,5 +162,16 @@ def _pages(menu, kitmenu, pages):
         say(f, sb.title(), [[str(r[0]), "", False] for r in sb.entries] or [["EMPTY", "", False]], sb.pick,
             foot="A: CHOOSE" if sb.stage == "which" else "A: OPEN / CHOOSE   B: UP")
 
+    plain_inst_page = pages.inst_page
+
+    def instrument_popup(f, T):                      # CHANGE INSTRUMENT / REMOVE, and show or hide: the same list look
+        ip = T.instp
+        if ip.mode not in ("menu", "edit"):
+            return plain_inst_page(f, T)
+        rows = [[str(c[1] if isinstance(c, (tuple, list)) else c).upper(), "", False] for c in ip.choices]
+        say(f, ("SHOW OR HIDE" if ip.mode == "edit" else "SLOT %d" % (ip.row + 1)), rows, ip.pick,
+            foot="A: TICK / UNTICK   B: BACK" if ip.mode == "edit" else "A: CHOOSE   B: CANCEL")
+
+    pages.inst_page = instrument_popup
     pages.menu_list_page, pages.kit_list, pages.preset_list = project_list, instrument_list, preset_list
     pages.delete_page, pages.settings_page, pages.sample_page = project_files, settings, samples
