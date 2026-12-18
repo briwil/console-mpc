@@ -25,9 +25,9 @@ def draw_top_bar(screen):
     bar = top_bar()
     if bar:
         screen.blit(pygame.transform.scale(pygame.image.frombuffer(bar, (320, 9), "RGB"), (1024, 29)), (0, 0))
-ROWS, COLS = 8, 10                      # what fits on the screen (the - and + count as columns)
+ROWS, COLS = 8, 12                      # what fits on the screen (the - and + count as columns)
 LEFT, TOP, PITCH, CELL = 120, 34, 90, 84
-SMALL = 12, 15, 30, 60, 56              # a synth's grid: rows, columns, top, pitch, cell (two thirds the size: more notes)
+SMALL = 12, 17, 30, 60, 56              # a synth's grid: rows, columns, top, pitch, cell (two thirds the size: more notes)
 WHITE, DIM, ON, TAIL, BEAT, OFF, PILL, PLAY = ((255, 255, 255), (143, 166, 124), (168, 198, 144), (112, 140, 90),
                                                (52, 66, 31), (34, 43, 22), (232, 185, 35), (110, 130, 80))
 
@@ -308,12 +308,16 @@ class Roll:
                     pygame.draw.rect(screen, WHITE, box.inflate(*((8, 8) if synth else (12, 12))), 5 if synth else 6, border_radius=14 if synth else 18)
         wide = COLS_ * PITCH_ - (PITCH_ - CELL_)                       # the thin bar: the whole row, and the part on screen
         each = wide / long
+        bar = TOP_ + min(ROWS_, len(rows)) * PITCH_ + 14
         for p in range(long):
             pygame.draw.rect(screen, (86, 112, 58) if p < rows[self.row]["len"] else OFF,
-                             (LEFT + int(p * each), 756, max(1, int(each) - 6), 6))
+                             (LEFT + int(p * each), bar + 6, max(1, int(each) - 6), 6))
         first, last = off + 1, min(long, off + cols)
-        pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, 750,
-                                         int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
+        pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, bar, int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
+        for k, line in enumerate(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE" + ("   HOLD X + LEFT / RIGHT: LENGTH" if synth else ""),
+                                  "HOLD B + UP / DOWN: VELOCITY   HOLD B + LEFT / RIGHT: CHANCE   SELECT + B: UNDO",
+                                  "SELECT + LEFT / RIGHT: PATTERN   SELECT + UP: COPY PATTERN   START: PLAY / STOP")):
+            _words(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
 
 
 class Auto:
