@@ -211,7 +211,11 @@ def button(b, down):
             ask("picker")                     # on a box, or Select + A: the sample picker
             return
         if not shift:
-            play(b)
+            if b == B and sampler_page():         # (on the Sampler B plays what Y plays; B's release ends it)
+                play(Y)
+                playing[B] = playing.pop(Y)
+            else:
+                play(b)
             return
         if b == Y:
             return
@@ -455,8 +459,8 @@ def sampler_page():
 def box_move(x, y, repeat):
     """On the boxes: left / right and up / down pick the drum; down from the lower row leaves them for the settings."""
     at = instrument().get("voice") or 0
-    if x and 0 <= at + x <= 15:
-        ask("drum", d=x)
+    if x:
+        ask("drum", d=x if 0 <= at + x <= 15 else -15 * x)     # (16 goes round to 1, and 1 to 16)
     elif y and not repeat:
         if y > 0 and at >= 8:             # (the d-pad's up is +)
             ask("drum", d=-8)
