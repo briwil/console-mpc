@@ -325,10 +325,24 @@ except Exception:
     print("ENDLESS is off:\n" + traceback.format_exc(), flush=True)
 try:
     import exitmenu
-    main.__globals__["quit_hook"] = exitmenu.hook       # Shift + STOP: back to the MPC OS / shut down / cancel
+    try:
+        import songdeck                                 # the song screen (installed in the sample browser by relinkmpc)
+        main.__globals__["quit_hook"] = lambda name: songdeck.hook(name) or exitmenu.hook(name)
+    except Exception:
+        import traceback
+        print("the song screen is off:\n" + traceback.format_exc(), flush=True)
+        main.__globals__["quit_hook"] = exitmenu.hook
+    # (Shift + STOP: back to the MPC OS / shut down / cancel)
     import powerkey
     powerkey.install()                                  # ... and a short press of the power button
     _MB = G["MoveBoard"]
+
+    def _deck_on():
+        try:
+            return songdeck.active()
+        except Exception:                               # noqa: BLE001
+            return False
+
     _wrapped = {k: getattr(_MB, k) for k in ("cc", "note", "pad")}
 
     def _menu_cc(self, num, val):
@@ -337,12 +351,18 @@ try:
         return _wrapped["cc"](self, num, val)
 
     def _menu_note(self, num, val):
+        if _deck_on() and not exitmenu.is_open():
+            if 68 <= num < 100:                         # (pads, bottom row first)
+                songdeck.pad(num - 68, val)
+            return None                                 # the song screen has the pads; the step buttons do nothing
         if exitmenu.is_open():
             return None                                 # pads and step buttons do nothing while the leave menu is up
         return _wrapped["note"](self, num, val)
 
     def _menu_pad(self, p, vel):
         if exitmenu.is_open():
+            return None
+        if _deck_on():
             return None
         return _wrapped["pad"](self, p, vel)
     _MB.cc, _MB.note, _MB.pad = _menu_cc, _menu_note, _menu_pad

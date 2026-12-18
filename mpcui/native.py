@@ -421,6 +421,12 @@ def publish():
         import traceback
         print("stage bar error:\n" + traceback.format_exc(), flush=True)
     try:
+        import songdeck
+        songdeck.draw(canvas, W, H)                  # a song being cut (MrSample, the Sampler): its screen over the page
+    except Exception:
+        import traceback
+        print("song screen draw error:\n" + traceback.format_exc(), flush=True)
+    try:
         import exitmenu
         canvas.ox = 0
         exitmenu.draw(canvas, W, H)                  # Shift + STOP: the leave-Console menu, over the page

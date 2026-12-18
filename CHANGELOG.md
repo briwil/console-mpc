@@ -1,5 +1,7 @@
 ## Unreleased
 
+- New (MPC Sample): the song screen (no cover art). A FLAC pushed in MrSample's sample list, or FROM SONG in the Sampler's, opens it: wheel 2 s, K1 10 s, wheel push or PLAY plays, pads 1 / 2 set the in / out point, pad 3 saves the piece as a WAV in From songs after you name it (wheel letters, push: next, K1: move, K2: rub out, PLAY: save). In the Sampler it plays in 12 second windows and a piece is 12 seconds at most.
+- New (Brick): the pieces cut from songs are named by you (the keyboard opens, with the song and the times to change).
 - New (MPC Sample): each Sampler drum has a TRIM page after its sound page: ATTACK (a fade in, up to half a second), and an IN and OUT point (knobs 1-3). The drum plays only the part between IN and OUT. They are saved with the kit.
 - New (Brick): the Sampler's SAMPLE page, with the 16 boxes and the waveform, and an IN and OUT point for each sample. The envelope page has the boxes too, and an ATTACK next to DECAY. FROM SONG in the sample list opens the song screen for a drum.
 - New: missing samples are found again. A project remembers the SAMPLER's files by name, so it still plays the right sounds after files are added or moved, or on the other device. Files that are nowhere in the usual folders: it asks which folder to look in.

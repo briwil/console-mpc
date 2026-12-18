@@ -94,4 +94,9 @@ def install(audio, samplebrowse):
 
     cls.load, cls.save = sample_load, sample_save
     browser = samplebrowse.SampleBrowser
+    try:
+        import songs                                    # a FLAC in a sample list: the song screen (songdeck.py)
+        songs.install_cls(browser)
+    except Exception as ex:                             # noqa: BLE001
+        print("the song screen is off:", type(ex).__name__, ex, flush=True)
     samplebrowse.SampleBrowser = lambda T: Front(browser(T), T)
