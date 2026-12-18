@@ -194,6 +194,7 @@ _raw = [None, None]                           # (the path, its samples): the one
 SEL = ["in"]                                  # the point the d-pad moves
 ZOOM = [1.0]                                  # 1: the whole sample; more: that many times closer, round the point
 LATER = [None]
+VIEW = [None]                                 # where the part on show starts while zoomed (None: centre it on the point)
 ASK = [False]                                 # SAVE was pressed: waiting for A (save over the file) or B (never mind)
 
 
@@ -223,13 +224,18 @@ def _put(path, a, b, dur, norm):
 
 
 def _view(path, dur):
-    """The part of the sample on show: the whole of it, or a part round the point being moved."""
+    """The part of the sample on show: the whole of it, or a part that stays put while the point moves in it (it only
+    scrolls when the point gets near an edge; a new zoom or the other point centres it again)."""
     if ZOOM[0] <= 1.0 or dur <= 0:
+        VIEW[0] = None
         return 0.0, dur
     span = dur / ZOOM[0]
     a, b = _points(path, dur)
     mid = a if SEL[0] == "in" else b
-    lo = max(0.0, min(dur - span, mid - span / 2))
+    lo = VIEW[0] if VIEW[0] is not None else mid - span / 2
+    lo = max(mid - span * 0.9, min(mid - span * 0.1, lo))          # (the point stays inside the middle 80%)
+    lo = max(0.0, min(dur - span, lo))
+    VIEW[0] = lo
     return lo, lo + span
 
 
@@ -319,7 +325,7 @@ def _save_over(T, d, path, a, b, dur):
     _save()
     _raw[0] = None
     _peaks.clear()
-    ZOOM[0], SEL[0] = 1.0, "in"
+    ZOOM[0], SEL[0], VIEW[0] = 1.0, "in", None
     _apply(T, d, path)
 
 
@@ -345,9 +351,11 @@ def press(T, c):
         ASK[0] = False
         _save_over(T, d, path, a, b, dur)
     elif do == "sel":
+        VIEW[0] = None
         SEL[0] = "out" if SEL[0] == "in" else "in"
         _say("MOVING THE %s POINT" % SEL[0].upper(), 1.5)
     elif do == "zoom":
+        VIEW[0] = None
         ZOOM[0] = max(1.0, min(64.0, ZOOM[0] * (1.6 if int(c.get("d", 0)) > 0 else 1 / 1.6)))
         if ZOOM[0] < 1.2:
             ZOOM[0] = 1.0
