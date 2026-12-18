@@ -159,7 +159,10 @@ def button(b, down):
         if b == X and shift:
             plain(RECORD)                     # Select + X: record what you play into the pattern
             return
-        if not shift and not (b == A and instrument()["sample"]):
+        if b == A and shift and instrument()["sample"] and page() == "sound":
+            ask("picker")                     # Select + A: the sample picker (a plain A plays the third pad)
+            return
+        if not shift:
             play(b)
             return
         if b == Y:
@@ -382,8 +385,28 @@ def settings():
     except (OSError, ValueError):
         return list(range(8))
 
+def drum_boxes(screen):
+    """The sampler's 16 drums as a row of boxes above the settings: the one you are on is filled, a drum without a
+    sample is dim. (Select + left / right: the next drum; Select + A: its sample picker.)"""
+    inst = instrument()
+    if inst.get("id") != "sampler" or not inst.get("filled"):
+        return
+    for i, has in enumerate(inst["filled"][:16]):
+        x, on = 24 + i * 52, i == inst.get("voice")
+        ink = rollview.MENU_WHITE if has else (110, 110, 110)
+        if on:
+            pygame.draw.rect(screen, rollview.MENU_WHITE, (x, BOXES_Y, 44, 34))
+        else:
+            pygame.draw.rect(screen, ink, (x, BOXES_Y, 44, 34), 3)
+        label = str(i + 1)
+        rollview._words(screen, x + 22 - len(label) * 6, BOXES_Y + 10, label, (0, 0, 0) if on else ink, 2)
+
+BOXES_Y = 440
+
 def overlay(screen):
     """On a sound page: a line under the picked setting."""
+    if page() == "sound":
+        drum_boxes(screen)
     if env.read():                            # (its settings are in the bottom row)
         pygame.draw.rect(screen, (255, 255, 255), (93 + env.pick * 145, 737, 110, 7))
         return
@@ -426,7 +449,7 @@ def changed():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
     if env.read():
         stamp = os.stat(NATIVE).st_mtime_ns if os.path.exists(NATIVE) else None
-        return ("env", env.text, env.pick, stamp)
+        return ("env", env.text, env.pick, stamp, instrument().get("voice"))
     if inputs.read():
         return ("inputs", inputs.text, inputs.row, inputs.col, inputs.sure, rollview.top_bar())
     stamps = []
@@ -435,7 +458,7 @@ def changed():
             stamps.append(os.stat(path).st_mtime_ns)
         except OSError:
             stamps.append(None)
-    return ("page", page(), cursor["knob"], cursor["step"], shift, tuple(settings()), tuple(stamps))
+    return ("page", page(), instrument().get("voice"), cursor["knob"], cursor["step"], shift, tuple(settings()), tuple(stamps))
 
 def main():
     try:

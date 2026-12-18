@@ -178,6 +178,10 @@ def pressed(T, c):
         step_track(T, int(c["d"]))
     elif op == "start":
         T.set_pos(0.0)
+    elif op == "picker":                             # Select + A on a sampler: its sample picker, for the drum you are on
+        e = T.engine
+        if e and e.drums and T.drum_page and not (T.seq_page or T.fx_page or T.inst_page or T.song_page):
+            T.sbrowse.open(e.drums, T.drum_voice)
     elif op == "instmenu":                           # a long hold of A on the instrument list
         e = T.engine
         if T.inst_page and not T.instp.mode and e and e.slots[T.instp.row]:

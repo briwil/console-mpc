@@ -294,7 +294,7 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
-    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "name", "browse", "start", "grid", "bar", "loop", "instmenu"):    # done by Console's own thread, which plays the tape
+    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "name", "browse", "start", "grid", "bar", "loop", "instmenu", "picker"):    # done by Console's own thread, which plays the tape
         nav.ask(c)
         return
     if c["op"] == "undo":
@@ -459,7 +459,15 @@ def instrument(T):
     e = T.engine
     mid = e.slots[e.slot] if e and e.slot is not None else None
     d = e.drums if mid else None
-    text = json.dumps({"id": mid, "synth": bool(mid and e.is_synth(mid)),
+    voice, filled = 0, []
+    if d is not None and getattr(d, "id", "") == "sampler":      # the sampler's row of boxes: which drum, and which have a sample
+        try:
+            import sampler
+            voice = int(getattr(T, "drum_voice", 0) or 0)
+            filled = [bool(d.get_param(sampler.sample_param(v))) for v in range(sampler.LANES)]
+        except Exception:                                # noqa: BLE001
+            filled = []
+    text = json.dumps({"id": mid, "synth": bool(mid and e.is_synth(mid)), "voice": voice, "filled": filled,
                        "count": len(getattr(d, "names", None) or []) or 16,
                        "sample": d is not None and (getattr(d, "id", "") == "sampler" or
                                                     getattr(d, "sample_param_index", None) is not None)})
