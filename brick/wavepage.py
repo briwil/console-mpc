@@ -216,10 +216,10 @@ def _norm(path):
 
 def _put(path, a, b, dur, norm):
     """Keeps the points (and NORMALIZE) for the file; nothing is kept for a whole sample as it is."""
-    if a <= 0.0005 and b >= dur - 0.0005 and not norm:
+    if a <= 0.000001 and b >= dur - 0.000001 and not norm:
         _trims.pop(path, None)
     else:
-        _trims[path] = [round(a, 6), round(b, 6) if b < dur - 0.0005 else None, bool(norm)]
+        _trims[path] = [round(a, 6), round(b, 6) if b < dur - 0.000001 else None, bool(norm)]
     _save()
 
 
@@ -315,7 +315,7 @@ def _save_over(T, d, path, a, b, dur):
     """SAVE: the part between IN and OUT (and NORMALIZE, if on) is written over the file; the sample is whole again."""
     import trimsave
     try:
-        ok = trimsave.save(path, a, b if b < dur - 0.0005 else None, _norm(path))
+        ok = trimsave.save(path, a, b if b < dur - 0.000001 else None, _norm(path))
     except Exception as ex:                    # noqa: BLE001
         print("wavepage: save failed:", type(ex).__name__, ex, flush=True)
         return
@@ -356,12 +356,12 @@ def press(T, c):
         _say("MOVING THE %s POINT" % SEL[0].upper(), 1.5)
     elif do == "zoom":
         VIEW[0] = None
-        ZOOM[0] = max(1.0, min(64.0, ZOOM[0] * (1.6 if int(c.get("d", 0)) > 0 else 1 / 1.6)))
-        if ZOOM[0] < 1.2:
+        ZOOM[0] = max(1.0, min(64.0, ZOOM[0] * (2.5 if int(c.get("d", 0)) > 0 else 1 / 2.5)))
+        if ZOOM[0] < 1.5:
             ZOOM[0] = 1.0
     elif do == "move":
         lo, hi = _view(path, dur)
-        step = (hi - lo) / 200.0 * float(c.get("d", 0))
+        step = (hi - lo) / 80.0 * float(c.get("d", 0))
         if SEL[0] == "in":
             a = max(0.0, min(b - 0.02, a + step))
         else:

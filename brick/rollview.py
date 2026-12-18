@@ -1084,7 +1084,7 @@ class Wave:
             top, bot = mid - int(hi_p * h / 220), mid - int(lo_p * h / 220)
             pygame.draw.rect(screen, (85, 85, 85) if inside else (30, 30, 30), (px, top, max(2, w // cols), max(2, bot - top)))
         for t, name in ((a, "in"), (b, "out")):            # a white line for each point, the one being moved thicker
-            if not empty and lo - 0.0005 <= t <= hi + 0.0005:
+            if not empty and lo - 0.00001 <= t <= hi + 0.00001:
                 px = x0 + int(w * (t - lo) / span)
                 thick = 10 if s["sel"] == name else 3
                 px = max(x0 - 3, min(x0 + w + 3 - thick, px - thick // 2))
