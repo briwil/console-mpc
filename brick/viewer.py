@@ -72,6 +72,7 @@ def log(*what):                              # the last session's presses, for f
 CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58, 86, 50
 Y, X, START = 7, 6, 13
 TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, LOOP), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
+quit_ask = [False, False]                       # the QUIT? popup is up, and A was pressed on it
 y_hold = [False, False]                         # Y held in the sample list, and whether it was used with up / down
 a_held = [False]                              # A held on the Sampler's settings
 list_a = []                                 # A held on the instrument list: [when], or [0] once a long hold has acted
@@ -122,6 +123,12 @@ def on_tape():
 
 def button(b, down):
     global shift
+    if quit_ask[0]:                           # the QUIT? popup: A quits, B (or MENU again) is never mind
+        if down and b == A:
+            quit_ask[1] = True
+        elif down and b == B:
+            quit_ask[0] = False
+        return
     if down:
         log("button", b)
     elif b == A:
@@ -343,6 +350,8 @@ def wheel(forward, times=1):
         time.sleep(0.02)
 
 def dpad(x, y, repeat=False):
+    if quit_ask[0]:
+        return
     if x or y:
         log("dpad", x, y)
     if playing:                               # holding a face button: left / right gives it the next drum or note,
@@ -642,7 +651,8 @@ def main():
                 log("axis", e.axis, round(e.value, 1))
             if e.type == pygame.JOYBUTTONDOWN:
                 if e.button == MENU:
-                    return
+                    quit_ask[0] = not quit_ask[0]     # MENU: ask before quitting (MENU again: never mind)
+                    continue
                 button(e.button, True)
             elif e.type == pygame.JOYBUTTONUP:
                 button(e.button, False)
@@ -659,6 +669,8 @@ def main():
                     held, again = tuple(stick), time.time() + 0.35
                     if way:
                         dpad(way if e.axis == 0 else 0, way if e.axis == 1 else 0)
+        if quit_ask[1]:
+            return                            # (A on the QUIT? popup)
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held, repeat=True)
@@ -666,10 +678,15 @@ def main():
             list_a[0] = 0
             ask("instmenu")                   # a long hold on A: change or remove the instrument
         hear(time.time())
-        now = changed()
+        now = (changed(), quit_ask[0])
         if now != shown or time.time() > redraw:          # (and twice a second whatever happens)
             shown, redraw = now, time.time() + 0.5
-            if keys.read():
+            if quit_ask[0]:
+                screen.fill((0, 0, 0))
+                for k, (line, grey) in enumerate((("QUIT CONSOLE?", False), ("A: QUIT", False), ("B: NEVER MIND", True))):
+                    rollview._words(screen, 330, 300 + k * 56, line, (150, 150, 150) if grey else (255, 255, 255), 3)
+                pygame.display.flip()
+            elif keys.read():
                 keys.draw(screen)
                 pygame.display.flip()
             elif deck.read():
