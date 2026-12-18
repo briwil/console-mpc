@@ -529,6 +529,9 @@ def overlay(screen):
     if page() == "sound":
         drum_boxes(screen)
     if env.read():                            # (its settings are in the bottom row)
+        if sampler_page():                    # the white and grey help lines, as on the SAMPLE page
+            for k, line in enumerate(("LEFT / RIGHT: PICK A SETTING", "HOLD A + UP / DOWN: CHANGE IT", "UP: BOXES")):
+                rollview._words(screen, 420, 650 + k * 26, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
         if not (sampler_page() and cursor["box"]):
             pygame.draw.rect(screen, (255, 255, 255), (93 + env.pick * 145, 737, 110, 7))
         return
