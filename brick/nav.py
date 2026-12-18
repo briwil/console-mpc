@@ -178,6 +178,12 @@ def pressed(T, c):
         step_track(T, int(c["d"]))
     elif op == "start":
         T.set_pos(0.0)
+    elif op == "instmenu":                           # a long hold of A on the instrument list
+        e = T.engine
+        if T.inst_page and not T.instp.mode and e and e.slots[T.instp.row]:
+            T.instp.shift_push()                     # CHANGE INSTRUMENT / REMOVE
+        else:
+            T.instp.push()                           # (an empty slot, or a picker: as a press)
     elif op == "relink":
         relink.install(T)
     elif op == "bar":

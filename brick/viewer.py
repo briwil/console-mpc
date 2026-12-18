@@ -70,6 +70,7 @@ def log(*what):                              # the last session's presses, for f
 CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58, 86, 50
 Y, X, START = 7, 6, 13
 TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, LOOP), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
+list_a = []                                 # A held on the instrument list: [when], or [0] once a long hold has acted
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
 playing = {}                                  # a face button held on a sound page: (its pad, the note sounding)
 FACE = {Y: 0, B: 1, A: 2, X: 3}               # (the pads they start on: four drums, or steps 1-4 of a synth's scale)
@@ -126,6 +127,15 @@ def button(b, down):
         return
     if not down and b in playing:
         send(0x9F, playing.pop(b), 0)
+        return
+    if b == A and (list_a or (down and page() == "make" and not shift)):
+        if down:                              # the instrument list and its pickers: A acts when let go, a long hold
+            list_a[:] = [time.time()]         # opens CHANGE / REMOVE (a loop below sees the time pass)
+        else:
+            was = list_a[:]
+            del list_a[:]
+            if was and was[0]:                # (0: the long hold already did it)
+                press(BUTTONS[A])
         return
     if down and keys.read():                  # typing a name has every button
         if b == A:
@@ -478,6 +488,9 @@ def main():
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held, repeat=True)
+        if list_a and list_a[0] and time.time() > list_a[0] + 0.6:
+            list_a[0] = 0
+            ask("instmenu")                   # a long hold on A: change or remove the instrument
         hear(time.time())
         now = changed()
         if now != shown or time.time() > redraw:          # (and twice a second whatever happens)

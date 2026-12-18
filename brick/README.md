@@ -11,6 +11,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Button | Does |
 |---|---|
 | L2 / R2 | section: Instrument, Song, Mixer, Tape |
+| Instrument list: A | opens the slot (or chooses in a picker) when you let go; hold A for CHANGE INSTRUMENT / REMOVE |
 | L1 / R1 | page within the section (instrument: sound pages, sequencer, automation, LFO, insert and send pages, arpeggiator, pads; tape: tape, zoomed, inputs) |
 | Select + A | change or remove the picked instrument |
 | Sound pages: Y / B / A / X | play four drums, or steps 1-4 of the scale (on a sampler A still chooses the sample) |
