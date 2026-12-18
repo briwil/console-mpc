@@ -20,6 +20,18 @@ _lib = [None]
 _art = [0]
 
 
+def out_dir():
+    """Where the pieces go: From songs, in the first sample folder."""
+    try:
+        import sampler
+        dirs = [d for d in sampler.sample_dirs() if d]
+        if dirs:
+            return os.path.join(dirs[0], "From songs")
+    except Exception:                                    # noqa: BLE001
+        pass
+    return OUT
+
+
 def lib():
     if _lib[0] is None:
         so = ctypes.CDLL(os.path.join(HERE, "libflacslice.so"))
@@ -49,8 +61,46 @@ def safe(text):
     return re.sub(r"\s+", " ", re.sub(r"[^\w .-]", " ", text, flags=re.UNICODE)).strip(" .")[:60] or "SONG"
 
 
+MAXNAME = 40
+LETTERS = re.compile(r"^[\w .\-]$", re.UNICODE)
+
+
+class Namer:
+    """Typing the piece's name (the viewer's keyboard shows it, as it does a project's name: same calls as Console's menu)."""
+    title, mode, open, piece_namer = "NAME THE PIECE", "name", True, True
+
+    def __init__(self, deck, text):
+        self.deck, self.name, self.msg = deck, list(text[:MAXNAME]), ""
+        self.cursor = len(self.name)
+
+    def char(self, ch):
+        if LETTERS.match(ch) and len(self.name) < MAXNAME:
+            self.name.insert(self.cursor, ch)
+            self.cursor += 1
+
+    def delete(self, i):
+        if 0 <= i < len(self.name):
+            del self.name[i]
+            self.cursor = min(self.cursor - (1 if i < self.cursor else 0), len(self.name))
+
+    def name_key(self, do):
+        if do in ("LEFT", "BAR_LEFT"):
+            self.cursor = max(0, self.cursor - 1)
+        elif do in ("RIGHT", "BAR_RIGHT"):
+            self.cursor = min(len(self.name), self.cursor + 1)
+        elif do == "FILE":                                 # never mind
+            self.deck.namer = None
+        elif do in ("PLAY", "HOME"):
+            if not "".join(self.name).strip(" ."):
+                self.msg = "TYPE A NAME"
+                return
+            self.deck.namer = None
+            self.deck.finish("".join(self.name))
+
+
 class Deck:
     active = False
+    namer = None
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -75,6 +125,7 @@ class Deck:
         self.mark_in = self.mark_out = None
         self.msg, self.msg_until = "", 0.0
         self.last_slice = None
+        self.namer = None
         if voice is None:
             d.set_param(param, idx)
             if hasattr(d, "start_values"):
@@ -84,6 +135,11 @@ class Deck:
             import sampler
             self.start_was = d.get_param(voice * sampler.PER + 3)
             d.set_param(voice * sampler.PER + 3, 0)       # (START would play the window from further in)
+            self.extra = {}                               # (so would an attack, IN and OUT: ATTACK on the Brick; the MPC's TRIM page too)
+            for k in range(max(0, (d.param_count - sampler.ALL) // sampler.LANES)):
+                i = sampler.ALL + k * sampler.LANES + voice
+                self.extra[i] = d.get_param(i)
+                d.set_param(i, d.init_values[i] if i < len(d.init_values) else 0)
             d.files.append(WIN[0])
             d.solo(voice, self.which)
             self.assigned = ""
@@ -102,6 +158,7 @@ class Deck:
         if not self.active:
             return
         self.active = False
+        self.namer = None
         self._stop()
         target = self.last_slice or self.orig_path
         if self.voice is not None:
@@ -111,6 +168,8 @@ class Deck:
             d.files[:] = [f for f in d.files if f not in WIN]
             d.solo(self.voice, None)
             d.set_param(self.voice * sampler.PER + 3, self.start_was)
+            for i, was in self.extra.items():
+                d.set_param(i, was)
             self.T.say("DRUM %d SAMPLE %d: %s" % (self.voice + 1, self.which + 1, d.sample_name(self.voice, self.which)), 3)
             return
         self._choose(target)
@@ -231,10 +290,23 @@ class Deck:
         if b - a > most:
             self._say("TOO LONG: %d SECONDS AT MOST" % most)
             return
-        name = "%s %s-%s.wav" % (safe(self.meta["title"] or os.path.splitext(os.path.basename(self.path))[0]),
-                                 clock(a).replace(":", "m") + "s", clock(b).replace(":", "m") + "s")
-        os.makedirs(OUT, exist_ok=True)
-        out = os.path.join(OUT, name)
+        text = "%s %s-%s" % (safe(self.meta["title"] or os.path.splitext(os.path.basename(self.path))[0]),
+                             clock(a).replace(":", "m") + "s", clock(b).replace(":", "m") + "s")
+        self.cut = (a, b)
+        self._stop()
+        self.namer = Namer(self, text)                    # (the name to give it: the song and the times, to change)
+
+    def finish(self, text):
+        """The name is typed: the piece is cut and saved."""
+        a, b = self.cut
+        name = safe(text) + ".wav"
+        folder = out_dir()
+        os.makedirs(folder, exist_ok=True)
+        k = 2
+        while os.path.exists(os.path.join(folder, name)):          # (never over a piece that is there)
+            name = "%s %d.wav" % (safe(text), k)
+            k += 1
+        out = os.path.join(folder, name)
         if lib().fs_slice(self.path.encode(), out.encode(), a, b):
             self._say("COULDN'T SAVE IT")
             return
@@ -288,6 +360,8 @@ class Deck:
 
     def press(self, c):
         do = c.get("do")
+        if self.namer is not None:                         # (typing a name: the keyboard has the buttons)
+            return
         if do == "play":
             self.play_pause()
         elif do == "seek":
@@ -317,9 +391,12 @@ def flacs():
 
 
 def install(T):
+    install_cls(type(T.sbrowse))
+
+
+def install_cls(cls):
     """The sample lists: in MrSample a FLAC opens the song screen; in the Sampler's SAMPLE 1 / 2 list, FROM SONG is a row
-    that lists the FLACs and opens the song screen for the drum (once)."""
-    cls = type(T.sbrowse)
+    that lists the FLACs and opens the song screen for the drum (once). cls: Console's SampleBrowser."""
     if getattr(cls, "_brick_songs", False):
         return
     push, back, close, preview, remember, title, which_list, turn = (

@@ -9,6 +9,9 @@ BROWSE = "/tmp/console-browse.json"       # written while the sample browser is 
 
 def _naming(m):
     """The menu that is asking for a name (the project menu or the presets one), else None."""
+    import songs
+    if songs.DECK.active and songs.DECK.namer is not None:        # the song screen: the name of a piece
+        return songs.DECK.namer
     if m is None:
         return None
     if m.open and getattr(m, "mode", "") == "name":
@@ -23,7 +26,9 @@ def name_state(m):
         return None
     title = {"new": "NAME THE NEW PROJECT", "rename": "RENAME %s" % getattr(n, "renaming", ""),
              "wifi": "PASSWORD"}.get(getattr(n, "naming", ""), "NAME IT")
-    if n is not m:
+    if getattr(n, "piece_namer", False):
+        title = n.title
+    elif n is not m:
         title = "NAME THIS PRESET"
     return {"title": title.upper(), "name": "".join(n.name), "cursor": n.cursor, "msg": str(getattr(n, "msg", "") or "")}
 
