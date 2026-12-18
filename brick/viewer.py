@@ -72,6 +72,7 @@ def log(*what):                              # the last session's presses, for f
 CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58, 86, 50
 Y, X, START = 7, 6, 13
 TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, LOOP), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
+y_hold = [False, False]                         # Y held in the sample list, and whether it was used with up / down
 a_held = [False]                              # A held on the Sampler's settings
 list_a = []                                 # A held on the instrument list: [when], or [0] once a long hold has acted
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
@@ -169,13 +170,17 @@ def button(b, down):
             elif b in NAV and NAV[b] <= 2:
                 deck.send("seek", d=-15 if NAV[b] == 1 else 15)
         return
+    if not down and b == Y and y_hold[0]:
+        y_hold[0] = False
+        if not y_hold[1] and files.read():
+            files.send("remove")              # Y pressed and let go on its own: take the sample out of the drum
     if down and files.read() and b != START:  # so does the sample list (START still plays)
         if b == A:
             files.send("push")
         elif b == B:
             files.send("back")
         elif b == Y:
-            files.send("remove")              # Y: take the sample out of the drum
+            y_hold[0], y_hold[1] = True, False    # (held + up / down: by letter. Let go alone: take the sample out)
         elif b == X and shift:
             files.send("delete")              # Select + X: move this sample to _deleted (asks first)
         elif b == SELECT:
@@ -198,6 +203,9 @@ def button(b, down):
             wave.send("save")                 # on SAVE: asks first
         else:
             wave.send("sel")                  # on the waveform: the IN point or the OUT point
+        return
+    if down and b == X and not shift and env.read() and instrument().get("id") == "sampler" and instrument().get("filled"):
+        cursor["box"] = not cursor["box"]     # X on the Sampler's envelope page: between the boxes and ATTACK / DECAY
         return
     if down and b in FACE and page() in ("sound", "presets"):        # (a synth's first page is its presets)
         if b == X and shift:
@@ -351,7 +359,11 @@ def dpad(x, y, repeat=False):
             deck.send("seek", d=2 * x + 10 * y)
         return
     if files.read():
-        files.move(x, y)
+        if y_hold[0] and y:
+            y_hold[1] = True
+            files.send("turn", d=-y, letter=1)     # Y held: on to the next first letter
+        else:
+            files.move(x, y)
         return
     if wave.read():
         wave.move(x, y, repeat)
@@ -476,17 +488,20 @@ def box_move(x, y, repeat):
 
 
 def env_move(x, y, repeat):
-    """The Sampler's envelope page: the boxes, then ATTACK and DECAY: left / right picks one, held A + up / down changes it."""
+    """The Sampler's envelope page: the boxes (down from the lower row goes to the first setting), then ATTACK and
+    DECAY: left / right picks one, up / down changes it (X goes back to the boxes)."""
     if cursor["box"]:
+        at = instrument().get("voice") or 0
+        if y < 0 and at >= 8 and not repeat:
+            cursor["box"] = False         # (box_move would leave it too: this one also starts on the first setting)
+            env.pick = 0
+            return
         box_move(x, y, repeat)
-    elif a_held[0]:
-        if y:
-            env.move(0, y)
-            preview["until"] = time.time() + 2.5
     elif x:
         env.move(x, 0)
-    elif y > 0 and not repeat:
-        cursor["box"] = True
+    elif y:
+        env.move(0, y)
+        preview["until"] = time.time() + 2.5
 
 
 def sampler_move(x, y, repeat):
@@ -537,7 +552,7 @@ def overlay(screen):
         drum_boxes(screen)
     if env.read():                            # (its settings are in the bottom row)
         if sampler_page():                    # the white and grey help lines, as on the SAMPLE page
-            for k, line in enumerate(("LEFT / RIGHT: PICK A SETTING", "HOLD A + UP / DOWN: CHANGE IT", "UP: BOXES")):
+            for k, line in enumerate(("LEFT / RIGHT: PICK A SETTING", "UP / DOWN: CHANGE IT", "X: BOXES / SETTINGS")):
                 rollview._words(screen, 420, 650 + k * 26, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
         if not (sampler_page() and cursor["box"]):
             pygame.draw.rect(screen, (255, 255, 255), (93 + env.pick * 145, 737, 110, 7))

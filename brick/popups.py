@@ -143,6 +143,36 @@ def name_press(m, c):
         n.name_key(do)
 
 
+def _first(label):
+    s = str(label).lstrip("<> ").upper()
+    return s[:1]
+
+
+def _letter(sb, delta):
+    """Y held + up / down in the sample list: on to the next (or back to the previous) first letter."""
+    n = len(sb.entries)
+    if not n:
+        return
+    here = _first(sb.entries[sb.pick][0])
+    if delta > 0:
+        for k in range(1, n):
+            i = (sb.pick + k) % n
+            if _first(sb.entries[i][0]) != here:
+                sb.pick = i
+                break
+    else:
+        i = sb.pick
+        while i > 0 and _first(sb.entries[i][0]) == here:    # (out of this letter ...)
+            i -= 1
+        if _first(sb.entries[i][0]) == here:                 # (already at the top: round to the last letter)
+            i = n - 1
+        letter = _first(sb.entries[i][0])
+        while i > 0 and _first(sb.entries[i - 1][0]) == letter:   # (... to the start of the one before)
+            i -= 1
+        sb.pick = i
+    sb._preview()
+
+
 def browse_press(T, c):
     sb = _browser(T)
     if sb is None or not sb.active:
@@ -176,7 +206,9 @@ def browse_press(T, c):
                 except Exception as ex:        # noqa: BLE001
                     print("popups: delete failed:", type(ex).__name__, ex, flush=True)
         return
-    if c["do"] == "turn":
+    if c["do"] == "turn" and c.get("letter") and sb.stage == "files":
+        _letter(sb, int(c["d"]))
+    elif c["do"] == "turn":
         sb.turn(int(c["d"]))
     elif c["do"] == "push":
         sb.push()
