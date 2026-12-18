@@ -176,7 +176,9 @@ def button(b, down):
             files.send("back")
         return
     if down and wave.read() and b in (A, X, Y):          # the Sampler's SAMPLE page
-        if b == X:
+        if b == X and shift:
+            wave.send("norm")                 # Select + X: NORMALIZE on / off for this sample
+        elif b == X:
             wave.zone = "wave" if wave.zone == "box" else "box"
         elif b == Y:
             wave.send("clear" if shift else "hit")

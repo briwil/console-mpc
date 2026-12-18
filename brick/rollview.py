@@ -1078,10 +1078,11 @@ class Wave:
             else:
                 _words(screen, x, 596, text, white, 3)
         _words(screen, 760, 596, ("%.2f S" % max(0.0, b - a)) + ("  %sX" % ("%g" % s["zoom"]) if s["zoom"] > 1 else ""), grey, 3)
+        _words(screen, 760, 632, "NORMALIZE " + ("ON" if s.get("norm") else "OFF"), white if s.get("norm") else grey, 2)
         if s["msg"]:
             screen.fill(white, (0, 640, 1024, 40))
             _words(screen, 12, 646, str(s["msg"])[:41], black, 3)
-        for k, line in enumerate(("X: BOXES / WAVEFORM   Y: HEAR THE DRUM   SELECT + Y: WHOLE SAMPLE",
+        for k, line in enumerate(("X: BOXES / WAVEFORM   Y: HEAR   SELECT + Y: WHOLE SAMPLE   SELECT + X: NORMALIZE",
                                   "WAVEFORM: A IN / OUT   LEFT / RIGHT MOVES IT   UP / DOWN ZOOMS",
                                   "BOXES: LEFT / RIGHT / UP / DOWN PICK THE DRUM   A: SAMPLE PICKER")):
             _words(screen, 12, 692 + k * 24, line, white if k < 2 else grey, 2)

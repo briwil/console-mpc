@@ -24,7 +24,7 @@ def _load():
     try:
         with open(TRIMS) as fh:
             got = json.load(fh)
-        _trims.update({k: v for k, v in got.items() if isinstance(v, list) and len(v) == 2})
+        _trims.update({k: v for k, v in got.items() if isinstance(v, list) and len(v) in (2, 3)})
     except (OSError, ValueError):
         pass
 
@@ -48,7 +48,12 @@ def _read(path):
     a = int(max(0.0, t[0] or 0.0) * sampler.RATE)
     b = int(t[1] * sampler.RATE) if t[1] is not None else len(x)
     y = x[a:b]
-    return np.ascontiguousarray(y, np.float32) if len(y) >= 2 else x
+    y = np.ascontiguousarray(y, np.float32) if len(y) >= 2 else x
+    if len(t) > 2 and t[2]:                                  # NORMALIZE: the loudest point of the part reaches (nearly) full
+        peak = float(np.abs(y).max()) if len(y) else 0.0
+        if peak > 1e-4:
+            y = np.ascontiguousarray(y * (0.97 / peak), np.float32)
+    return y
 
 
 # ---------------------------------------------------------------- ATTACK: the Sampler has none, so it is added here
@@ -200,6 +205,20 @@ def _points(path, dur):
     return (t[0] or 0.0, t[1] if t[1] is not None else dur) if t else (0.0, dur)
 
 
+def _norm(path):
+    t = _trims.get(path)
+    return bool(t and len(t) > 2 and t[2])
+
+
+def _put(path, a, b, dur, norm):
+    """Keeps the points (and NORMALIZE) for the file; nothing is kept for a whole sample as it is."""
+    if a <= 0.0005 and b >= dur - 0.0005 and not norm:
+        _trims.pop(path, None)
+    else:
+        _trims[path] = [round(a, 3), round(b, 3) if b < dur - 0.0005 else None, bool(norm)]
+    _save()
+
+
 def _view(path, dur):
     """The part of the sample on show: the whole of it, or a part round the point being moved."""
     if ZOOM[0] <= 1.0 or dur <= 0:
@@ -249,7 +268,7 @@ def state(T):
     return {"voice": voice, "filled": [bool(d.get_param(sampler.sample_param(v))) for v in range(sampler.LANES)],
             "name": d.sample_name(voice) if path else "EMPTY", "dur": round(dur, 3),
             "peaks": _shape(path, lo, hi) if path and dur > 0 else [], "view": [round(lo, 3), round(hi, 3)],
-            "in": round(a, 3), "out": round(b, 3), "sel": SEL[0], "zoom": round(ZOOM[0], 2),
+            "in": round(a, 3), "out": round(b, 3), "norm": _norm(path) if path else False, "sel": SEL[0], "zoom": round(ZOOM[0], 2),
             "msg": MSG[0] if time.monotonic() < MSG[1] else ""}
 
 
@@ -308,12 +327,12 @@ def press(T, c):
             a = max(0.0, min(b - 0.02, a + step))
         else:
             b = max(a + 0.02, min(dur, b + step))
-        if a <= 0.0005 and b >= dur - 0.0005:
-            _trims.pop(path, None)
-        else:
-            _trims[path] = [round(a, 3), round(b, 3) if b < dur - 0.0005 else None]
-        _save()
+        _put(path, a, b, dur, _norm(path))
         _later(T, d, path)
+    elif do == "norm":
+        _put(path, a, b, dur, not _norm(path))
+        _apply(T, d, path)
+        _say("NORMALIZE %s" % ("ON" if _norm(path) else "OFF"))
     elif do == "hit":
         T.engine.hit(voice, 110)
     elif do == "clear":
