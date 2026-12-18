@@ -86,3 +86,6 @@ Starting another program from inside Console hung the Brick, so `start.py` block
 Beside each project, `samples.json` keeps the file names of the SAMPLER's sounds. Opening a project finds them by name
 (copy the whole project folder to another device and it still works). If some are nowhere in the sample folders,
 Console asks for a folder: A opens one or searches it, B goes up (at the top: skip for now).
+
+## Deleting a sample
+In the Sampler's sample picker: highlight a sample, hold Select and press X. A moves it to a `_deleted` folder inside its sample folder (you can put it back by hand, or empty the folder yourself), B never mind.

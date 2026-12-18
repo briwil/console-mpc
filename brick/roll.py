@@ -531,6 +531,7 @@ def run():
                 songs.install(T)                         # (a FLAC in MrSample's list opens the song screen)
             songs.DECK.tick()
             wavepage.install(T)
+            popups.install_trash()
             instrument(T)
             T.engine.select_arms = not T.engine.arm_extra    # tracks armed: only those record; none: the picked one
             if data:

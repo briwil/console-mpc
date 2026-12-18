@@ -1,6 +1,8 @@
 """Two things the Brick draws and works itself (runs inside Console, see roll.py): typing a name, and picking a sample.
 Console's own versions are made for a wheel. Console's own files are not changed."""
 
+import os
+
 import relink
 
 NAME = "/tmp/console-name.json"           # written while a name is being typed
@@ -38,11 +40,92 @@ def _browser(T):
     return relink.PICKER if relink.PICKER.active else getattr(T, "sbrowse", None)
 
 
+ASK = [None]          # the sample waiting for A (move it to _deleted) or B (never mind)
+TRASH = "_deleted"
+
+
+def _sampler_browser(T):
+    """The sample browser of a Sampler drum (not the one-sample MrSample, not the missing-samples picker), or None."""
+    sb = getattr(T, "sbrowse", None)
+    return sb if sb is not None and sb.active and not sb.single and sb is _browser(T) else None
+
+
+def _picked_file(sb):
+    if sb.stage != "files" or not sb.entries or sb.pick >= len(sb.entries):
+        return None
+    _l, kind, idx = sb.entries[sb.pick]
+    return sb._files[idx - 1] if kind == "file" else None
+
+
+def install_trash():
+    """The _deleted folders are not sample folders: their files are left out of the lists."""
+    import sampler
+    if getattr(sampler, "_trash_done", False):
+        return
+    sampler._trash_done = True
+    plain = sampler.list_samples
+
+    def list_samples(*a, **k):
+        return [f for f in plain(*a, **k) if "/" + TRASH + "/" not in f]
+    sampler.list_samples = list_samples
+
+
+def _mapping(old, new, gone):
+    def number(v):
+        if not 0 < v <= len(old) or old[v - 1] == gone:
+            return 0
+        return new.index(old[v - 1]) + 1 if old[v - 1] in new else 0
+    return number
+
+
+def trash(T, sb, path):
+    """Moves a sample file into the _deleted folder of its sample folder and puts every number in use right."""
+    import shutil
+    import sampler
+    top = max((d for d in sampler.sample_dirs() if path.startswith(d.rstrip("/") + "/")), key=len, default=None)
+    if top is None:
+        return False
+    to = os.path.join(top, TRASH, os.path.relpath(path, top))
+    base, ext = os.path.splitext(to)
+    n = 1
+    while os.path.exists(to):
+        n += 1
+        to = "%s %d%s" % (base, n, ext)
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    shutil.move(path, to)
+    e = T.engine
+    m = e.drums._machines.get("sampler")
+    old = list(m.files)
+    new = sampler.list_samples()
+    number = _mapping(old, new, path)
+    at = relink.places(e)
+    now = {w: number(holder[k]) for w, (holder, k) in at.items()}
+    m.files = new                                  # (before the numbers: setting one loads that file)
+    for w, (holder, k) in at.items():
+        if holder[k] != now[w]:
+            if holder is m.values:
+                m.set_param(k, now[w])
+            else:
+                holder[k] = now[w]
+    sb.orig = number(sb.orig)
+    sb.last_file = None
+    sb._build(new)
+    sb.folder = sb.folder if sb.folder in sb._tree else sb.root
+    sb._list()
+    sb.pick = max(0, min(sb.pick, len(sb.entries) - 1))
+    sb._preview()
+    return True
+
+
 def browse_state(T):
     sb = _browser(T)
     if sb is None or not sb.active:
+        ASK[0] = None
         return None
-    return {"title": sb.title(), "rows": [e[0] for e in sb.entries], "pick": sb.pick}
+    out = {"title": sb.title(), "rows": [e[0] for e in sb.entries], "pick": sb.pick}
+    if ASK[0]:
+        out["ask"] = os.path.splitext(os.path.basename(ASK[0]))[0].upper()
+    return out
 
 
 def name_press(m, c):
@@ -61,6 +144,20 @@ def name_press(m, c):
 def browse_press(T, c):
     sb = _browser(T)
     if sb is None or not sb.active:
+        return
+    if c["do"] == "delete":                    # Select + X on a sample: ask (A moves it to _deleted, B: never mind)
+        sb2 = _sampler_browser(T)
+        ASK[0] = _picked_file(sb2) if sb2 is not None and not ASK[0] else None
+        return
+    if ASK[0]:                                 # (waiting for the answer: only A and B count)
+        path, ASK[0] = ASK[0], None
+        if c["do"] == "push":
+            sb2 = _sampler_browser(T)
+            if sb2 is not None:
+                try:
+                    trash(T, sb2, path)
+                except Exception as ex:        # noqa: BLE001
+                    print("popups: delete failed:", type(ex).__name__, ex, flush=True)
         return
     if c["do"] == "turn":
         sb.turn(int(c["d"]))

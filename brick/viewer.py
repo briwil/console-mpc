@@ -174,6 +174,10 @@ def button(b, down):
             files.send("push")
         elif b == B:
             files.send("back")
+        elif b == X and shift:
+            files.send("delete")              # Select + X: move this sample to _deleted (asks first)
+        elif b == SELECT:
+            shift = True                      # (held: the next press counts with Select)
         return
     if down and wave.read() and b in (A, B, X, Y):          # the Sampler's SAMPLE page
         if b == B:
