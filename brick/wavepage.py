@@ -219,7 +219,7 @@ def _put(path, a, b, dur, norm):
     if a <= 0.0005 and b >= dur - 0.0005 and not norm:
         _trims.pop(path, None)
     else:
-        _trims[path] = [round(a, 3), round(b, 3) if b < dur - 0.0005 else None, bool(norm)]
+        _trims[path] = [round(a, 6), round(b, 6) if b < dur - 0.0005 else None, bool(norm)]
     _save()
 
 
@@ -241,7 +241,7 @@ def _view(path, dur):
 
 def _shape(path, lo, hi):
     """[min, max per column, -100..100] of the part on show."""
-    key = (path, round(lo, 3), round(hi, 3))
+    key = (path, round(lo, 6), round(hi, 6))
     if _peaks.get("key") != key:
         import sampler
         x = _samples(path)
@@ -277,8 +277,8 @@ def state(T):
     lo, hi = _view(path, dur) if path else (0.0, 0.0)
     return {"voice": voice, "filled": [bool(d.get_param(sampler.sample_param(v))) for v in range(sampler.LANES)],
             "name": d.sample_name(voice) if path else "EMPTY", "dur": round(dur, 3),
-            "peaks": _shape(path, lo, hi) if path and dur > 0 else [], "view": [round(lo, 3), round(hi, 3)],
-            "in": round(a, 3), "out": round(b, 3), "norm": _norm(path) if path else False, "sel": SEL[0], "zoom": round(ZOOM[0], 2), "ask": ASK[0],
+            "peaks": _shape(path, lo, hi) if path and dur > 0 else [], "view": [round(lo, 6), round(hi, 6)],
+            "in": round(a, 6), "out": round(b, 6), "norm": _norm(path) if path else False, "sel": SEL[0], "zoom": round(ZOOM[0], 2), "ask": ASK[0],
             "msg": MSG[0] if time.monotonic() < MSG[1] else ""}
 
 
