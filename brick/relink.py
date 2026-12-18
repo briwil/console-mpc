@@ -1,4 +1,5 @@
-"""Finding the SAMPLER's files again when a project is opened (runs inside Console, see roll.py).
+"""Finding the SAMPLER's files again when a project is opened. Used on the Brick (roll.py) and on the MPC Sample
+(mpcui/relinkmpc.py; the MPC's package copies this file next to it).
 
 Console's project keeps each drum's sample as its place in the sorted list of files, so on another device, or after
 adding files, it can point at a different sound. This keeps the file names beside the project (samples.json), finds
@@ -9,7 +10,11 @@ import os
 import sys
 
 SIDE = "samples.json"
-ROOT = os.environ.get("CONSOLE_PICK_ROOT", "/userdata")
+
+
+def top():
+    """Where the folder picker starts (and can't go above)."""
+    return os.environ.get("CONSOLE_PICK_ROOT", "/userdata")
 
 
 def _folders_file(data):
@@ -170,22 +175,32 @@ def note_all(data):
 
 
 class Picker:
-    """Choosing the folder to look in. Shown by the Brick's list screen (see popups.py)."""
+    """Choosing the folder to look in. It has what Console's sample browser has (title, entries, pick, turn, push,
+    back), so each device's own list screen shows it."""
+
+    stage = "files"                                      # (the hint under the MPC's list: open / choose, back: up)
+    narrow = False                                       # True: a title short enough for the MPC's small screen
 
     def __init__(self):
         self.active, self.e, self.T, self.missing = False, None, None, {}
-        self.at, self.pick, self.entries = ROOT, 0, []
+        self.root = self.at = top()
+        self.pick, self.entries = 0, []
 
     def open(self, T, e, missing):
         self.T, self.e, self.missing, self.active = T, e, missing, True
-        self.at = ROOT
+        self.root = self.at = top()
         self._list()
 
-    def close(self):
+    def close(self, *_):
         self.active = False
+
+    def remove(self):
+        pass
 
     def title(self):
         n = len({os.path.basename(p).lower() for p in self.missing.values()})
+        if self.narrow:
+            return "%d MISSING: FOLDER?" % n
         return "%d SAMPLE%s MISSING: PICK A FOLDER" % (n, "" if n == 1 else "S")
 
     def _list(self):
@@ -194,9 +209,9 @@ class Picker:
                            if not d.startswith(".") and os.path.isdir(os.path.join(self.at, d))), key=str.lower)
         except OSError:
             dirs = []
-        name = os.path.basename(self.at.rstrip("/")) if self.at != ROOT else "THE WHOLE CARD"
+        name = os.path.basename(self.at.rstrip("/")) if self.at != self.root else ("WHOLE CARD" if self.narrow else "THE WHOLE CARD")
         self.entries = [("SEARCH %s" % name.upper(), None)]
-        if self.at != ROOT:
+        if self.at != self.root:
             self.entries.append(("..", os.path.dirname(self.at)))
         self.entries += [(d + "/", os.path.join(self.at, d)) for d in dirs]
         self.pick = 0
@@ -205,9 +220,9 @@ class Picker:
         self.pick = max(0, min(len(self.entries) - 1, self.pick + way))
 
     def back(self):
-        if self.at == ROOT:
+        if self.at == self.root:
             self.close()
-            self.T.say("SAMPLES STILL MISSING: ASKED AGAIN NEXT TIME", 4)
+            self.T.say("SKIPPED FOR NOW", 3)
             return
         self.at = os.path.dirname(self.at)
         self._list()

@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: missing samples are found again. A project remembers the SAMPLER's files by name, so it still plays the right sounds after files are added or moved, or on the other device. Files that are nowhere in the usual folders: it asks which folder to look in.
+
 ## 0.0.36
 
 - New: Ableton Link, through the wide screen's Pi (its Wi-Fi). SETTINGS > SYNC > LINK: tempo, bars and start / stop shared with Ableton Live, phone apps and anything else with Link on the same Wi-Fi, as on the Move. Without the Pi plugged in, LINK leads alone.

@@ -165,6 +165,12 @@ try:
 except Exception:
     import traceback
     print("preset name scan is off:\n" + traceback.format_exc(), flush=True)
+try:
+    import audio as _audio, samplebrowse, relinkmpc
+    relinkmpc.install(_audio, samplebrowse)              # a project's sampler sounds found again by name
+except Exception:
+    import traceback
+    print("finding missing samples is off:\n" + traceback.format_exc(), flush=True)
 # run app.py as a module (not __main__: its main() is called below), put the wrapper in where main() looks for handle
 G = runpy.run_path(APP_PY, run_name="console_app")
 try:
