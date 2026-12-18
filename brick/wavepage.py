@@ -14,7 +14,6 @@ STATE = "/tmp/console-wave.json"
 TRIMS = os.environ.get("CONSOLE_TRIMS", "/userdata/console-trims.json")
 COLUMNS = 472
 FLAG = [False]
-CUR = [0.0]                                   # the place on the waveform, in seconds
 MSG = ["", 0.0]
 _trims = {}
 _peaks = {}
@@ -184,22 +183,56 @@ def _say(text, seconds=3.0):
     MSG[0], MSG[1] = text, time.monotonic() + seconds
 
 
-def _shape(path):
-    """(seconds, [min, max per column, -100..100]) of the file, whole (the Sampler's first 12 s)."""
-    if path not in _peaks:
+_raw = [None, None]                           # (the path, its samples): the one on the page
+SEL = ["in"]                                  # the point the d-pad moves
+ZOOM = [1.0]                                  # 1: the whole sample; more: that many times closer, round the point
+LATER = [None]
+
+
+def _samples(path):
+    if _raw[0] != path:
+        _raw[:] = [path, _orig[0](path) if _orig[0] else None]
+    return _raw[1]
+
+
+def _points(path, dur):
+    t = _trims.get(path)
+    return (t[0] or 0.0, t[1] if t[1] is not None else dur) if t else (0.0, dur)
+
+
+def _view(path, dur):
+    """The part of the sample on show: the whole of it, or a part round the point being moved."""
+    if ZOOM[0] <= 1.0 or dur <= 0:
+        return 0.0, dur
+    span = dur / ZOOM[0]
+    a, b = _points(path, dur)
+    mid = a if SEL[0] == "in" else b
+    lo = max(0.0, min(dur - span, mid - span / 2))
+    return lo, lo + span
+
+
+def _shape(path, lo, hi):
+    """[min, max per column, -100..100] of the part on show."""
+    key = (path, round(lo, 3), round(hi, 3))
+    if _peaks.get("key") != key:
         import sampler
-        x = _orig[0](path) if _orig[0] else None
-        if x is None or not len(x):
-            _peaks[path] = (0.0, [])
-        else:
-            n = len(x)
-            edges = np.linspace(0, n, COLUMNS + 1).astype(int)
-            out = []
-            for a, b in zip(edges[:-1], edges[1:]):
-                part = x[a:max(b, a + 1)]
-                out += [int(round(float(part.min()) * 100)), int(round(float(part.max()) * 100))]
-            _peaks[path] = (n / float(sampler.RATE), out)
-    return _peaks[path]
+        x = _samples(path)
+        out = []
+        if x is not None and len(x):
+            rate = float(sampler.RATE)
+            part = x[int(lo * rate):max(int(hi * rate), int(lo * rate) + COLUMNS)]
+            edges = np.linspace(0, len(part), COLUMNS + 1).astype(int)
+            for p, q in zip(edges[:-1], edges[1:]):
+                seg = part[p:max(q, p + 1)]
+                out += [int(round(float(seg.min()) * 100)), int(round(float(seg.max()) * 100))] if len(seg) else [0, 0]
+        _peaks["key"], _peaks["val"] = key, out
+    return _peaks["val"]
+
+
+def _length(path):
+    import sampler
+    x = _samples(path)
+    return len(x) / float(sampler.RATE) if x is not None else 0.0
 
 
 def state(T):
@@ -210,12 +243,13 @@ def state(T):
     import sampler
     voice = int(getattr(T, "drum_voice", 0) or 0)
     path = d.wave_path(voice) if hasattr(d, "wave_path") else None
-    dur, peaks = _shape(path) if path else (0.0, [])
-    CUR[0] = max(0.0, min(dur, CUR[0]))
-    t = _trims.get(path) if path else None
+    dur = _length(path) if path else 0.0
+    a, b = _points(path, dur) if path else (0.0, 0.0)
+    lo, hi = _view(path, dur) if path else (0.0, 0.0)
     return {"voice": voice, "filled": [bool(d.get_param(sampler.sample_param(v))) for v in range(sampler.LANES)],
-            "name": d.sample_name(voice) if path else "EMPTY", "dur": round(dur, 3), "peaks": peaks,
-            "in": t[0] if t else None, "out": t[1] if t else None, "cur": round(CUR[0], 3),
+            "name": d.sample_name(voice) if path else "EMPTY", "dur": round(dur, 3),
+            "peaks": _shape(path, lo, hi) if path and dur > 0 else [], "view": [round(lo, 3), round(hi, 3)],
+            "in": round(a, 3), "out": round(b, 3), "sel": SEL[0], "zoom": round(ZOOM[0], 2),
             "msg": MSG[0] if time.monotonic() < MSG[1] else ""}
 
 
@@ -228,9 +262,24 @@ def _reload(T, d, path):
             d.set_param(i, d.values[i])
 
 
+
+def _apply(T, d, path):
+    """The sample is read again with the points as they are (after the point has stopped moving), and the drum plays."""
+    _reload(T, d, path)
+    _hit(T, d)
+
+
 def _hit(T, d):
     voice = int(getattr(T, "drum_voice", 0) or 0)
     threading.Timer(0.12, T.engine.hit, (voice, 110)).start()      # (after the new part is in)
+
+
+def _later(T, d, path):
+    if LATER[0] is not None:
+        LATER[0].cancel()
+    LATER[0] = threading.Timer(0.4, _apply, (T, d, path))
+    LATER[0].daemon = True
+    LATER[0].start()
 
 
 def press(T, c):
@@ -243,28 +292,30 @@ def press(T, c):
     if not path:
         _say("THIS DRUM HAS NO SAMPLE: A ON ITS BOX")
         return
-    dur = _shape(path)[0]
-    if do == "move":
-        CUR[0] = max(0.0, min(dur, CUR[0] + float(c.get("d", 0)) * dur / 240.0))
+    dur = _length(path)
+    a, b = _points(path, dur)
+    if do == "sel":
+        SEL[0] = "out" if SEL[0] == "in" else "in"
+        _say("MOVING THE %s POINT" % SEL[0].upper(), 1.5)
+    elif do == "zoom":
+        ZOOM[0] = max(1.0, min(64.0, ZOOM[0] * (1.6 if int(c.get("d", 0)) > 0 else 1 / 1.6)))
+        if ZOOM[0] < 1.2:
+            ZOOM[0] = 1.0
+    elif do == "move":
+        lo, hi = _view(path, dur)
+        step = (hi - lo) / 200.0 * float(c.get("d", 0))
+        if SEL[0] == "in":
+            a = max(0.0, min(b - 0.02, a + step))
+        else:
+            b = max(a + 0.02, min(dur, b + step))
+        if a <= 0.0005 and b >= dur - 0.0005:
+            _trims.pop(path, None)
+        else:
+            _trims[path] = [round(a, 3), round(b, 3) if b < dur - 0.0005 else None]
+        _save()
+        _later(T, d, path)
     elif do == "hit":
         T.engine.hit(voice, 110)
-    elif do in ("in", "out"):
-        a, b = _trims.get(path) or [0.0, None]
-        a = a or 0.0
-        if do == "in":
-            a = CUR[0]
-            if b is not None and b <= a + 0.02:
-                b = None
-        else:
-            if CUR[0] <= a + 0.02:
-                _say("PUT THE IN POINT BEFORE THE OUT POINT")
-                return
-            b = CUR[0]
-        _trims[path] = [round(a, 3), None if b is None else round(b, 3)]
-        _save()
-        _reload(T, d, path)
-        _hit(T, d)
-        _say("%s  %.2f S" % (do.upper(), CUR[0]))
     elif do == "clear":
         if path in _trims:
             del _trims[path]

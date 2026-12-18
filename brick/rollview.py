@@ -985,9 +985,9 @@ class Deck:
 
 class Wave:
     """The Sampler's SAMPLE page (wavepage.py): the 16 drums as boxes and, below them, the drum's waveform with its IN and
-    OUT points and the place you are at. Up / down: between the boxes and the waveform; on the waveform left / right
-    moves the place (X: IN here, Y: OUT here, Select + X: the whole sample again, A: hear the drum); on the boxes
-    left / right and up / down pick the drum and A opens its sample picker."""
+    OUT points. Two sections, X goes between them. Boxes: left / right pick the drum, up / down the other row, A the
+    sample picker. Waveform: A picks the IN or the OUT point, left / right moves it, up / down zooms; Y hears the drum,
+    Select + Y puts the whole sample back."""
 
     X0, Y0, BOX, PITCH = 40, 70, 66, 76
     WX, WY, WW, WH = 40, 262, 944, 300
@@ -1016,20 +1016,15 @@ class Wave:
     def move(self, x, y, repeat=False):
         at = self.s["voice"]
         if self.zone == "wave":
-            if y > 0 and not repeat:
-                self.zone = "box"
-            elif x:
+            if x:
                 self.send("move", d=x * (3 if repeat else 1))
+            elif y and not repeat:
+                self.send("zoom", d=y)               # up: closer, down: further out
             return
         if x and 0 <= at + x <= 15:
-            self.ask("drum", d=x)
+            self.ask("drum", d=x)                    # (left / right runs on through both rows)
         elif y and not repeat:
-            if y > 0 and at >= 8:
-                self.ask("drum", d=-8)
-            elif y < 0 and at < 8:
-                self.ask("drum", d=8)
-            elif y < 0:
-                self.zone = "wave"
+            self.ask("drum", d=8 if at < 8 else -8)  # up / down: the other row, round and round
 
     def draw(self, screen):
         s = self.s
@@ -1055,28 +1050,38 @@ class Wave:
         if dur <= 0:
             _words(screen, x0 + 20, y0 + h // 2 - 12, "NO SAMPLE: A ON A BOX", grey, 3)
             return
-        a = s["in"] or 0.0
-        b = s["out"] if s["out"] is not None else dur
+        a, b = s["in"], s["out"]
+        lo, hi = s["view"]
+        span = max(0.001, hi - lo)
         peaks = s["peaks"]
         cols = len(peaks) // 2
         mid = y0 + h // 2
         for k in range(cols):
             px = x0 + int(k * w / cols)
-            inside = a <= k * dur / cols <= b
+            inside = a <= lo + k * span / cols <= b
             lo, hi = peaks[2 * k], peaks[2 * k + 1]
             top, bot = mid - int(hi * h / 220), mid - int(lo * h / 220)
             pygame.draw.rect(screen, white if inside else (70, 70, 70), (px, top, max(2, w // cols), max(2, bot - top)))
-        for t, name in ((a, "IN"), (b, "OUT")):
-            px = x0 + int(w * t / dur)
-            pygame.draw.rect(screen, white, (px - 2, y0 - 4, 4, h + 8))
-        cx = x0 + int(w * s["cur"] / dur)
-        pygame.draw.polygon(screen, white, [(cx - 12, y0 + h + 22), (cx + 12, y0 + h + 22), (cx, y0 + h + 4)])
-        _words(screen, 40, 596, "IN  %.2f S" % a, white, 3)
-        _words(screen, 400, 596, "OUT %.2f S" % b, white, 3)
-        _words(screen, 760, 596, "%.2f S" % max(0.0, b - a), grey, 3)
+        for t, name in ((a, "in"), (b, "out")):
+            if lo - 0.0005 <= t <= hi + 0.0005:
+                px = x0 + int(w * (t - lo) / span)
+                chosen = s["sel"] == name
+                pygame.draw.rect(screen, white, (px - (3 if chosen else 1), y0 - 4, 7 if chosen else 3, h + 8))
+                if chosen:
+                    top = y0 + h + 10
+                    pygame.draw.polygon(screen, white, [(px - 12, top + 18), (px + 12, top + 18), (px, top)])
+        for name, t, x in (("in", a, 40), ("out", b, 400)):
+            text = "%s %.2f S" % (name.upper().ljust(3), t)
+            if s["sel"] == name:
+                screen.fill(white, (x - 8, 590, 340, 38))
+                _words(screen, x, 596, text, black, 3)
+            else:
+                _words(screen, x, 596, text, white, 3)
+        _words(screen, 760, 596, ("%.2f S" % max(0.0, b - a)) + ("  %sX" % ("%g" % s["zoom"]) if s["zoom"] > 1 else ""), grey, 3)
         if s["msg"]:
             screen.fill(white, (0, 640, 1024, 40))
             _words(screen, 12, 646, str(s["msg"])[:41], black, 3)
-        for k, line in enumerate(("UP / DOWN: BOXES / WAVEFORM   LEFT / RIGHT: DRUM OR PLACE", "X: IN HERE   Y: OUT HERE   SELECT + X: WHOLE SAMPLE",
-                                  "A: HEAR THE DRUM (ON A BOX: SAMPLE PICKER)")):
+        for k, line in enumerate(("X: BOXES / WAVEFORM   Y: HEAR THE DRUM   SELECT + Y: WHOLE SAMPLE",
+                                  "WAVEFORM: A IN / OUT   LEFT / RIGHT MOVES IT   UP / DOWN ZOOMS",
+                                  "BOXES: LEFT / RIGHT / UP / DOWN PICK THE DRUM   A: SAMPLE PICKER")):
             _words(screen, 12, 692 + k * 24, line, white if k < 2 else grey, 2)

@@ -177,13 +177,13 @@ def button(b, down):
         return
     if down and wave.read() and b in (A, X, Y):          # the Sampler's SAMPLE page
         if b == X:
-            wave.send("clear" if shift else "in")
+            wave.zone = "wave" if wave.zone == "box" else "box"
         elif b == Y:
-            wave.send("out")
-        elif shift or wave.zone == "box":
-            ask("picker")                     # on a box (or Select + A): the sample picker
+            wave.send("clear" if shift else "hit")
+        elif wave.zone == "box":
+            ask("picker")                     # on a box: the sample picker
         else:
-            wave.send("hit")
+            wave.send("sel")                  # on the waveform: the IN point or the OUT point
         return
     if down and b in FACE and page() in ("sound", "presets"):        # (a synth's first page is its presets)
         if b == X and shift:
