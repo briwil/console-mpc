@@ -28,7 +28,7 @@ def note(num):
     send(0x9F, num, 100)
     send(0x9F, num, 0)
 
-cursor = {"knob": 0, "step": 0}           # the setting picked, and the arpeggiator step
+cursor = {"knob": 0, "step": 0, "box": False}           # the setting picked, and the arpeggiator step
 preview = {"until": 0.0, "next": 0.0}         # the sound page: the drum repeats while you change a setting
 
 def ask(op, **more):
@@ -159,7 +159,7 @@ def button(b, down):
         if b == X and shift:
             plain(RECORD)                     # Select + X: record what you play into the pattern
             return
-        if b == A and shift and instrument()["sample"] and page() == "sound":
+        if b == A and (shift or cursor["box"]) and instrument()["sample"] and page() == "sound":
             ask("picker")                     # Select + A: the sample picker (a plain A plays the third pad)
             return
         if not shift:
@@ -349,6 +349,31 @@ def dpad(x, y, repeat=False):
             ask("grid", d=y)
         return
     where = "" if shift and page() != "mixer" else page()       # (mixer: Select + up / down is the pan)
+    inst = instrument()
+    boxes = where == "sound" and inst.get("id") == "sampler" and bool(inst.get("filled"))
+    if not boxes:
+        cursor["box"] = False
+    if boxes and cursor["box"]:               # up in the sampler's boxes: left / right the drum, up / down the other row
+        at = inst.get("voice") or 0
+        if x:
+            if (at == 0 and x < 0) or (at == 15 and x > 0):
+                cursor["box"] = False         # past either end: on to the settings
+                full = settings()
+                cursor["knob"] = full[-1] if x < 0 else full[0]
+            else:
+                ask("drum", d=x)
+        elif y and not repeat:
+            if y < 0 and at < 8:              # (up / down: the d-pad's up is +)
+                ask("drum", d=8)
+            elif y > 0 and at >= 8:
+                ask("drum", d=-8)
+            elif y < 0:
+                cursor["box"] = False         # down from the lower row: back to the settings
+        return
+    if boxes and x < 0 and settings().index(cursor["knob"] if cursor["knob"] in settings() else settings()[0]) == 0:
+        cursor["box"] = True                  # left of the first setting: up into the boxes (the last one)
+        ask("drum", d=15 - (inst.get("voice") or 0))
+        return
     if where in ("sound", "lfo", "mixer", "fx"):             # left / right picks one of the 8 settings, up / down changes it
         full = settings()
         if cursor["knob"] not in full:
@@ -386,22 +411,29 @@ def settings():
         return list(range(8))
 
 def drum_boxes(screen):
-    """The sampler's 16 drums as a row of boxes above the settings: the one you are on is filled, a drum without a
-    sample is dim. (Select + left / right: the next drum; Select + A: its sample picker.)"""
+    """The sampler's 16 drums as 2 rows of 8 boxes above the settings, in the sequencer's look: a drum with a sample has
+    an outline, the one you are on a white frame, and when the selector is up here it is filled white. (The selector
+    runs through the boxes, then the settings: left / right, and up / down between the rows. A, or Select + A: the
+    sample picker.)"""
     inst = instrument()
     if inst.get("id") != "sampler" or not inst.get("filled"):
         return
+    at, box = inst.get("voice"), cursor["box"]
     for i, has in enumerate(inst["filled"][:16]):
-        x, on = 24 + i * 52, i == inst.get("voice")
-        ink = rollview.MENU_WHITE if has else (110, 110, 110)
-        if on:
-            pygame.draw.rect(screen, rollview.MENU_WHITE, (x, BOXES_Y, 44, 34))
-        else:
-            pygame.draw.rect(screen, ink, (x, BOXES_Y, 44, 34), 3)
+        r = pygame.Rect(BOXES_X + i % 8 * BOX_PITCH, BOXES_Y + i // 8 * BOX_PITCH, BOX, BOX)
+        pygame.draw.rect(screen, rollview.BEAT if i % 8 < 4 else rollview.OFF, r, border_radius=12)
+        if has:
+            pygame.draw.rect(screen, rollview.ON, r, 4, border_radius=12)
+        ink = rollview.ON if has else rollview.DIM
+        if i == at and box:
+            pygame.draw.rect(screen, rollview.MENU_WHITE, r, border_radius=12)
+            ink = (0, 0, 0)
+        elif i == at:
+            pygame.draw.rect(screen, rollview.WHITE, r.inflate(-BOX // 4, -BOX // 4), 5, border_radius=8)
         label = str(i + 1)
-        rollview._words(screen, x + 22 - len(label) * 6, BOXES_Y + 10, label, (0, 0, 0) if on else ink, 2)
+        rollview._words(screen, r.centerx - len(label) * 9, r.centery - 10, label, ink, 3)
 
-BOXES_Y = 440
+BOXES_X, BOXES_Y, BOX, BOX_PITCH = 40, 300, 66, 76
 
 def overlay(screen):
     """On a sound page: a line under the picked setting."""
@@ -410,7 +442,7 @@ def overlay(screen):
     if env.read():                            # (its settings are in the bottom row)
         pygame.draw.rect(screen, (255, 255, 255), (93 + env.pick * 145, 737, 110, 7))
         return
-    if page() in ("sound", "lfo", "mixer", "fx"):
+    if page() in ("sound", "lfo", "mixer", "fx") and not (cursor["box"] and page() == "sound"):
         full = settings()
         k = cursor["knob"] if cursor["knob"] in full else full[0]
         pygame.draw.rect(screen, (255, 255, 255), (93 + (k % 4) * 145, 603 + (k // 4) * 134, 110, 7))
@@ -449,7 +481,7 @@ def changed():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
     if env.read():
         stamp = os.stat(NATIVE).st_mtime_ns if os.path.exists(NATIVE) else None
-        return ("env", env.text, env.pick, stamp, instrument().get("voice"))
+        return ("env", env.text, env.pick, stamp, instrument().get("voice"), cursor["box"])
     if inputs.read():
         return ("inputs", inputs.text, inputs.row, inputs.col, inputs.sure, rollview.top_bar())
     stamps = []
@@ -458,7 +490,7 @@ def changed():
             stamps.append(os.stat(path).st_mtime_ns)
         except OSError:
             stamps.append(None)
-    return ("page", page(), instrument().get("voice"), cursor["knob"], cursor["step"], shift, tuple(settings()), tuple(stamps))
+    return ("page", page(), instrument().get("voice"), cursor["box"], cursor["knob"], cursor["step"], shift, tuple(settings()), tuple(stamps))
 
 def main():
     try:
