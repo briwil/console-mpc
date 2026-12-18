@@ -792,6 +792,18 @@ class Engine:
             self.open_slot(loaded[0] if loaded else None)
         return True
 
+    def forget_machine(self, machine):
+        """An instrument that was deleted from the song: its kit (samples and sound) goes back to the Init Kit
+        and its patterns are emptied, so adding it again starts fresh. (Not if it's in a slot.)"""
+        if not machine or not self.drums or self.slot_of(machine) is not None:
+            return
+        with self.lock:
+            self.seqs.pop(machine, None)
+            m = self.drums.get(machine)
+            if m is not None:
+                m.init_kit()
+            self.dirty.add(-1)
+
     def open_slot(self, i):
         """The drum and sequencer pages show slot i's instrument (None: there's none)."""
         if i is None or not self.slots[i] or not self.drums:
