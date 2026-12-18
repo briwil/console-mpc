@@ -1,5 +1,6 @@
 ## Unreleased
 
+- New (Brick): the Sampler's SAMPLE page, with the 16 boxes and the waveform, and an IN and OUT point for each sample. The envelope page has the boxes too, and an ATTACK next to DECAY. FROM SONG in the sample list opens the song screen for a drum.
 - New: missing samples are found again. A project remembers the SAMPLER's files by name, so it still plays the right sounds after files are added or moved, or on the other device. Files that are nowhere in the usual folders: it asks which folder to look in.
 
 ## 0.0.36

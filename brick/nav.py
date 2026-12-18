@@ -11,6 +11,7 @@ import envpage
 import popups
 import relink
 import songs
+import wavepage
 
 NAV_CC = 116                                  # a controller number Console doesn't use: the viewer's page / section keys
 INPUTS = "/tmp/console-inputs.json"           # written while the tape's inputs page is up
@@ -33,6 +34,7 @@ def go(T, where):
     """To a section's first page (INSTRUMENT: the instrument list)."""
     _inputs[0] = False
     envpage.show(T, False)
+    wavepage.show(T, False)
     if T.sbrowse.active:
         T.sbrowse.close(False)
     if T.inst_page and T.instp.mode:
@@ -56,6 +58,8 @@ def _here(T):
     if T.seq_page:
         a = getattr(T, "auto_page", False)
         return ("punch" if a == "punch" else "auto" if a else "seq", 0)
+    if wavepage.up(T):
+        return ("wave", 0)
     if envpage.up(T):
         return ("env", 0)
     return ("sound", T.drum_tab) if T.mlfo.tab is None else ("lfo", T.mlfo.tab)
@@ -69,12 +73,15 @@ def _show(T, kind, i):
     T.seqp.held, T.synthp.held = {}, {}
     T.mlfo.tab = i if kind == "lfo" else None
     envpage.show(T, kind == "env")
+    wavepage.show(T, kind == "wave")
     if kind == "auto":
         T.auto_page = True
     elif kind == "punch":
         T.auto_page, T.punch.page = "punch", 0
     elif kind == "env":
         T.drum_tab = last                             # (never the preset list behind it)
+    elif kind == "wave":
+        T.drum_tab = 0
     elif kind == "sound":
         T.drum_tab = min(i, last)
     elif kind == "lfo":
@@ -85,7 +92,7 @@ def _instrument_page(T, way):
     """Round an instrument's pages: the sound pages, the sequencer, automation, the LFO and effect pages, then
     (synths) the two arpeggiator pages, and the pads' settings. (No punch FX: it is all pads.)"""
     last = len(T.drum_pages()) - 1
-    ring = [("sound", i) for i in range(last + 1)] + ([("env", 0)] if envpage.items(T) else []) + ([] if T.guitar_shown() else [("seq", 0), ("auto", 0)])
+    ring = [("sound", i) for i in range(last + 1)] + ([("wave", 0)] if wavepage.available(T) else []) + ([("env", 0)] if envpage.items(T) else []) + ([] if T.guitar_shown() else [("seq", 0), ("auto", 0)])
     # (ARP comes after the last "LFO" page. PADS, the very last, is left out: it sets up pads the Brick hasn't got,
     # and KEY and SCALE are in the project menu's SETTINGS)
     end = T.mlfo.last() + 1 if T.guitar_shown() else T.mlfo.pads_tab()
@@ -179,6 +186,8 @@ def pressed(T, c):
         step_track(T, int(c["d"]))
     elif op == "start":
         T.set_pos(0.0)
+    elif op == "wave":                               # the Sampler's SAMPLE page (wavepage.py)
+        wavepage.press(T, c)
     elif op == "deck":                               # the song screen's buttons (songs.py)
         songs.DECK.press(c)
     elif op == "picker":                             # Select + A on a sampler: its sample picker, for the drum you are on

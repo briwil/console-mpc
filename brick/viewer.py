@@ -47,6 +47,7 @@ auto = rollview.Auto(roll)                    # ... and the automation page
 env = rollview.Env(roll)                      # ... and the envelope page
 keys = rollview.Keyboard(roll)                # typing a name
 files = rollview.Browser(roll)                # picking a sample
+wave = rollview.Wave(roll)                    # the Sampler's SAMPLE page
 deck = rollview.Deck(roll)                    # MrSample's song screen
 
 def page():
@@ -173,6 +174,16 @@ def button(b, down):
             files.send("push")
         elif b == B:
             files.send("back")
+        return
+    if down and wave.read() and b in (A, X, Y):          # the Sampler's SAMPLE page
+        if b == X:
+            wave.send("clear" if shift else "in")
+        elif b == Y:
+            wave.send("out")
+        elif shift or wave.zone == "box":
+            ask("picker")                     # on a box (or Select + A): the sample picker
+        else:
+            wave.send("hit")
         return
     if down and b in FACE and page() in ("sound", "presets"):        # (a synth's first page is its presets)
         if b == X and shift:
@@ -324,6 +335,9 @@ def dpad(x, y, repeat=False):
     if files.read():
         files.move(x, y)
         return
+    if wave.read():
+        wave.move(x, y, repeat)
+        return
     if roll.read() and shift:                 # Select + left / right: the pattern; Select + up: a copy of it
         if x:
             ask("pattern", d=x)
@@ -349,6 +363,8 @@ def dpad(x, y, repeat=False):
     if env.read():
         if shift and x:                       # Select + left / right: the next drum, as on the sound page
             ask("drum", d=x)
+        elif sampler_page():
+            env_move(x, y, repeat)
         else:
             env.move(x, y)
             if y:
@@ -424,6 +440,34 @@ def sampler_page():
     return page() == "sound" and inst.get("id") == "sampler" and bool(inst.get("filled"))
 
 
+def box_move(x, y, repeat):
+    """On the boxes: left / right and up / down pick the drum; down from the lower row leaves them for the settings."""
+    at = instrument().get("voice") or 0
+    if x and 0 <= at + x <= 15:
+        ask("drum", d=x)
+    elif y and not repeat:
+        if y > 0 and at >= 8:             # (the d-pad's up is +)
+            ask("drum", d=-8)
+        elif y < 0 and at < 8:
+            ask("drum", d=8)
+        elif y < 0:
+            cursor["box"] = False         # down from the lower row: the settings
+
+
+def env_move(x, y, repeat):
+    """The Sampler's envelope page: the boxes, then ATTACK and DECAY: left / right picks one, held A + up / down changes it."""
+    if cursor["box"]:
+        box_move(x, y, repeat)
+    elif a_held[0]:
+        if y:
+            env.move(0, y)
+            preview["until"] = time.time() + 2.5
+    elif x:
+        env.move(x, 0)
+    elif y > 0 and not repeat:
+        cursor["box"] = True
+
+
 def sampler_move(x, y, repeat):
     """The Sampler's selector: boxes 1-16 (2 rows of 8), then the settings (up / down between all of them, left / right
     along a row). A held + up / down changes the setting."""
@@ -431,16 +475,7 @@ def sampler_move(x, y, repeat):
     if cursor["knob"] not in full:
         cursor["knob"] = full[0]
     if cursor["box"]:
-        at = instrument().get("voice") or 0
-        if x and 0 <= at + x <= 15:
-            ask("drum", d=x)
-        elif y and not repeat:
-            if y > 0 and at >= 8:             # (the d-pad's up is +)
-                ask("drum", d=-8)
-            elif y < 0 and at < 8:
-                ask("drum", d=8)
-            elif y < 0:
-                cursor["box"] = False         # down from the lower row: the settings
+        box_move(x, y, repeat)
         return
     k = cursor["knob"]
     if a_held[0]:
@@ -490,7 +525,8 @@ def overlay(screen):
     if page() == "sound":
         drum_boxes(screen)
     if env.read():                            # (its settings are in the bottom row)
-        pygame.draw.rect(screen, (255, 255, 255), (93 + env.pick * 145, 737, 110, 7))
+        if not (sampler_page() and cursor["box"]):
+            pygame.draw.rect(screen, (255, 255, 255), (93 + env.pick * 145, 737, 110, 7))
         return
     if page() in ("sound", "lfo", "mixer", "fx") and not (sampler_page() and cursor["box"]):
         full = settings()
@@ -525,6 +561,8 @@ def changed():
         return ("deck", deck.text)
     if files.read():
         return ("files", files.text)
+    if wave.read():
+        return ("wave", wave.text, wave.zone, shift)
     if roll.read():
         return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"])
     if auto.read():
@@ -610,6 +648,9 @@ def main():
                 pygame.display.flip()
             elif files.read():
                 files.draw(screen)
+                pygame.display.flip()
+            elif wave.read():
+                wave.draw(screen)
                 pygame.display.flip()
             elif roll.read():
                 roll.draw(screen)

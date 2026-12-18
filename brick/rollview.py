@@ -908,6 +908,7 @@ def draw_list(screen):
 
 
 DECK = "/tmp/console-deck.json"
+WAVE = "/tmp/console-wave.json"
 
 
 class Deck:
@@ -980,3 +981,102 @@ class Deck:
                 "X: IN   Y: OUT   START: SAVE THE PIECE", "B: BACK")
         for k, line in enumerate(rows):
             _words(screen, 12, 644 + k * 24, line, grey if k == 4 else white, 2)
+
+
+class Wave:
+    """The Sampler's SAMPLE page (wavepage.py): the 16 drums as boxes and, below them, the drum's waveform with its IN and
+    OUT points and the place you are at. Up / down: between the boxes and the waveform; on the waveform left / right
+    moves the place (X: IN here, Y: OUT here, Select + X: the whole sample again, A: hear the drum); on the boxes
+    left / right and up / down pick the drum and A opens its sample picker."""
+
+    X0, Y0, BOX, PITCH = 40, 70, 66, 76
+    WX, WY, WW, WH = 40, 262, 944, 300
+
+    def __init__(self, roll):
+        self.sock, self.s, self.text = roll.sock, None, ""
+        self.zone = "box"
+
+    def read(self):
+        try:
+            with open(WAVE) as fh:
+                self.text = fh.read()
+            self.s = json.loads(self.text)
+        except (OSError, ValueError):
+            self.s = None
+            self.zone = "box"
+            return False
+        return True
+
+    def send(self, do, **more):
+        self.sock.sendto(json.dumps(dict(more, op="wave", do=do)).encode(), ("127.0.0.1", 17902))
+
+    def ask(self, op, **more):
+        self.sock.sendto(json.dumps(dict(more, op=op)).encode(), ("127.0.0.1", 17902))
+
+    def move(self, x, y, repeat=False):
+        at = self.s["voice"]
+        if self.zone == "wave":
+            if y > 0 and not repeat:
+                self.zone = "box"
+            elif x:
+                self.send("move", d=x * (3 if repeat else 1))
+            return
+        if x and 0 <= at + x <= 15:
+            self.ask("drum", d=x)
+        elif y and not repeat:
+            if y > 0 and at >= 8:
+                self.ask("drum", d=-8)
+            elif y < 0 and at < 8:
+                self.ask("drum", d=8)
+            elif y < 0:
+                self.zone = "wave"
+
+    def draw(self, screen):
+        s = self.s
+        white, black, grey = MENU_WHITE, (0, 0, 0), (120, 120, 120)
+        screen.fill(black)
+        _title_bar(screen, "SAMPLE", str(s["name"])[:20])
+        for i, has in enumerate(s["filled"][:16]):
+            r = pygame.Rect(self.X0 + i % 8 * self.PITCH, self.Y0 + i // 8 * self.PITCH, self.BOX, self.BOX)
+            pygame.draw.rect(screen, BEAT if i % 8 < 4 else OFF, r, border_radius=12)
+            if has:
+                pygame.draw.rect(screen, ON, r, 4, border_radius=12)
+            ink = ON if has else DIM
+            if i == s["voice"] and self.zone == "box":
+                pygame.draw.rect(screen, white, r, border_radius=12)
+                ink = black
+            elif i == s["voice"]:
+                pygame.draw.rect(screen, WHITE, r.inflate(-self.BOX // 4, -self.BOX // 4), 5, border_radius=8)
+            label = str(i + 1)
+            _words(screen, r.centerx - len(label) * 9, r.centery - 10, label, ink, 3)
+        x0, y0, w, h = self.WX, self.WY, self.WW, self.WH
+        pygame.draw.rect(screen, white if self.zone == "wave" else grey, (x0 - 6, y0 - 6, w + 12, h + 12), 3)
+        dur = s["dur"]
+        if dur <= 0:
+            _words(screen, x0 + 20, y0 + h // 2 - 12, "NO SAMPLE: A ON A BOX", grey, 3)
+            return
+        a = s["in"] or 0.0
+        b = s["out"] if s["out"] is not None else dur
+        peaks = s["peaks"]
+        cols = len(peaks) // 2
+        mid = y0 + h // 2
+        for k in range(cols):
+            px = x0 + int(k * w / cols)
+            inside = a <= k * dur / cols <= b
+            lo, hi = peaks[2 * k], peaks[2 * k + 1]
+            top, bot = mid - int(hi * h / 220), mid - int(lo * h / 220)
+            pygame.draw.rect(screen, white if inside else (70, 70, 70), (px, top, max(2, w // cols), max(2, bot - top)))
+        for t, name in ((a, "IN"), (b, "OUT")):
+            px = x0 + int(w * t / dur)
+            pygame.draw.rect(screen, white, (px - 2, y0 - 4, 4, h + 8))
+        cx = x0 + int(w * s["cur"] / dur)
+        pygame.draw.polygon(screen, white, [(cx - 12, y0 + h + 22), (cx + 12, y0 + h + 22), (cx, y0 + h + 4)])
+        _words(screen, 40, 596, "IN  %.2f S" % a, white, 3)
+        _words(screen, 400, 596, "OUT %.2f S" % b, white, 3)
+        _words(screen, 760, 596, "%.2f S" % max(0.0, b - a), grey, 3)
+        if s["msg"]:
+            screen.fill(white, (0, 640, 1024, 40))
+            _words(screen, 12, 646, str(s["msg"])[:41], black, 3)
+        for k, line in enumerate(("UP / DOWN: BOXES / WAVEFORM   LEFT / RIGHT: DRUM OR PLACE", "X: IN HERE   Y: OUT HERE   SELECT + X: WHOLE SAMPLE",
+                                  "A: HEAR THE DRUM (ON A BOX: SAMPLE PICKER)")):
+            _words(screen, 12, 692 + k * 24, line, white if k < 2 else grey, 2)

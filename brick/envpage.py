@@ -80,6 +80,8 @@ def _shape(d, rows):
     level = s if s is not None else 0.0 if dec is not None else 1.0
     peak = 1.0 if dec is not None or a is not None else level
     x0, floor, high = 10, 180, 76
+    if getattr(d, "id", "") == "sampler":
+        high = 34                               # (the Sampler's boxes take the room above)
     x1 = x0 + 3 + 70 * (a or 0.0)
     x2 = x1 + (3 + 70 * dec if dec is not None else 0)
     x3 = x2 + (45 if level > 0 else 0)
