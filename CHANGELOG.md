@@ -1,5 +1,6 @@
 ## Unreleased
 
+- New (MPC Sample): each Sampler drum has a TRIM page after its sound page: ATTACK (a fade in, up to half a second), and an IN and OUT point (knobs 1-3). The drum plays only the part between IN and OUT. They are saved with the kit.
 - New (Brick): the Sampler's SAMPLE page, with the 16 boxes and the waveform, and an IN and OUT point for each sample. The envelope page has the boxes too, and an ATTACK next to DECAY. FROM SONG in the sample list opens the song screen for a drum.
 - New: missing samples are found again. A project remembers the SAMPLER's files by name, so it still plays the right sounds after files are added or moved, or on the other device. Files that are nowhere in the usual folders: it asks which folder to look in.
 

@@ -7,7 +7,7 @@ name: Build MPC bridge
 on:
   push:
     branches: [main]
-    paths: ["bridge/**", "tools/bench/**", "launcher/**", "mpcui/**", "brick/relink.py", "console/pi-app/drums/cyc/**", "console/pi-app/schwung/native/**", "console/pi-app/drums/snap/**", "console/pi-app/drums/duo/**", "console/pi-app/schwung/vst2fx/**", "console/pi-app/core/core.c", "console/pi-app/schwung/host.c", "console/pi-app/schwung/*.h"]
+    paths: ["bridge/**", "tools/bench/**", "launcher/**", "mpcui/**", "brick/relink.py", "brick/samplerx.py", "console/pi-app/drums/cyc/**", "console/pi-app/schwung/native/**", "console/pi-app/drums/snap/**", "console/pi-app/drums/duo/**", "console/pi-app/schwung/vst2fx/**", "console/pi-app/core/core.c", "console/pi-app/schwung/host.c", "console/pi-app/schwung/*.h"]
   workflow_dispatch:
 
 permissions:
@@ -112,7 +112,7 @@ jobs:
       - name: Pack
         run: |
           mkdir -p pack/mpc
-          cp bridge/libjack_mpc.so bridge/bridge_demo bridge/bootmenu bridge/panelsniff.so bridge/vst2fx.so launcher/*.sh launcher/bootanim.bin mpcui/*.py brick/relink.py pack/mpc/
+          cp bridge/libjack_mpc.so bridge/bridge_demo bridge/bootmenu bridge/panelsniff.so bridge/vst2fx.so launcher/*.sh launcher/bootanim.bin mpcui/*.py brick/relink.py brick/samplerx.py pack/mpc/
           cp bridge/libconsolecore.so bridge/libschwunghost.so pack/mpc/ 2>/dev/null || true
           cp bridge/libdrawtext.so pack/mpc/ 2>/dev/null || true
           cp bridge/libsampler.so pack/mpc/ 2>/dev/null || true

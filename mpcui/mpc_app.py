@@ -171,6 +171,12 @@ try:
 except Exception:
     import traceback
     print("finding missing samples is off:\n" + traceback.format_exc(), flush=True)
+try:
+    import sampler as _sampler_mod, samplerx
+    samplerx.install(_sampler_mod)                       # each drum: ATTACK, IN and OUT (the TRIM page)
+except Exception:
+    import traceback
+    print("sampler attack / in / out are off:\n" + traceback.format_exc(), flush=True)
 # run app.py as a module (not __main__: its main() is called below), put the wrapper in where main() looks for handle
 G = runpy.run_path(APP_PY, run_name="console_app")
 try:
