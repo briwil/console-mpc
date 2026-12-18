@@ -793,15 +793,25 @@ class Engine:
         return True
 
     def forget_machine(self, machine):
-        """An instrument that was deleted from the song: its kit (samples and sound) goes back to the Init Kit
-        and its patterns are emptied, so adding it again starts fresh. (Not if it's in a slot.)"""
-        if not machine or not self.drums or self.slot_of(machine) is not None:
+        """A deleted instrument keeps its patterns and settings, but the Sampler's loaded samples (the kit's and
+        the ones locked on steps) are cleared, so adding it again starts empty. (Not if it's in a slot.)"""
+        if machine != "sampler" or not self.drums or self.slot_of(machine) is not None:
             return
+        import sampler
         with self.lock:
-            self.seqs.pop(machine, None)
             m = self.drums.get(machine)
             if m is not None:
-                m.init_kit()
+                for k in range(sampler.ALL):
+                    if sampler.is_sample(k):
+                        m.values[k] = m.init_values[k]
+                if hasattr(m, "load_kit"):
+                    m.load_kit(list(m.values))
+            seq = self.seqs.get(machine)
+            for pattern in getattr(seq, "patterns", []):
+                for lane in getattr(pattern, "lanes", []):
+                    for step in lane.steps:
+                        for k in [k for k in step.locks if sampler.is_sample(k)]:
+                            del step.locks[k]
             self.dirty.add(-1)
 
     def open_slot(self, i):

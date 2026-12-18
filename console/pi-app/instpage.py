@@ -242,10 +242,10 @@ class InstPage:
         shown = e.slot == self.row
         gone = e.slots[self.row]
         e.set_slot(self.row, None)
-        e.forget_machine(gone)                           # (deleted: its kit and patterns go too)
+        e.forget_machine(gone)                           # (the Sampler's loaded samples go; all else stays)
         if shown:
             self.t.reset_drum_view()
-        self.t.say("SLOT %d EMPTY  (THE %s'S KIT AND PATTERNS ARE CLEARED)" %
+        self.t.say("SLOT %d EMPTY  (THE %s'S PATTERNS AND SETTINGS STAY IN THE SONG IF YOU PUT IT BACK)" %
                    (self.row + 1, title), 4)
 
     def open(self):
