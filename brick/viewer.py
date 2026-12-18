@@ -177,7 +177,7 @@ def button(b, down):
         return
     if down and wave.read() and b in (A, B, X, Y):          # the Sampler's SAMPLE page
         if b == B:
-            pass                              # B does nothing on this page
+            wave.send("hit")                  # B plays the sample as trimmed
         elif b == X and shift:
             wave.send("norm")                 # Select + X: NORMALIZE on / off for this sample
         elif b == X:
