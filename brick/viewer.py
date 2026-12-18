@@ -28,7 +28,7 @@ def note(num):
     send(0x9F, num, 100)
     send(0x9F, num, 0)
 
-cursor = {"knob": 0, "step": 0, "box": False}           # the setting picked, and the arpeggiator step
+cursor = {"knob": 0, "step": 0, "box": True}           # the setting picked, and the arpeggiator step
 preview = {"until": 0.0, "next": 0.0}         # the sound page: the drum repeats while you change a setting
 
 def ask(op, **more):
@@ -70,6 +70,7 @@ def log(*what):                              # the last session's presses, for f
 CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58, 86, 50
 Y, X, START = 7, 6, 13
 TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, LOOP), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
+a_held = [False]                              # A held on the Sampler's settings
 list_a = []                                 # A held on the instrument list: [when], or [0] once a long hold has acted
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
 playing = {}                                  # a face button held on a sound page: (its pad, the note sounding)
@@ -120,6 +121,8 @@ def button(b, down):
     global shift
     if down:
         log("button", b)
+    elif b == A:
+        a_held[0] = False
     if not down and b in held_keys:           # a tape button let go (wherever we are by now)
         cc = held_keys.pop(b)
         if cc:
@@ -159,8 +162,14 @@ def button(b, down):
         if b == X and shift:
             plain(RECORD)                     # Select + X: record what you play into the pattern
             return
+        if b == X and sampler_page() and not shift:
+            cursor["box"] = not cursor["box"]     # X on the Sampler: between the boxes and the setting you were on
+            return
+        if b == A and sampler_page() and not (shift or cursor["box"]):
+            a_held[0] = True                  # A on the Sampler's settings: held + up / down changes one (it plays no pad)
+            return
         if b == A and (shift or cursor["box"]) and instrument()["sample"] and page() == "sound":
-            ask("picker")                     # Select + A: the sample picker (a plain A plays the third pad)
+            ask("picker")                     # on a box, or Select + A: the sample picker
             return
         if not shift:
             play(b)
@@ -349,31 +358,11 @@ def dpad(x, y, repeat=False):
             ask("grid", d=y)
         return
     where = "" if shift and page() != "mixer" else page()       # (mixer: Select + up / down is the pan)
-    inst = instrument()
-    boxes = where == "sound" and inst.get("id") == "sampler" and bool(inst.get("filled"))
-    if not boxes:
-        cursor["box"] = False
-    if boxes and cursor["box"]:               # up in the sampler's boxes: left / right the drum, up / down the other row
-        at = inst.get("voice") or 0
-        if x:
-            if (at == 0 and x < 0) or (at == 15 and x > 0):
-                cursor["box"] = False         # past either end: on to the settings
-                full = settings()
-                cursor["knob"] = full[-1] if x < 0 else full[0]
-            else:
-                ask("drum", d=x)
-        elif y and not repeat:
-            if y < 0 and at < 8:              # (up / down: the d-pad's up is +)
-                ask("drum", d=8)
-            elif y > 0 and at >= 8:
-                ask("drum", d=-8)
-            elif y < 0:
-                cursor["box"] = False         # down from the lower row: back to the settings
+    if sampler_page() and not shift:          # the Sampler: up / down move the selector through the boxes and the settings;
+        sampler_move(x, y, repeat)            # a setting changes with A held + up / down
         return
-    if boxes and x < 0 and settings().index(cursor["knob"] if cursor["knob"] in settings() else settings()[0]) == 0:
-        cursor["box"] = True                  # left of the first setting: up into the boxes (the last one)
-        ask("drum", d=15 - (inst.get("voice") or 0))
-        return
+    if not sampler_page():
+        cursor["box"] = True                  # (the Sampler's selector starts on the boxes)
     if where in ("sound", "lfo", "mixer", "fx"):             # left / right picks one of the 8 settings, up / down changes it
         full = settings()
         if cursor["knob"] not in full:
@@ -410,6 +399,47 @@ def settings():
     except (OSError, ValueError):
         return list(range(8))
 
+def sampler_page():
+    inst = instrument()
+    return page() == "sound" and inst.get("id") == "sampler" and bool(inst.get("filled"))
+
+
+def sampler_move(x, y, repeat):
+    """The Sampler's selector: boxes 1-16 (2 rows of 8), then the settings (up / down between all of them, left / right
+    along a row). A held + up / down changes the setting."""
+    full = settings()
+    if cursor["knob"] not in full:
+        cursor["knob"] = full[0]
+    if cursor["box"]:
+        at = instrument().get("voice") or 0
+        if x and 0 <= at + x <= 15:
+            ask("drum", d=x)
+        elif y and not repeat:
+            if y > 0 and at >= 8:             # (the d-pad's up is +)
+                ask("drum", d=-8)
+            elif y < 0 and at < 8:
+                ask("drum", d=8)
+            elif y < 0:
+                cursor["box"] = False         # down from the lower row: the settings
+        return
+    k = cursor["knob"]
+    if a_held[0]:
+        if y:
+            turn(KNOB1 + k, y > 0)
+            preview["until"] = time.time() + 1.2
+        return
+    if x:
+        cursor["knob"] = full[(full.index(k) + x) % len(full)]
+    elif y and not repeat:
+        want = k - 4 * (1 if y > 0 else -1)   # up: the one above, down: the one below
+        if y > 0 and k < 4:
+            cursor["box"] = True              # up from the top row: the boxes (the lower row)
+        elif want in full:
+            cursor["knob"] = want
+        elif y > 0:
+            cursor["knob"] = next((q for q in full if q < 4), k)
+
+
 def drum_boxes(screen):
     """The sampler's 16 drums as 2 rows of 8 boxes above the settings, in the sequencer's look: a drum with a sample has
     an outline, the one you are on a white frame, and when the selector is up here it is filled white. (The selector
@@ -418,7 +448,7 @@ def drum_boxes(screen):
     inst = instrument()
     if inst.get("id") != "sampler" or not inst.get("filled"):
         return
-    at, box = inst.get("voice"), cursor["box"]
+    at, box = inst.get("voice"), cursor["box"] and sampler_page()
     for i, has in enumerate(inst["filled"][:16]):
         r = pygame.Rect(BOXES_X + i % 8 * BOX_PITCH, BOXES_Y + i // 8 * BOX_PITCH, BOX, BOX)
         pygame.draw.rect(screen, rollview.BEAT if i % 8 < 4 else rollview.OFF, r, border_radius=12)
@@ -442,7 +472,7 @@ def overlay(screen):
     if env.read():                            # (its settings are in the bottom row)
         pygame.draw.rect(screen, (255, 255, 255), (93 + env.pick * 145, 737, 110, 7))
         return
-    if page() in ("sound", "lfo", "mixer", "fx") and not (cursor["box"] and page() == "sound"):
+    if page() in ("sound", "lfo", "mixer", "fx") and not (sampler_page() and cursor["box"]):
         full = settings()
         k = cursor["knob"] if cursor["knob"] in full else full[0]
         pygame.draw.rect(screen, (255, 255, 255), (93 + (k % 4) * 145, 603 + (k // 4) * 134, 110, 7))

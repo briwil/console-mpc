@@ -12,7 +12,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 |---|---|
 | L2 / R2 | section: Instrument, Song, Mixer, Tape |
 | Instrument list: A | opens the slot (or chooses in a picker) when you let go; hold A for CHANGE INSTRUMENT / REMOVE |
-| Sampler sound page | 2 rows of 8 boxes, one per drum (outlined: has a sample; white frame: the one you are on). The selector runs through the boxes and then the settings: left of the first setting goes up into the boxes; left / right a drum, up / down the other row, down from the lower row back to the settings. A on a box (or Select + A anywhere): that drum's sample picker; a plain A on the settings plays pad 3; Select + left / right: next drum |
+| Sampler sound page | 2 rows of 8 boxes, one per drum (outlined: has a sample; white frame: the one you are on). The selector starts on the boxes; up / down move it through the boxes and the settings, left / right along a row. A on a box: that drum's sample picker. On a setting, hold A + up / down changes it. X jumps between the boxes and the setting you were on. Select + A: the picker from anywhere; Select + left / right: next drum. (Plain A and X play no pad here) |
 | L1 / R1 | page within the section (instrument: sound pages, sequencer, automation, LFO, insert and send pages, arpeggiator, pads; tape: tape, zoomed, inputs) |
 | Select + A | change or remove the picked instrument |
 | Sound pages: Y / B / A / X | play four drums, or steps 1-4 of the scale (on a sampler A still chooses the sample) |
