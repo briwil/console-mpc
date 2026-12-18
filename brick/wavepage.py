@@ -151,6 +151,7 @@ def install(T):
     if sampler is None or _orig[0] is not None:
         return
     _load()
+    sampler.MAX_FILES = 60000                  # (4000 left out the later folders of a big library)
     _orig[0] = sampler.read_wav
     sampler.read_wav = _read
     sp = sys.modules.get("soundpage")
@@ -161,6 +162,8 @@ def install(T):
         for m in list(getattr(T.engine.drums, "_machines", {}).values()):
             if isinstance(m, sampler.Sampler) and getattr(m, "available", False):
                 _extend(m)
+                if len(m.files) >= 4000:
+                    m.files = sampler.list_samples()     # (started with the old limit)
     except Exception as ex:                    # noqa: BLE001
         print("wavepage:", type(ex).__name__, ex, flush=True)
 
