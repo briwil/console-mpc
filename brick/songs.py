@@ -14,6 +14,8 @@ OUT = "/userdata/console-samples/From songs"
 EXTS = ("wav", "mp3", "flac", "aif", "aiff")
 NOTE = 60                                    # MrSample's own pitch for the sample
 LONGEST = 180.0                              # the longest piece that can be saved, in seconds
+WINDOW = 12.0                                # the drum Sampler holds 12 seconds of a sample: the song is played in 12 s windows
+WIN = ("/tmp/console-deck-a.wav", "/tmp/console-deck-b.wav")     # (the window being heard, written alternately)
 _lib = [None]
 _art = [0]
 
@@ -54,25 +56,37 @@ class Deck:
         self.lock = threading.Lock()
 
     # ------------------------------------------------------------ opening and leaving
-    def open(self, T, d, param, idx, path, orig):
+    def open(self, T, d, param, idx, path, orig, voice=None, which=0):
+        """voice None: MrSample (idx: the song's place in its list). A number: that drum of the Sampler, which can't
+        play a FLAC itself: it hears 12 s windows cut to a WAV (idx: the sample number the drum had)."""
         _art[0] += 1
         art = "/tmp/console-deck-art-%d" % _art[0]
         meta = info(path, art)
         if meta is None or meta["seconds"] <= 0:
             T.say("CAN'T READ THIS FLAC", 3)
-            d.set_param(param, idx)
+            if voice is None:
+                d.set_param(param, idx)
             return False
         self.T, self.d, self.param, self.path, self.meta = T, d, param, path, meta
+        self.voice, self.which, self.win_end, self.win = voice, which, 0.0, 0
         self.orig_path = d.files[orig - 1] if 0 < orig <= len(d.files) else ""
         self.dur = meta["seconds"]
         self.base, self.t0, self.retrigger = 0.0, None, None
         self.mark_in = self.mark_out = None
         self.msg, self.msg_until = "", 0.0
         self.last_slice = None
-        d.set_param(param, idx)
-        if hasattr(d, "start_values"):
-            d.start_values()                              # (loop off)
-        self._raw("sample_start", "0")
+        if voice is None:
+            d.set_param(param, idx)
+            if hasattr(d, "start_values"):
+                d.start_values()                          # (loop off)
+            self._raw("sample_start", "0")
+        else:                                             # (the window goes last in the list, so no number moves)
+            import sampler
+            self.start_was = d.get_param(voice * sampler.PER + 3)
+            d.set_param(voice * sampler.PER + 3, 0)       # (START would play the window from further in)
+            d.files.append(WIN[0])
+            d.solo(voice, self.which)
+            self.assigned = ""
         self.active = True
         return True
 
@@ -90,6 +104,15 @@ class Deck:
         self.active = False
         self._stop()
         target = self.last_slice or self.orig_path
+        if self.voice is not None:
+            import sampler
+            d = self.d
+            self._choose(target)                           # (the window comes off the end of the list)
+            d.files[:] = [f for f in d.files if f not in WIN]
+            d.solo(self.voice, None)
+            d.set_param(self.voice * sampler.PER + 3, self.start_was)
+            self.T.say("DRUM %d SAMPLE %d: %s" % (self.voice + 1, self.which + 1, d.sample_name(self.voice, self.which)), 3)
+            return
         self._choose(target)
         self._raw("sample_start", "0")
         self.T.say("SAMPLE: %s" % self.d.value_text(self.param), 2)
@@ -110,10 +133,40 @@ class Deck:
         p = self.base + (time.monotonic() - self.t0) if self.t0 is not None else self.base
         return max(0.0, min(self.dur, p))
 
+    def _sound(self):
+        """Plays the song from self.base."""
+        if self.voice is None:
+            self._raw("sample_start", "%.6f" % min(0.9995, self.base / self.dur))
+            self.d.note_off(NOTE)
+            self.d.note_on(NOTE, 100)
+            return
+        d = self.d
+        end = min(self.dur, self.base + WINDOW)
+        self.win ^= 1
+        d.files[-1] = WIN[self.win]
+        if lib().fs_slice(self.path.encode(), WIN[self.win].encode(), self.base, end):
+            self._say("COULDN'T PLAY IT")
+            return
+        n = len(d.files)
+        d._cache.pop(n, None)
+        d.set_param(self.param, n)
+        self.T.engine.hit(self.voice, 110)
+        self.win_end = end
+
+    def _hush(self):
+        """Stops the sound: the drum gets its real sample back (loading cuts the window off)."""
+        if self.voice is None:
+            self.d.note_off(NOTE)
+            return
+        self._real()
+
+    def _real(self):
+        d = self.d
+        path = self.last_slice or self.orig_path
+        d.set_param(self.param, d.files.index(path) + 1 if path in d.files else 0)
+
     def _start(self):
-        self._raw("sample_start", "%.6f" % min(0.9995, self.base / self.dur))
-        self.d.note_off(NOTE)
-        self.d.note_on(NOTE, 100)
+        self._sound()
         self.t0 = time.monotonic()
         self.retrigger = None
 
@@ -122,8 +175,9 @@ class Deck:
             self.base = self.pos()
             self.t0 = None
         self.retrigger = None
-        self.d.note_off(NOTE)
-        self.d.all_off()
+        self._hush()
+        if self.voice is None:
+            self.d.all_off()
 
     def play_pause(self):
         if self.playing:
@@ -139,7 +193,7 @@ class Deck:
         if self.playing:
             self.t0 = time.monotonic()
             self.retrigger = time.monotonic() + 0.15      # (a run of presses sounds once, where it ends)
-            self.d.note_off(NOTE)
+            self._hush()
 
     def tick(self):
         if not self.active:
@@ -149,6 +203,9 @@ class Deck:
         elif self.playing and self.pos() >= self.dur - 0.05:
             self._stop()
             self.base = self.dur
+        elif self.playing and self.voice is not None and self.pos() >= self.win_end - 0.03:
+            self.base = self.win_end                      # (the Sampler: the next 12 seconds)
+            self._start()
 
     # ------------------------------------------------------------ in, out and saving
     def set_in(self):
@@ -170,8 +227,9 @@ class Deck:
             self._say("MARK IN (X) AND OUT (Y) FIRST")
             return
         a, b = self.mark_in, self.mark_out
-        if b - a > LONGEST:
-            self._say("TOO LONG: %d SECONDS AT MOST" % LONGEST)
+        most = LONGEST if self.voice is None else WINDOW
+        if b - a > most:
+            self._say("TOO LONG: %d SECONDS AT MOST" % most)
             return
         name = "%s %s-%s.wav" % (safe(self.meta["title"] or os.path.splitext(os.path.basename(self.path))[0]),
                                  clock(a).replace(":", "m") + "s", clock(b).replace(":", "m") + "s")
@@ -182,6 +240,9 @@ class Deck:
             return
         import sampler
         d = self.d
+        if self.voice is not None:
+            self._saved(out, name)
+            return
         files = sampler.list_samples(EXTS)
         p = d.params[self.param]
         p.update(raw=[""] + files, steps=len(files), options=["-"] + [os.path.splitext(os.path.basename(f))[0].upper() for f in files])
@@ -190,6 +251,29 @@ class Deck:
         self._choose(self.path)                           # (the song stays loaded: more pieces can be cut)
         self.orig_path = self.orig_path if self.orig_path in files else ""
         self._say("SAVED: " + name[:-4].upper(), 4.0)
+
+    def _saved(self, out, name):
+        """The Sampler: the new file is in the list now, so every number after it has moved: each drum's samples are
+        found again by name. The piece goes into the drum, in place of what it had."""
+        import sampler
+        d = self.d
+        old = list(d.files)
+        files = sampler.list_samples()
+        d.files[:] = files + [WIN[self.win]]
+        d._cache.clear()
+        for i in range(d.param_count):
+            v = d.values[i]
+            if sampler.is_sample(i) and v > 0:
+                p = old[v - 1] if v <= len(old) else ""
+                now = (files.index(p) + 1) if p in files else 0
+                if i != self.param and now != v:
+                    d.set_param(i, now)
+        self.last_slice = out
+        self.orig_path = self.orig_path if self.orig_path in files else ""
+        if self.playing:
+            self.base, self.t0, self.retrigger = self.pos(), None, None
+        self._hush()
+        self._say("DRUM %d: %s" % (self.voice + 1, name[:-4].upper()), 4.0)
 
     # ------------------------------------------------------------ what the viewer draws
     def state(self):
@@ -221,25 +305,116 @@ class Deck:
 DECK = Deck()
 
 
+def flacs():
+    """The FLAC files in the sample folders."""
+    import sampler
+    found = set()
+    for d in sampler.sample_dirs():
+        for root, dirs, names in os.walk(d):
+            dirs[:] = [x for x in dirs if not x.startswith(".")]
+            found.update(os.path.join(root, n) for n in names if n.lower().endswith(".flac") and not n.startswith("."))
+    return sorted(found)[:sampler.MAX_FILES]
+
+
 def install(T):
-    """MrSample's sample list: a FLAC opens the song screen (once)."""
+    """The sample lists: in MrSample a FLAC opens the song screen; in the Sampler's SAMPLE 1 / 2 list, FROM SONG is a row
+    that lists the FLACs and opens the song screen for the drum (once)."""
     cls = type(T.sbrowse)
     if getattr(cls, "_brick_songs", False):
         return
-    push = cls.push
+    push, back, close, preview, remember, title, which_list, turn = (
+        cls.push, cls.back, cls.close, cls._preview, cls._remember, cls.title, cls._which_list, cls.turn)
+
+    def leave_songs(self):
+        """Out of the song list: the sample list the browser had comes back."""
+        if getattr(self, "songs", False):
+            self.songs = False
+            self._files, self._tree, self.root, self.folder = self._norm
+    cls._leave_songs = leave_songs
+
+    def brick_which_list(self):
+        which_list(self)
+        if not self.single and self.entries:
+            self.entries.insert(len(self.entries) - 1, ("FROM SONG  > SAMPLE %d" % (getattr(self, "song_for", 0) + 1), "song", None))
+    cls._which_list = brick_which_list
+
+    def brick_turn(self, delta):
+        turn(self, delta)
+        if self.stage == "which" and self.entries and self.entries[self.pick][1] == "which":
+            self.song_for = self.entries[self.pick][2]     # (FROM SONG fills the sample you were last on)
+            if len(self.entries) > 1 and self.entries[-2][1] == "song":
+                self.entries[-2] = ("FROM SONG  > SAMPLE %d" % (self.song_for + 1), "song", None)
+    cls.turn = brick_turn
+
+    def brick_title(self):
+        if getattr(self, "songs", False):
+            rel = os.path.relpath(self.folder, self.root) if self.folder != self.root else os.path.basename(self.root)
+            return ("D%d S%d SONG %s" % (self.voice + 1, getattr(self, "song_for", 0) + 1, rel.upper()))[:27]
+        return title(self)
+    cls.title = brick_title
+
+    def brick_preview(self):
+        if not getattr(self, "songs", False):
+            preview(self)
+    cls._preview = brick_preview
+
+    def brick_remember(self):
+        if not getattr(self, "songs", False):
+            remember(self)
+    cls._remember = brick_remember
+
+    def brick_close(self, keep):
+        leave_songs(self)
+        close(self, keep)
+    cls.close = brick_close
+
+    def brick_back(self):
+        if getattr(self, "songs", False) and self.stage == "files" and self.folder == self.root:
+            leave_songs(self)                              # (the top of the songs: back to SAMPLE 1 / 2 ...)
+            self.stage = "which"
+            self._which_list()
+            self.pick = next((k for k, (_l, kind, v) in enumerate(self.entries) if kind == "song"), 0)
+            return
+        back(self)
+    cls.back = brick_back
 
     def brick_push(self):
         try:
-            if self.stage == "files" and self.single and self.entries and self.entries[self.pick][1] == "file":
-                idx = self.entries[self.pick][2]
-                path = self.drums.files[idx - 1]
-                if path.lower().endswith(".flac"):
-                    orig = self.orig
-                    self._cancel()
-                    self._remember()
-                    self.active = False                   # (not close(): that puts the old sample back)
-                    DECK.open(self.T, self.drums, self.param, idx, path, orig)
+            if self.stage == "which" and self.entries and self.entries[self.pick][1] == "song":
+                found = flacs()
+                if not found:
+                    self.T.say("NO FLAC SONGS FOUND", 3)
                     return
+                import sampler
+                self._norm = (self._files, self._tree, self.root, self.folder)
+                self._build(found)
+                self.songs, self.stage = True, "files"
+                self.which = getattr(self, "song_for", 0)
+                self.param = sampler.sample_param(self.voice, self.which)
+                self.orig = self.drums.get_param(self.param)
+                self.folder = self.root
+                self._list()
+                self.pick = 0
+                return
+            if self.stage == "files" and self.entries and self.entries[self.pick][1] == "file":
+                if getattr(self, "songs", False):
+                    path = self._files[self.entries[self.pick][2] - 1]
+                    voice, which, orig, drums = self.voice, self.which, self.orig, self.drums
+                    self._cancel()
+                    leave_songs(self)
+                    self.active = False
+                    DECK.open(self.T, drums, self.param, 0, path, orig, voice, which)
+                    return
+                if self.single:
+                    idx = self.entries[self.pick][2]
+                    path = self.drums.files[idx - 1]
+                    if path.lower().endswith(".flac"):
+                        orig = self.orig
+                        self._cancel()
+                        self._remember()
+                        self.active = False                   # (not close(): that puts the old sample back)
+                        DECK.open(self.T, self.drums, self.param, idx, path, orig)
+                        return
         except Exception as ex:                           # noqa: BLE001 (the plain choice below still works)
             print("songs:", type(ex).__name__, ex, flush=True)
         push(self)
