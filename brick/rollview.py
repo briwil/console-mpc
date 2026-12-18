@@ -257,11 +257,11 @@ class Roll:
         for c in range(cols):
             p = off + c + 1
             if p <= long:
-                text(small, str(p), WHITE if p % 4 == 1 else DIM, (first_x + c * PITCH_ + CELL_ // 2, 16))
+                text(small, str(p), WHITE if p % 4 == 1 else (150, 150, 150), (first_x + c * PITCH_ + CELL_ // 2, 16))
         for n_row, r in enumerate(rows[top:top + ROWS_]):
             y = TOP_ + n_row * PITCH_
             here = top + n_row == self.row
-            text(name, r["name"], WHITE if here else DIM, left=(8, y + CELL_ // 2))
+            text(name, r["name"], WHITE if here else (150, 150, 150), left=(8, y + CELL_ // 2))
             on = {int(s): v for s, v in r["notes"].items()}
             h = self.hold_a
             if h:
@@ -284,18 +284,17 @@ class Roll:
                 box = pygame.Rect(first_x + c * PITCH_, y, CELL_, CELL_)
                 if p <= r["len"]:
                     step = p - 1
-                    back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
-                    pygame.draw.rect(screen, back, box, border_radius=12)
+                    pygame.draw.rect(screen, WHITE if step == r["at"] else (150, 150, 150), box, 2, border_radius=12)
                     n = on.get(step) or tails.get(step)
                     if n:                           # an outline, filled from the bottom as far as the velocity
-                        colour = ON if step in on else TAIL
+                        colour = WHITE if step in on else (190, 190, 190)
                         high = max(8, round(CELL_ * (n[1] or 127) / 127))
                         screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
                         pygame.draw.rect(screen, colour, box, border_radius=12)
                         screen.set_clip(None)
                         pygame.draw.rect(screen, colour, box, 4, border_radius=12)
                         if step == r["at"]:
-                            pygame.draw.rect(screen, WHITE, box.inflate(-CELL_ // 4, -CELL_ // 4), 5, border_radius=8)
+                            pygame.draw.rect(screen, (0, 0, 0), box.inflate(-CELL_ // 4, -CELL_ // 4), 5, border_radius=8)
                         if step in on and n[2]:          # the chance, small and black, only when it isn't 100%
                             font = tiny if synth else small
                             img = font.render(n[3], True, colour)         # in the note's colour where it isn't filled
@@ -310,7 +309,7 @@ class Roll:
         each = wide / long
         bar = TOP_ + min(ROWS_, len(rows)) * PITCH_ + 14
         for p in range(long):
-            pygame.draw.rect(screen, (86, 112, 58) if p < rows[self.row]["len"] else OFF,
+            pygame.draw.rect(screen, (150, 150, 150) if p < rows[self.row]["len"] else (45, 45, 45),
                              (LEFT + int(p * each), bar + 6, max(1, int(each) - 6), 6))
         first, last = off + 1, min(long, off + cols)
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, bar, int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
