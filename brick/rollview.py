@@ -655,6 +655,8 @@ class Browser:
             if here:
                 screen.fill(MENU_WHITE, (0, y, 1024, 44))
             _words(screen, 12, y + 8, str(words)[:41], (0, 0, 0) if here else MENU_WHITE)
+        if not self.s.get("ask") and self.s.get("sampler"):
+            _words(screen, 12, 744, "Y: TAKE THE SAMPLE OUT   SELECT + X: DELETE THE FILE", (150, 150, 150), 2)
         if self.s.get("ask"):                  # Select + X on a sample: the white and grey lines at the bottom
             screen.fill((0, 0, 0), (0, 690, 1024, 78))
             for k, line in enumerate((self.s["ask"][:40], "A: MOVE TO _DELETED", "B: NEVER MIND")):

@@ -174,6 +174,8 @@ def button(b, down):
             files.send("push")
         elif b == B:
             files.send("back")
+        elif b == Y:
+            files.send("remove")              # Y: take the sample out of the drum
         elif b == X and shift:
             files.send("delete")              # Select + X: move this sample to _deleted (asks first)
         elif b == SELECT:
@@ -467,7 +469,10 @@ def box_move(x, y, repeat):
         elif y < 0 and at < 8:
             ask("drum", d=8)
         elif y < 0:
-            cursor["box"] = False         # down from the lower row: the settings
+            cursor["box"] = False         # down from the lower row: the settings, on the first (LEVEL)
+            full = settings()
+            if full:
+                cursor["knob"] = full[0]
 
 
 def env_move(x, y, repeat):
@@ -485,8 +490,8 @@ def env_move(x, y, repeat):
 
 
 def sampler_move(x, y, repeat):
-    """The Sampler's selector: boxes 1-16 (2 rows of 8), then the settings (up / down between all of them, left / right
-    along a row). A held + up / down changes the setting."""
+    """The Sampler's selector: boxes 1-16 (2 rows of 8); down from the lower row goes to the settings (left / right picks
+    one, up / down changes it, X goes back to the boxes)."""
     full = settings()
     if cursor["knob"] not in full:
         cursor["knob"] = full[0]
@@ -494,21 +499,11 @@ def sampler_move(x, y, repeat):
         box_move(x, y, repeat)
         return
     k = cursor["knob"]
-    if a_held[0]:
-        if y:
-            turn(KNOB1 + k, y > 0)
-            preview["until"] = time.time() + 1.2
-        return
-    if x:
+    if x:                                 # left / right: the next setting there is
         cursor["knob"] = full[(full.index(k) + x) % len(full)]
-    elif y and not repeat:
-        want = k - 4 * (1 if y > 0 else -1)   # up: the one above, down: the one below
-        if y > 0 and k < 4:
-            cursor["box"] = True              # up from the top row: the boxes (the lower row)
-        elif want in full:
-            cursor["knob"] = want
-        elif y > 0:
-            cursor["knob"] = next((q for q in full if q < 4), k)
+    elif y:                               # up / down changes the setting (X goes back to the boxes)
+        turn(KNOB1 + k, y > 0)
+        preview["until"] = time.time() + 1.2
 
 
 def drum_boxes(screen):
