@@ -905,3 +905,78 @@ def draw_list(screen):
     foot = str(d["foot"]).upper()
     if foot:
         _words(screen, 12, 730, foot[:56], white, 3)
+
+
+DECK = "/tmp/console-deck.json"
+
+
+class Deck:
+    """MrSample's song screen (songs.py): the cover, the title, the place in the song with the in and out points, and
+    what the buttons do. It has every button while it is up."""
+
+    def __init__(self, roll):
+        self.sock, self.s, self.text = roll.sock, None, ""
+        self.art, self.art_for = None, None
+
+    def read(self):
+        try:
+            with open(DECK) as fh:
+                self.text = fh.read()
+            self.s = json.loads(self.text)
+        except (OSError, ValueError):
+            self.s = None
+            return False
+        return True
+
+    def send(self, do, **more):
+        self.sock.sendto(json.dumps(dict(more, op="deck", do=do)).encode(), ("127.0.0.1", 17902))
+
+    def _cover(self, path):
+        if path != self.art_for:
+            self.art_for, self.art = path, None
+            if path:
+                try:
+                    self.art = pygame.transform.smoothscale(pygame.image.load(path).convert(), (400, 400))
+                except (pygame.error, OSError):
+                    self.art = None
+        return self.art
+
+    def draw(self, screen):
+        s = self.s
+        white, black, grey = MENU_WHITE, (0, 0, 0), (120, 120, 120)
+        screen.fill(black)
+        _title_bar(screen, "SONG", "PLAYING" if s["playing"] else "PAUSED")
+        cover = self._cover(s["art"])
+        if cover:
+            screen.blit(cover, (24, 72))
+        else:
+            pygame.draw.rect(screen, grey, (24, 72, 400, 400), 3)
+            _words(screen, 24 + 200 - 6 * 9, 72 + 190, "NO ART", grey, 3)
+        x = 456
+        _words(screen, x, 80, str(s["title"]).upper()[:31], white, 3)
+        _words(screen, x, 140, str(s["artist"]).upper()[:44], white, 2)
+        _words(screen, x, 172, str(s["album"]).upper()[:44], grey, 2)
+        _words(screen, x, 204, s["info"], grey, 2)
+        dur = max(1.0, s["dur"])
+        clock = lambda t: "%d:%02d" % (int(t) // 60, int(t) % 60)
+        _words(screen, x, 276, clock(s["pos"]), white, 6)
+        _words(screen, x, 336, "OF " + clock(dur), grey, 3)
+        a, b = s["in"], s["out"]
+        _words(screen, x, 392, "IN  " + (clock(a) if a is not None else "-"), white if a is not None else grey, 3)
+        _words(screen, x, 428, "OUT " + (clock(b) if b is not None else "-"), white if b is not None else grey, 3)
+        if a is not None and b is not None:
+            _words(screen, x + 330, 410, "%d SECONDS" % round(b - a), white, 2)
+        left, width, y = 24, 976, 520                  # the whole song: the piece between in and out, then the place
+        pygame.draw.rect(screen, grey, (left, y, width, 14), 2)
+        if a is not None:
+            end = b if b is not None else s["pos"]
+            if end > a:
+                screen.fill(white, (left + int(width * a / dur), y + 2, max(3, int(width * (end - a) / dur)), 10))
+        pygame.draw.rect(screen, white, (left + int(width * s["pos"] / dur) - 3, y - 14, 6, 42))
+        if s["msg"]:
+            screen.fill(white, (0, 584, 1024, 44))
+            _words(screen, 12, 592, str(s["msg"])[:41], black, 3)
+        rows = ("A: PLAY / PAUSE", "LEFT / RIGHT: 2 SECONDS   UP / DOWN: 10", "L1 / R1: 15 SECONDS",
+                "X: IN   Y: OUT   START: SAVE THE PIECE", "B: BACK")
+        for k, line in enumerate(rows):
+            _words(screen, 12, 644 + k * 24, line, grey if k == 4 else white, 2)

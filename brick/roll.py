@@ -13,9 +13,11 @@ import time
 import envpage
 import nav
 import popups
+import songs
 
 STATE, PORT = "/tmp/console-seq.json", 17902
 AUTO = "/tmp/console-auto.json"       # written while the automation page is up
+DECK = songs.STATE
 ENV = "/tmp/console-env.json"         # written while the envelope page is up
 ARP = "/tmp/console-arp.json"         # written while an arpeggiator page is up
 SONG = "/tmp/console-song.json"       # written while the song page is up
@@ -294,7 +296,7 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
-    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "name", "browse", "start", "grid", "bar", "loop", "instmenu", "picker"):    # done by Console's own thread, which plays the tape
+    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "name", "browse", "start", "grid", "bar", "loop", "instmenu", "picker", "deck"):    # done by Console's own thread, which plays the tape
         nav.ask(c)
         return
     if c["op"] == "undo":
@@ -494,7 +496,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None}
+    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -523,6 +525,9 @@ def run():
             if "knobgate" in sys.modules:
                 nav.one_press(sys.modules["knobgate"])
             _simian_labels(T)
+            if not getattr(type(T.sbrowse), "_brick_songs", False):
+                songs.install(T)                         # (a FLAC in MrSample's list opens the song screen)
+            songs.DECK.tick()
             instrument(T)
             T.engine.select_arms = not T.engine.arm_extra    # tracks armed: only those record; none: the picked one
             if data:
@@ -542,6 +547,7 @@ def run():
             shown[AUTO] = write(AUTO, auto_state(T) if _auto_shown(T) else None, shown[AUTO])
             shown[popups.NAME] = write(popups.NAME, popups.name_state(nav._menu[0]), shown[popups.NAME])
             shown[popups.BROWSE] = write(popups.BROWSE, popups.browse_state(T), shown[popups.BROWSE])
+            shown[DECK] = write(DECK, songs.DECK.state(), shown[DECK])
             shown[ENV] = write(ENV, envpage.state(T), shown[ENV])
             shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])

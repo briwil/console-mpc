@@ -5,12 +5,13 @@ B=/userdata/console-brick
 T=/tmp/console-brick-update
 RAW=https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/brick
 rm -rf $T; mkdir -p $T
-for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpage.py popups.py relink.py lists.py run.sh check.sh update.sh jack_brick.so; do
+for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpage.py popups.py relink.py songs.py lists.py run.sh check.sh update.sh jack_brick.so libflacslice.so; do
   echo "getting $f"
   curl -fsSL --retry 2 --max-time 120 $RAW/$f -o $T/$f
 done
 cp $T/*.py $T/*.sh $B/brick/
 cp $T/jack_brick.so $B/brick/libjack_brick.so
+cp $T/libflacslice.so $B/brick/libflacslice.so
 if [ -d /userdata/roms/ports ]; then
   printf '#!/bin/sh\nBRICK_FROM_MENU=1 sh %s/brick/run.sh\n' $B > /userdata/roms/ports/Console.sh
   printf '#!/bin/sh\nXDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run} python3 %s/brick/updater.py\n' $B > "/userdata/roms/ports/Update Console.sh"

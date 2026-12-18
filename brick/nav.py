@@ -10,6 +10,7 @@ import traceback
 import envpage
 import popups
 import relink
+import songs
 
 NAV_CC = 116                                  # a controller number Console doesn't use: the viewer's page / section keys
 INPUTS = "/tmp/console-inputs.json"           # written while the tape's inputs page is up
@@ -178,6 +179,8 @@ def pressed(T, c):
         step_track(T, int(c["d"]))
     elif op == "start":
         T.set_pos(0.0)
+    elif op == "deck":                               # the song screen's buttons (songs.py)
+        songs.DECK.press(c)
     elif op == "picker":                             # Select + A on a sampler: its sample picker, for the drum you are on
         e = T.engine
         if e and e.drums and T.drum_page and not (T.seq_page or T.fx_page or T.inst_page or T.song_page):

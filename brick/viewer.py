@@ -47,6 +47,7 @@ auto = rollview.Auto(roll)                    # ... and the automation page
 env = rollview.Env(roll)                      # ... and the envelope page
 keys = rollview.Keyboard(roll)                # typing a name
 files = rollview.Browser(roll)                # picking a sample
+deck = rollview.Deck(roll)                    # MrSample's song screen
 
 def page():
     try:
@@ -151,6 +152,21 @@ def button(b, down):
             keys.send("PLAY")
         elif b in NAV and NAV[b] <= 2:
             keys.send("LEFT" if NAV[b] == 1 else "RIGHT")
+        return
+    if deck.read():                           # MrSample's song screen has every button
+        if down:
+            if b == A:
+                deck.send("play")
+            elif b == X:
+                deck.send("in")
+            elif b == Y:
+                deck.send("out")
+            elif b == START:
+                deck.send("save")
+            elif b == B:
+                deck.send("back")
+            elif b in NAV and NAV[b] <= 2:
+                deck.send("seek", d=-15 if NAV[b] == 1 else 15)
         return
     if down and files.read() and b != START:  # so does the sample list (START still plays)
         if b == A:
@@ -300,6 +316,10 @@ def dpad(x, y, repeat=False):
         return
     if keys.read():
         keys.move(x, y)
+        return
+    if deck.read():                           # left / right: 2 seconds, up / down: 10 (held, they run on)
+        if x or y:
+            deck.send("seek", d=2 * x + 10 * y)
         return
     if files.read():
         files.move(x, y)
@@ -501,6 +521,8 @@ def changed():
     and Console needs that time)."""
     if keys.read():
         return ("keys", keys.text, keys.row, keys.col)
+    if deck.read():
+        return ("deck", deck.text)
     if files.read():
         return ("files", files.text)
     if roll.read():
@@ -582,6 +604,9 @@ def main():
             shown, redraw = now, time.time() + 0.5
             if keys.read():
                 keys.draw(screen)
+                pygame.display.flip()
+            elif deck.read():
+                deck.draw(screen)
                 pygame.display.flip()
             elif files.read():
                 files.draw(screen)

@@ -12,6 +12,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 |---|---|
 | L2 / R2 | section: Instrument, Song, Mixer, Tape |
 | Instrument list: A | opens the slot (or chooses in a picker) when you let go; hold A for CHANGE INSTRUMENT / REMOVE |
+| MrSample: push a FLAC in its sample list | the song screen: the cover, A play / pause, left / right 2 seconds, up / down 10, L1 / R1 15; X sets the in point, Y the out point, START saves that piece as a WAV in `/userdata/console-samples/From songs` and loads it into MrSample; B leaves (the saved piece, or the old sample, stays loaded) |
 | Sampler sound page | 2 rows of 8 boxes, one per drum (outlined: has a sample; white frame: the one you are on). The selector starts on the boxes; up / down move it through the boxes and the settings, left / right along a row. A on a box: that drum's sample picker. On a setting, hold A + up / down changes it. X jumps between the boxes and the setting you were on. Select + A: the picker from anywhere; Select + left / right: next drum. (Plain A and X play no pad here) |
 | L1 / R1 | page within the section (instrument: sound pages, sequencer, automation, LFO, insert and send pages, arpeggiator, pads; tape: tape, zoomed, inputs) |
 | Select + A | change or remove the picked instrument |
