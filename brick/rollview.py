@@ -656,7 +656,8 @@ class Browser:
                 screen.fill(MENU_WHITE, (0, y, 1024, 44))
             _words(screen, 12, y + 8, str(words)[:41], (0, 0, 0) if here else MENU_WHITE)
         if not self.s.get("ask") and self.s.get("sampler"):
-            _words(screen, 12, 744, "Y: TAKE THE SAMPLE OUT   HOLD Y + UP / DOWN: BY LETTER   SELECT + X: DELETE", (150, 150, 150), 2)
+            _words(screen, 12, 744, "Y: TAKE THE SAMPLE OUT" if self.s.get("stage") == "which"
+                   else "HOLD Y + UP / DOWN: BY LETTER   SELECT + X: DELETE THE FILE", (150, 150, 150), 2)
         if self.s.get("ask"):                  # Select + X on a sample: the white and grey lines at the bottom
             screen.fill((0, 0, 0), (0, 690, 1024, 78))
             for k, line in enumerate((self.s["ask"][:40], "A: MOVE TO _DELETED", "B: NEVER MIND")):
@@ -1063,8 +1064,7 @@ class Wave:
         x0, y0, w, h = self.WX, self.WY, self.WW, self.WH
         pygame.draw.rect(screen, white if self.zone == "wave" else grey, (x0 - 6, y0 - 6, w + 12, h + 12), 3)
         dur = s["dur"]
-        if dur <= 0:
-            return
+        empty = dur <= 0                                   # (no sample: no waveform, the rest stays)
         blk = pygame.Rect(40, 626, 150, 50)                # SAVE: the block under the waveform
         if self.zone == "save":
             pygame.draw.rect(screen, white, blk)
@@ -1077,14 +1077,14 @@ class Wave:
         peaks = s["peaks"]
         cols = len(peaks) // 2
         mid = y0 + h // 2
-        for k in range(cols):                              # the part that plays is bright, what is cropped away dark
+        for k in range(0 if empty else cols):              # the part that plays is bright, what is cropped away dark
             px = x0 + int(k * w / cols)
             inside = a <= lo + k * span / cols <= b
             lo_p, hi_p = peaks[2 * k], peaks[2 * k + 1]
             top, bot = mid - int(hi_p * h / 220), mid - int(lo_p * h / 220)
             pygame.draw.rect(screen, (85, 85, 85) if inside else (30, 30, 30), (px, top, max(2, w // cols), max(2, bot - top)))
         for t, name in ((a, "in"), (b, "out")):            # a white line for each point, the one being moved thicker
-            if lo - 0.0005 <= t <= hi + 0.0005:
+            if not empty and lo - 0.0005 <= t <= hi + 0.0005:
                 px = x0 + int(w * (t - lo) / span)
                 thick = 10 if s["sel"] == name else 3
                 px = max(x0 - 3, min(x0 + w + 3 - thick, px - thick // 2))

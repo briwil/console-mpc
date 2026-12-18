@@ -201,7 +201,8 @@ def button(b, down):
         elif b == X and shift:
             wave.send("norm")                 # Select + X: NORMALIZE on / off for this sample
         elif b == X:
-            wave.zone = {"box": "wave", "wave": "save", "save": "box"}[wave.zone]
+            if wave.s.get("dur", 0) > 0:      # (no sample: X does nothing)
+                wave.zone = {"box": "wave", "wave": "save", "save": "box"}[wave.zone]
         elif b == Y:
             wave.send("clear" if shift else "hit")
         elif wave.zone == "box":

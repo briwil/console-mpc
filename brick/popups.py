@@ -125,6 +125,7 @@ def browse_state(T):
     out = {"title": sb.title(), "rows": [e[0] for e in sb.entries], "pick": sb.pick}
     if _sampler_browser(T) is not None:
         out["sampler"] = True
+        out["stage"] = _sampler_browser(T).stage
     if ASK[0]:
         out["ask"] = os.path.splitext(os.path.basename(ASK[0]))[0].upper()
     return out
@@ -185,15 +186,7 @@ def browse_press(T, c):
         sb2 = _sampler_browser(T)
         if sb2 is not None and not ASK[0]:
             import sampler
-            if sb2.stage == "files":
-                sb2._remember()
-                sb2._cancel()
-                sb2._unsolo()
-                sb2.drums.set_param(sb2.param, 0)
-                sb2.stage = "which"
-                sb2._which_list()
-                sb2.pick = next((k for k, (_l, kind, v) in enumerate(sb2.entries) if kind == "which" and v == sb2.which), 0)
-            else:
+            if sb2.stage == "which":
                 sb2.remove()
         return
     if ASK[0]:                                 # (waiting for the answer: only A and B count)
