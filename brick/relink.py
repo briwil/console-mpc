@@ -1,0 +1,331 @@
+"""Finding the SAMPLER's files again when a project is opened (runs inside Console, see roll.py).
+
+Console's project keeps each drum's sample as its place in the sorted list of files, so on another device, or after
+adding files, it can point at a different sound. This keeps the file names beside the project (samples.json), finds
+them again by name on opening, and asks for a folder only when some can't be found. Console's own files are not changed.
+"""
+import json
+import os
+import sys
+
+SIDE = "samples.json"
+ROOT = os.environ.get("CONSOLE_PICK_ROOT", "/userdata")
+
+
+def _folders_file(data):
+    return os.path.join(data, "sample-folders.txt")
+
+
+def find(files, path):
+    """Where path is in files now (1 up, as Console counts), or 0. The same file, else one of the same name (the one
+    in a folder of the same name first)."""
+    if path in files:
+        return files.index(path) + 1
+    name, parent = os.path.basename(path).lower(), os.path.basename(os.path.dirname(path)).lower()
+    same = [i for i, f in enumerate(files) if os.path.basename(f).lower() == name]
+    same.sort(key=lambda i: os.path.basename(os.path.dirname(files[i])).lower() != parent)
+    return same[0] + 1 if same else 0
+
+
+def _read(path):
+    try:
+        with open(path) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def _write(path, data):
+    with open(path + ".new", "w") as fh:
+        json.dump(data, fh)
+    os.replace(path + ".new", path)
+
+
+def _sampler_kit(drums):
+    m = drums._machines.get("sampler")
+    return m.values if m is not None else (drums.__dict__.get("saved_kits") or {}).get("sampler")
+
+
+def places(e):
+    """Every place the open project names a sample: {where: (the holder, its key)}. holder[key] is the number."""
+    import sampler
+    out = {}
+    if not e.drums:
+        return out
+    kit = _sampler_kit(e.drums)
+    for k, v in enumerate(kit or []):
+        if sampler.is_sample(k):
+            out["k%d" % k] = (kit, k)
+    seq = e.seqs.get("sampler")
+    for p, pattern in enumerate(getattr(seq, "patterns", [])):
+        for li, lane in enumerate(getattr(pattern, "lanes", [])):
+            for i, step in enumerate(lane.steps):
+                for k in step.locks:
+                    if sampler.is_sample(k):
+                        out["l%d.%d.%d.%d" % (p, li, i, k)] = (step.locks, k)
+    return out
+
+
+def _files(e):
+    m = e.drums._machines.get("sampler") if e.drums else None
+    if m is not None:
+        return list(m.files)
+    import sampler
+    return sampler.list_samples()
+
+
+def snapshot(e, files, missing):
+    """What goes beside the project: the name behind every number in use, and the ones still not found."""
+    used, at = {}, places(e)
+    for where, (holder, k) in at.items():
+        v = holder[k]
+        if 0 < v <= len(files):
+            used[str(v)] = files[v - 1]
+    still = {w: path for w, path in missing.items() if w not in at or not at[w][0][at[w][1]]}
+    return {"used": used, "missing": still}
+
+
+def keep(e, missing=None):
+    """Writes samples.json for the open project (only when there is something to say)."""
+    target = os.path.join(e.project_dir, SIDE)
+    old = _read(target)
+    if missing is None:
+        missing = (old or {}).get("missing", {})
+    new = snapshot(e, _files(e), missing)
+    if new != old and (old is not None or new["used"] or new["missing"]) and os.path.isdir(e.project_dir):
+        _write(target, new)
+
+
+def _put(e, where, number):
+    """A found sample into its place (through the instrument, so it is loaded and heard)."""
+    at = places(e)
+    if where not in at:
+        return
+    holder, k = at[where]
+    m = e.drums._machines.get("sampler")
+    if m is not None and holder is m.values:
+        m.set_param(k, number)
+    else:
+        holder[k] = number
+
+
+def restore(e, raw, side):
+    """After opening: every number that meant a file in side now means that file here. raw: {where: the number the
+    project was saved with} (read before Console trimmed them to the list it has here). Returns what's missing."""
+    if not e.drums or not raw:
+        return {}
+    if e.drums.get("sampler") is None:
+        return {}
+    files, used, missing = _files(e), side.get("used", {}), dict(side.get("missing", {}))
+    for where, number in raw.items():
+        path = used.get(str(number))
+        if not path:
+            continue
+        now = find(files, path)
+        _put(e, where, now)
+        if not now:
+            missing[where] = path
+    for where, path in list(missing.items()):              # ones missing last time may be here now
+        now = find(files, path)
+        if now:
+            _put(e, where, now)
+            del missing[where]
+    return missing
+
+
+def raw_places(meta):
+    """{where: number} of the samples a project.json names."""
+    import sampler
+    out = {}
+    kit = (meta.get("drum_kits") or {}).get("sampler")
+    if meta.get("drum_machine") == "sampler" and meta.get("drum_kit") is not None:
+        kit = meta["drum_kit"]
+    for k, v in enumerate(kit or []):
+        if sampler.is_sample(k) and v:
+            out["k%d" % k] = int(v)
+    seqs = dict(meta.get("drum_seqs") or {})
+    if meta.get("drum_machine") == "sampler" and meta.get("drum_seq") is not None:
+        seqs["sampler"] = meta["drum_seq"]
+    for p, pattern in enumerate((seqs.get("sampler") or {}).get("patterns", [])):
+        for li, lane in enumerate(pattern.get("lanes", [])):
+            for i, step in lane.get("steps", {}).items():
+                for k, v in (step[4] if len(step) > 4 else {}).items():
+                    if sampler.is_sample(int(k)) and int(v):
+                        out["l%d.%d.%d.%d" % (p, li, int(i), int(k))] = int(v)
+    return out
+
+
+def note_all(data):
+    """Projects saved before this: note their names now, while the numbers still mean what they did here."""
+    import sampler
+    files, top = sampler.list_samples(), os.path.join(data, "projects")
+    for name in os.listdir(top) if os.path.isdir(top) else []:
+        folder = os.path.join(top, name)
+        meta = _read(os.path.join(folder, "project.json"))
+        if meta is None or os.path.exists(os.path.join(folder, SIDE)):
+            continue
+        used = {str(v): files[v - 1] for v in raw_places(meta).values() if 0 < v <= len(files)}
+        if used:
+            _write(os.path.join(folder, SIDE), {"used": used, "missing": {}})
+
+
+class Picker:
+    """Choosing the folder to look in. Shown by the Brick's list screen (see popups.py)."""
+
+    def __init__(self):
+        self.active, self.e, self.T, self.missing = False, None, None, {}
+        self.at, self.pick, self.entries = ROOT, 0, []
+
+    def open(self, T, e, missing):
+        self.T, self.e, self.missing, self.active = T, e, missing, True
+        self.at = ROOT
+        self._list()
+
+    def close(self):
+        self.active = False
+
+    def title(self):
+        n = len({os.path.basename(p).lower() for p in self.missing.values()})
+        return "%d SAMPLE%s MISSING: PICK A FOLDER" % (n, "" if n == 1 else "S")
+
+    def _list(self):
+        try:
+            dirs = sorted((d for d in os.listdir(self.at)
+                           if not d.startswith(".") and os.path.isdir(os.path.join(self.at, d))), key=str.lower)
+        except OSError:
+            dirs = []
+        name = os.path.basename(self.at.rstrip("/")) if self.at != ROOT else "THE WHOLE CARD"
+        self.entries = [("SEARCH %s" % name.upper(), None)]
+        if self.at != ROOT:
+            self.entries.append(("..", os.path.dirname(self.at)))
+        self.entries += [(d + "/", os.path.join(self.at, d)) for d in dirs]
+        self.pick = 0
+
+    def turn(self, way):
+        self.pick = max(0, min(len(self.entries) - 1, self.pick + way))
+
+    def back(self):
+        if self.at == ROOT:
+            self.close()
+            self.T.say("SAMPLES STILL MISSING: ASKED AGAIN NEXT TIME", 4)
+            return
+        self.at = os.path.dirname(self.at)
+        self._list()
+
+    def push(self):
+        to = self.entries[self.pick][1]
+        if to is None:
+            self.search()
+        else:
+            self.at = to
+            self._list()
+
+    def search(self):
+        """Looks under this folder for the missing names, and makes the folders they are in sample folders."""
+        wanted = {os.path.basename(p).lower() for p in self.missing.values()}
+        found = set()
+        for root, dirs, names in os.walk(self.at):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            hit = {n.lower() for n in names} & wanted
+            if hit:
+                found.add(root)
+                wanted -= hit
+            if not wanted:
+                break
+        if not found:
+            self.T.say("NOT IN THERE", 3)
+            return
+        add_folders(self.e, sorted(found))
+        self.missing = restore_missing(self.e, self.missing)
+        keep(self.e, self.missing)
+        self.e.dirty.add(-1)
+        self.e.save()
+        if not self.missing:
+            self.close()
+            self.T.say("ALL SAMPLES FOUND", 3)
+        else:
+            self._list()
+            self.T.say("FOUND SOME", 3)
+
+
+def add_folders(e, folders):
+    """More sample folders, kept for next time. The list shifts, so every number in use is found again by name."""
+    import sampler
+    data = sys.modules[type(e).__module__].DATA
+    have = sampler.sample_dirs()
+    new = [f for f in folders if not any(f == h or f.startswith(h.rstrip("/") + "/") for h in have)]
+    if not new:
+        return
+    m = e.drums._machines.get("sampler")
+    old = list(m.files)
+    meant = {w: old[h[k] - 1] for w, (h, k) in places(e).items() if 0 < h[k] <= len(old)}
+    with open(_folders_file(data), "a") as fh:
+        fh.write("".join(f + "\n" for f in new))
+    os.environ["CONSOLE_SAMPLES"] = ":".join(have + new)
+    m.__dict__.setdefault("_brick_old", []).append(m._cache)      # (the sound engine may still be reading these)
+    m._cache = {}
+    m.files = sampler.list_samples()
+    for where, path in meant.items():
+        _put(e, where, find(m.files, path))
+
+
+def restore_missing(e, missing):
+    files, left = _files(e), {}
+    for where, path in missing.items():
+        now = find(files, path)
+        if now:
+            _put(e, where, now)
+        else:
+            left[where] = path
+    return left
+
+
+PICKER = Picker()
+
+
+def opened(T, e, meta):
+    """A project has just been opened: find its samples, and ask for a folder if some are nowhere."""
+    PICKER.close()
+    side = _read(os.path.join(e.project_dir, SIDE))
+    if side is None:                                     # nothing noted: take the numbers as they are
+        keep(e)
+        return
+    raw = raw_places(meta or {})
+    missing = restore(e, raw, side)
+    keep(e, missing)
+    e.dirty.add(-1)
+    e.save()                                             # the project's numbers now match its names
+    if missing:
+        PICKER.open(T, e, missing)
+
+
+def install(T):
+    """Once Console is up: watch projects being opened and saved, and check the one already open."""
+    e = T.engine
+    cls = type(e)
+    if getattr(cls, "_brick_relink", False):
+        return
+    load, save = cls.load, cls.save
+
+    def meta_of(self):
+        return _read(os.path.join(self.project_dir, "project.json"))
+
+    def brick_load(self):
+        meta = meta_of(self)
+        load(self)
+        try:
+            opened(T, self, meta)
+        except Exception as ex:                          # noqa: BLE001 (a fault here mustn't stop a project opening)
+            print("brick samples:", type(ex).__name__, ex, flush=True)
+
+    def brick_save(self, wait=False):
+        out = save(self, wait)
+        try:
+            keep(self)
+        except Exception as ex:                          # noqa: BLE001
+            print("brick samples:", type(ex).__name__, ex, flush=True)
+        return out
+
+    note_all(sys.modules[cls.__module__].DATA)
+    cls.load, cls.save, cls._brick_relink = brick_load, brick_save, True
+    opened(T, e, meta_of(e))

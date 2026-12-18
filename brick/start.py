@@ -276,6 +276,11 @@ def _simian_names():
 _simian_names()
 # where the Brick keeps samples (Console's own places are the Move's): /userdata/console-samples, and the music share
 os.environ.setdefault("CONSOLE_SAMPLES", "/userdata/console-samples:/userdata/music")
+try:                                          # folders picked when a project's samples were missing
+    with open(os.path.join(os.environ.get("CONSOLE_DATA", "/userdata/console-brick/data"), "sample-folders.txt")) as fh:
+        os.environ["CONSOLE_SAMPLES"] += "".join(":" + line.strip() for line in fh if line.strip())
+except OSError:
+    pass
 try:
     os.makedirs("/userdata/console-samples", exist_ok=True)
 except OSError:

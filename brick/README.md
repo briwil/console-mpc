@@ -74,3 +74,9 @@ Starting another program from inside Console hung the Brick, so `start.py` block
 **Key and scale:** project menu > SETTINGS > KEY / SCALE, for the synth you're on.
 
 **Ableton Link:** project menu > SETTINGS > SYNC > LINK, on the same Wi-Fi as the other devices.
+
+## Samples that go missing
+
+Beside each project, `samples.json` keeps the file names of the SAMPLER's sounds. Opening a project finds them by name
+(copy the whole project folder to another device and it still works). If some are nowhere in the sample folders,
+Console asks for a folder: A opens one or searches it, B goes up (at the top: skip for now).

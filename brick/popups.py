@@ -1,6 +1,8 @@
 """Two things the Brick draws and works itself (runs inside Console, see roll.py): typing a name, and picking a sample.
 Console's own versions are made for a wheel. Console's own files are not changed."""
 
+import relink
+
 NAME = "/tmp/console-name.json"           # written while a name is being typed
 BROWSE = "/tmp/console-browse.json"       # written while the sample browser is open
 
@@ -26,8 +28,13 @@ def name_state(m):
     return {"title": title.upper(), "name": "".join(n.name), "cursor": n.cursor, "msg": str(getattr(n, "msg", "") or "")}
 
 
+def _browser(T):
+    """The list up now: the folder picker for missing samples, else Console's sample browser."""
+    return relink.PICKER if relink.PICKER.active else getattr(T, "sbrowse", None)
+
+
 def browse_state(T):
-    sb = getattr(T, "sbrowse", None)
+    sb = _browser(T)
     if sb is None or not sb.active:
         return None
     return {"title": sb.title(), "rows": [e[0] for e in sb.entries], "pick": sb.pick}
@@ -47,8 +54,8 @@ def name_press(m, c):
 
 
 def browse_press(T, c):
-    sb = T.sbrowse
-    if not sb.active:
+    sb = _browser(T)
+    if sb is None or not sb.active:
         return
     if c["do"] == "turn":
         sb.turn(int(c["d"]))
