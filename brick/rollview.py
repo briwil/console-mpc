@@ -1048,7 +1048,6 @@ class Wave:
         pygame.draw.rect(screen, white if self.zone == "wave" else grey, (x0 - 6, y0 - 6, w + 12, h + 12), 3)
         dur = s["dur"]
         if dur <= 0:
-            _words(screen, x0 + 20, y0 + h // 2 - 12, "NO SAMPLE: A ON A BOX", grey, 3)
             return
         a, b = s["in"], s["out"]
         lo, hi = s["view"]
@@ -1056,32 +1055,22 @@ class Wave:
         peaks = s["peaks"]
         cols = len(peaks) // 2
         mid = y0 + h // 2
-        for k in range(cols):
+        for k in range(cols):                              # the part that plays is bright, what is cropped away dark
             px = x0 + int(k * w / cols)
             inside = a <= lo + k * span / cols <= b
-            lo, hi = peaks[2 * k], peaks[2 * k + 1]
-            top, bot = mid - int(hi * h / 220), mid - int(lo * h / 220)
-            pygame.draw.rect(screen, white if inside else (70, 70, 70), (px, top, max(2, w // cols), max(2, bot - top)))
-        for t, name in ((a, "in"), (b, "out")):
+            lo_p, hi_p = peaks[2 * k], peaks[2 * k + 1]
+            top, bot = mid - int(hi_p * h / 220), mid - int(lo_p * h / 220)
+            pygame.draw.rect(screen, (85, 85, 85) if inside else (30, 30, 30), (px, top, max(2, w // cols), max(2, bot - top)))
+        for t, name in ((a, "in"), (b, "out")):            # a white line for each point, the one being moved thicker
             if lo - 0.0005 <= t <= hi + 0.0005:
                 px = x0 + int(w * (t - lo) / span)
-                chosen = s["sel"] == name
-                pygame.draw.rect(screen, white, (px - (3 if chosen else 1), y0 - 4, 7 if chosen else 3, h + 8))
-                if chosen:
-                    top = y0 + h + 10
-                    pygame.draw.polygon(screen, white, [(px - 12, top + 18), (px + 12, top + 18), (px, top)])
+                thick = 10 if s["sel"] == name else 3
+                px = max(x0 - 3, min(x0 + w + 3 - thick, px - thick // 2))
+                pygame.draw.rect(screen, (255, 255, 255), (px, y0 - 6, thick, h + 12))
         for name, t, x in (("in", a, 40), ("out", b, 400)):
-            text = "%s %.2f S" % (name.upper().ljust(3), t)
-            if s["sel"] == name:
-                screen.fill(white, (x - 8, 590, 340, 38))
-                _words(screen, x, 596, text, black, 3)
-            else:
-                _words(screen, x, 596, text, white, 3)
+            _words(screen, x, 596, "%s %.2f S" % (name.upper().ljust(3), t), white, 3)
         _words(screen, 760, 596, ("%.2f S" % max(0.0, b - a)) + ("  %sX" % ("%g" % s["zoom"]) if s["zoom"] > 1 else ""), grey, 3)
         _words(screen, 760, 632, "NORMALIZE " + ("ON" if s.get("norm") else "OFF"), white if s.get("norm") else grey, 2)
-        if s["msg"]:
-            screen.fill(white, (0, 640, 1024, 40))
-            _words(screen, 12, 646, str(s["msg"])[:41], black, 3)
         for k, line in enumerate(("X: BOXES / WAVEFORM   Y: HEAR   SELECT + Y: WHOLE SAMPLE   SELECT + X: NORMALIZE",
                                   "WAVEFORM: A IN / OUT   LEFT / RIGHT MOVES IT   UP / DOWN ZOOMS",
                                   "BOXES: LEFT / RIGHT / UP / DOWN PICK THE DRUM   A: SAMPLE PICKER")):

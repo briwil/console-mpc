@@ -184,8 +184,7 @@ def show(T, on):
 
 
 def _say(text, seconds=3.0):
-    import time
-    MSG[0], MSG[1] = text, time.monotonic() + seconds
+    pass                                      # (no labels on this page)
 
 
 _raw = [None, None]                           # (the path, its samples): the one on the page
