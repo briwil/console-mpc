@@ -180,16 +180,20 @@ def button(b, down):
             shift = True                      # (held: the next press counts with Select)
         return
     if down and wave.read() and b in (A, B, X, Y):          # the Sampler's SAMPLE page
-        if b == B:
+        if wave.s.get("ask"):                 # SAVE is waiting: A saves over the file, anything else is never mind
+            wave.send("yes" if b == A else "no")
+        elif b == B:
             wave.send("hit")                  # B plays the sample as trimmed
         elif b == X and shift:
             wave.send("norm")                 # Select + X: NORMALIZE on / off for this sample
         elif b == X:
-            wave.zone = "wave" if wave.zone == "box" else "box"
+            wave.zone = {"box": "wave", "wave": "save", "save": "box"}[wave.zone]
         elif b == Y:
             wave.send("clear" if shift else "hit")
         elif wave.zone == "box":
             ask("picker")                     # on a box: the sample picker
+        elif wave.zone == "save":
+            wave.send("save")                 # on SAVE: asks first
         else:
             wave.send("sel")                  # on the waveform: the IN point or the OUT point
         return

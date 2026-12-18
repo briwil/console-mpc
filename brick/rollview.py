@@ -1019,6 +1019,13 @@ class Wave:
 
     def move(self, x, y, repeat=False):
         at = self.s["voice"]
+        if self.s.get("ask"):
+            self.send("no")                              # (any other button: never mind)
+            return
+        if self.zone == "save":
+            if y > 0 and not repeat:
+                self.zone = "wave"                       # up: back to the waveform
+            return
         if self.zone == "wave":
             if x:
                 self.send("move", d=x * (3 if repeat else 1))
@@ -1053,6 +1060,12 @@ class Wave:
         dur = s["dur"]
         if dur <= 0:
             return
+        blk = pygame.Rect(40, 626, 150, 50)                # SAVE: the block under the waveform
+        if self.zone == "save":
+            pygame.draw.rect(screen, white, blk)
+        else:
+            pygame.draw.rect(screen, grey, blk, 3)
+        _words(screen, blk.x + 34, blk.y + 14, "SAVE", black if self.zone == "save" else grey, 3)
         a, b = s["in"], s["out"]
         lo, hi = s["view"]
         span = max(0.001, hi - lo)
@@ -1075,7 +1088,11 @@ class Wave:
             _words(screen, x, 596, "%s %.2f S" % (name.upper().ljust(3), t), white, 3)
         _words(screen, 760, 596, ("%.2f S" % max(0.0, b - a)) + ("  %sX" % ("%g" % s["zoom"]) if s["zoom"] > 1 else ""), grey, 3)
         _words(screen, 760, 632, "NORMALIZE " + ("ON" if s.get("norm") else "OFF"), white if s.get("norm") else grey, 2)
-        for k, line in enumerate(("X: BOXES / WAVEFORM   B / Y: HEAR   SELECT + Y: WHOLE SAMPLE   SELECT + X: NORMALIZE",
-                                  "WAVEFORM: A IN / OUT   LEFT / RIGHT MOVES IT   UP / DOWN ZOOMS",
-                                  "BOXES: LEFT / RIGHT / UP / DOWN PICK THE DRUM   A: SAMPLE PICKER")):
+        lines = ("X: BOXES / WAVEFORM / SAVE   B / Y: HEAR   SELECT + Y: WHOLE   SELECT + X: NORMALIZE",
+                 "WAVEFORM: A IN / OUT   LEFT / RIGHT MOVES IT   UP / DOWN ZOOMS",
+                 "BOXES: LEFT / RIGHT / UP / DOWN PICK THE DRUM   A: SAMPLE PICKER")
+        if s.get("ask"):                                   # SAVE was pressed: sure?
+            screen.fill(black, (0, 690, 1024, 78))
+            lines = (str(s["name"])[:40], "A: SAVE OVER THE FILE", "B: NEVER MIND")
+        for k, line in enumerate(lines):
             _words(screen, 12, 692 + k * 24, line, white if k < 2 else grey, 2)

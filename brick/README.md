@@ -89,3 +89,6 @@ Console asks for a folder: A opens one or searches it, B goes up (at the top: sk
 
 ## Deleting a sample
 In the Sampler's sample picker: highlight a sample, hold Select and press X. A moves it to a `_deleted` folder inside its sample folder (you can put it back by hand, or empty the folder yourself), B never mind.
+
+## Saving a trim
+On the SAMPLE page, X goes boxes, waveform, SAVE. A on SAVE asks; A again writes the part between IN and OUT (and NORMALIZE, if it is on) over the file itself. There is no backup, B never mind.

@@ -194,6 +194,7 @@ _raw = [None, None]                           # (the path, its samples): the one
 SEL = ["in"]                                  # the point the d-pad moves
 ZOOM = [1.0]                                  # 1: the whole sample; more: that many times closer, round the point
 LATER = [None]
+ASK = [False]                                 # SAVE was pressed: waiting for A (save over the file) or B (never mind)
 
 
 def _samples(path):
@@ -260,6 +261,7 @@ def state(T):
     import time
     d = _sampler(T)
     if d is None or not FLAG[0]:
+        ASK[0] = False
         return None
     import sampler
     voice = int(getattr(T, "drum_voice", 0) or 0)
@@ -270,7 +272,7 @@ def state(T):
     return {"voice": voice, "filled": [bool(d.get_param(sampler.sample_param(v))) for v in range(sampler.LANES)],
             "name": d.sample_name(voice) if path else "EMPTY", "dur": round(dur, 3),
             "peaks": _shape(path, lo, hi) if path and dur > 0 else [], "view": [round(lo, 3), round(hi, 3)],
-            "in": round(a, 3), "out": round(b, 3), "norm": _norm(path) if path else False, "sel": SEL[0], "zoom": round(ZOOM[0], 2),
+            "in": round(a, 3), "out": round(b, 3), "norm": _norm(path) if path else False, "sel": SEL[0], "zoom": round(ZOOM[0], 2), "ask": ASK[0],
             "msg": MSG[0] if time.monotonic() < MSG[1] else ""}
 
 
@@ -303,6 +305,24 @@ def _later(T, d, path):
     LATER[0].start()
 
 
+def _save_over(T, d, path, a, b, dur):
+    """SAVE: the part between IN and OUT (and NORMALIZE, if on) is written over the file; the sample is whole again."""
+    import trimsave
+    try:
+        ok = trimsave.save(path, a, b if b < dur - 0.0005 else None, _norm(path))
+    except Exception as ex:                    # noqa: BLE001
+        print("wavepage: save failed:", type(ex).__name__, ex, flush=True)
+        return
+    if not ok:
+        return
+    _trims.pop(path, None)
+    _save()
+    _raw[0] = None
+    _peaks.clear()
+    ZOOM[0], SEL[0] = 1.0, "in"
+    _apply(T, d, path)
+
+
 def press(T, c):
     d = _sampler(T)
     if d is None or not FLAG[0]:
@@ -315,7 +335,16 @@ def press(T, c):
         return
     dur = _length(path)
     a, b = _points(path, dur)
-    if do == "sel":
+    if ASK[0] and do != "yes":                 # (anything but A: never mind)
+        ASK[0] = False
+        if do == "no":
+            return
+    if do == "save":
+        ASK[0] = True
+    elif do == "yes" and ASK[0]:
+        ASK[0] = False
+        _save_over(T, d, path, a, b, dur)
+    elif do == "sel":
         SEL[0] = "out" if SEL[0] == "in" else "in"
         _say("MOVING THE %s POINT" % SEL[0].upper(), 1.5)
     elif do == "zoom":
