@@ -181,7 +181,19 @@ def main():
         rollpage.draw(t, native)
         from PIL import Image
         Image.fromarray(native.canvas.px).resize((960, 720), Image.NEAREST).save("/tmp/roll-%s.png" % name)
-    print("pictures: /tmp/roll-drums.png /tmp/roll-synth.png")
+        r.zoom = True                                        # (SEQ: half height, 16 rows)
+        native.canvas.clear()
+        rollpage.draw(t, native)
+        Image.fromarray(native.canvas.px).resize((960, 720), Image.NEAREST).save("/tmp/roll-%s-zoom.png" % name)
+        r.zoom = False
+    print("pictures: /tmp/roll-drums.png /tmp/roll-synth.png (and -zoom)")
+    class Bd:
+        shift = False
+    bd = Bd(); bd.T = t
+    rollpage.active = lambda T: True
+    z0 = rollpage.roll(t).zoom
+    check(rollpage.handle(bd, rollpage.ZOOM_CC, 127) and rollpage.roll(t).zoom != z0, "SEQ (CC 100) switches the size")
+    rollpage.handle(bd, rollpage.ZOOM_CC, 0); check(rollpage.roll(t).zoom != z0, "(letting go does nothing)")
     print("\n%d failure(s)" % len(fails))
     sys.exit(1 if fails else 0)
 

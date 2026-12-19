@@ -17,6 +17,7 @@ Controls (all handled in stepentry.py's cc, which calls handle() first):
     a pad                   plays, and lays its note at the cursor's step (the cursor goes to its row); on a note it takes it off when
                             let go. Hold a pad and turn the wheel: the note gets longer / shorter (synths). The pads are lit where the
                             cursor's step has a note
+    SEQ                     the rows at half height (16 on screen) and back
     the fader               up: the cursor goes up the rows by as far as the fader moved (down: nothing). Shift + fader: down only
     Shift + MINUS / PLUS    the pads' octave down / up
     BACK                    puts a carried note back
@@ -29,6 +30,8 @@ W, H = 320, 240
 COLS, ROWS = 11, 8                    # steps and rows on screen
 X0, PITCH, CELL = 60, 23, 21          # the first step's x, the column pitch, the box size
 Y0, RPITCH = 22, 25                   # the first row's y, the row pitch
+ZOOM_ROWS, ZOOM_CELL, ZOOM_PITCH = 16, 10, 12   # SEQ: half height rows, twice as many
+ZOOM_CC = 100                         # the bridge sends SEQ on the roll page as this CC
 LESS, MORE = -2, -1                   # the cursor on a row's - or +
 NEW_VEL = 127
 MAX_STEPS = 64
@@ -58,6 +61,7 @@ class Roll:
         self.push_down = None         # when the push went down (None: not down)
         self.push_turned = False      # the wheel turned while it was down (so it was not a click)
         self.vel = {}                 # instrument slot -> the velocity new notes get
+        self.zoom = False             # half height rows
         self.fader = None             # the fader's last position
         self.fader_acc = 0.0          # travel not yet worth a row
         self.pads = {}                # pad -> {rid, step, new, turned} for the pads held down
@@ -458,7 +462,7 @@ def fader(T, r, shift, val):
 def handle(board, num, val):
     """Called first by stepentry's cc. True when the roll took the message."""
     T = board.T
-    if num not in (WHEEL, PUSH, ERASE, BACK, K1_ABS, K2_ABS, K3_ABS, FADER_ABS) + K_CLICKS or not active(T):
+    if num not in (WHEEL, PUSH, ERASE, BACK, K1_ABS, K2_ABS, K3_ABS, FADER_ABS, ZOOM_CC) + K_CLICKS or not active(T):
         return False
     r = roll(T)
     if num == WHEEL:
@@ -486,6 +490,10 @@ def handle(board, num, val):
             r.carry = None                                        # (the note stays where it was)
             return True
         return False
+    if num == ZOOM_CC:
+        if val:
+            r.zoom = not r.zoom                                     # SEQ: half height rows and back
+        return True
     if num == FADER_ABS:
         fader(T, r, board.shift, val)
         return True
@@ -584,18 +592,20 @@ def pad_lights(T, out):
 
 # ------------------------------------------------------------------ drawing
 
-def _cell(c, x, y, edge):
-    c.frame(x, y, CELL, CELL, edge)
+def _cell(c, x, y, edge, rh=None):
+    c.frame(x, y, CELL, rh or CELL, edge)
 
 
-def _pill(c, x, y, plus, cursor):
-    c.rect(x, y, 12, CELL, YELLOW)
-    c.rect(x + 3, y + 10, 6, 2, BLACK)
+def _pill(c, x, y, plus, cursor, rh=None):
+    rh = rh or CELL
+    c.rect(x, y, 12, rh, YELLOW)
+    c.rect(x + 3, y + rh // 2 - 1, 6, 2, BLACK)
     if plus:
-        c.rect(x + 5, y + 7, 2, 8, BLACK)
+        n = min(8, rh - 2)
+        c.rect(x + 5, y + (rh - n) // 2, 2, n, BLACK)
     if cursor:
-        c.frame(x - 1, y - 1, 14, CELL + 2, WHITE)
-        c.frame(x, y, 12, CELL, WHITE)
+        c.frame(x - 1, y - 1, 14, rh + 2, WHITE)
+        c.frame(x, y, 12, rh, WHITE)
 
 
 def draw(T, nat):
@@ -611,10 +621,12 @@ def draw(T, nat):
     rows = st["rows"]
     if i is None:
         return
+    small = bool(r.zoom)                                            # half height: twice the rows (SEQ switches)
+    rh, rp, nrows = (ZOOM_CELL, ZOOM_PITCH, ZOOM_ROWS) if small else (CELL, RPITCH, ROWS)
     longest = max([x["len"] for x in rows] or [1])
     cur = max(0, r.col)
     first = max(0, min(max(0, longest - COLS), cur - COLS // 2))
-    top = max(0, min(max(0, len(rows) - ROWS), i - ROWS // 2))
+    top = max(0, min(max(0, len(rows) - nrows), i - nrows // 2))
     # the step numbers
     for k in range(COLS):
         s = first + k
@@ -626,19 +638,19 @@ def draw(T, nat):
     synth = st["synth"]
     carry = r.carry
     vel_new = new_vel(T, r)
-    for k, row in enumerate(rows[top:top + ROWS]):
-        y = Y0 + k * RPITCH
+    for k, row in enumerate(rows[top:top + nrows]):
+        y = Y0 + k * rp
         here = row["id"] == r.row
-        c.text_px(2, y + 14, row["name"][:4], WHITE if here else DIM, 8, 0)
-        _pill(c, 30, y, False, here and r.col == LESS)
-        _pill(c, 44, y, True, here and r.col == MORE)
+        c.text_px(2, y + rh // 2 + 4, row["name"][:4], WHITE if here else DIM, 8, 0)
+        _pill(c, 30, y, False, here and r.col == LESS, rh)
+        _pill(c, 44, y, True, here and r.col == MORE, rh)
         for kk in range(COLS):
             s = first + kk
             x = X0 + kk * PITCH
             if s >= row["len"]:
                 break
             playing = row["at"] == s
-            _cell(c, x, y, EDGE_PLAY if playing else EDGE_BEAT if s % 4 == 0 else EDGE)
+            _cell(c, x, y, EDGE_PLAY if playing else EDGE_BEAT if s % 4 == 0 else EDGE, rh)
         # the notes (and a synth's long ones holding over steps)
         for s, n in row["notes"].items():
             length, vel, chance, ratchet = n
@@ -649,34 +661,36 @@ def draw(T, nat):
                     continue
                 x = X0 + kk * PITCH
                 if carry == (row["id"], s):
-                    c.frame(x + 1, y + 1, CELL - 2, CELL - 2, DIM)          # (picked up: where it came from)
+                    c.frame(x + 1, y + 1, CELL - 2, rh - 2, DIM)            # (picked up: where it came from)
                     continue
                 if off:
-                    c.rect(x + 1, y + 1, CELL - 2, CELL - 2, TAIL)
+                    c.rect(x + 1, y + 1, CELL - 2, rh - 2, TAIL)
                     continue
-                h = max(3, int((CELL - 2) * min(127, vel) / 127.0))
-                c.rect(x + 1, y + CELL - 1 - h, CELL - 2, h, WHITE)
+                h = max(3 if not small else 2, int((rh - 2) * min(127, vel) / 127.0))
+                c.rect(x + 1, y + rh - 1 - h, CELL - 2, h, WHITE)
+                if small:
+                    continue                                            # (no room for the chance and the ratchet)
                 if chance:
                     from sequencer import CHANCES
                     c.text_px(x + 2, y + 9, CHANCES[chance], BLACK if h >= 15 else DIM, 8, 0)
                 for q in range(min(ratchet, 7) if ratchet > 1 else 0):
-                    c.rect(x + 2 + q * 3, y + CELL + 1, 2, 2, WHITE)
+                    c.rect(x + 2 + q * 3, y + rh + 1, 2, 2, WHITE)
         # the cursor
         if here and r.col >= 0 and first <= r.col < first + COLS:
             x = X0 + (r.col - first) * PITCH
             s, n = note_at(row, r.col)
             if carry is not None:
-                inner = CELL - 4
+                inner = rh - 4
                 h = max(2, int(inner * min(127, _carried_vel(st, carry)) / 127.0))
-                c.rect(x - 1, y - 1, CELL + 2, CELL + 2, WHITE)            # (the lifted note: white edge, black gap, then its fill)
-                c.rect(x + 1, y + 1, CELL - 2, CELL - 2, BLACK)
-                c.rect(x + 2, y + 2 + inner - h, inner, h, WHITE)
+                c.rect(x - 1, y - 1, CELL + 2, rh + 2, WHITE)              # (the lifted note: white edge, black gap, then its fill)
+                c.rect(x + 1, y + 1, CELL - 2, rh - 2, BLACK)
+                c.rect(x + 2, y + 2 + inner - h, CELL - 4, h, WHITE)
             else:
                 if n is None and r.col < row["len"]:
-                    gh = max(2, int((CELL - 2) * vel_new / 127.0))
-                    c.rect(x + 1, y + CELL - 1 - gh, CELL - 2, gh, GHOST)  # (what a new note would be)
-                c.frame(x - 1, y - 1, CELL + 2, CELL + 2, WHITE)
-                c.frame(x, y, CELL, CELL, BLACK if n is not None else WHITE)    # (on a note: a black gap between the ring and the fill)
+                    gh = max(2, int((rh - 2) * vel_new / 127.0))
+                    c.rect(x + 1, y + rh - 1 - gh, CELL - 2, gh, GHOST)    # (what a new note would be)
+                c.frame(x - 1, y - 1, CELL + 2, rh + 2, WHITE)
+                c.frame(x, y, CELL, rh, BLACK if n is not None else WHITE)      # (on a note: a black gap between the ring and the fill)
     # where the window is, along the bottom
     c.rect(X0, 232, COLS * PITCH - 2, 2, (50, 50, 50))
     if longest > COLS:

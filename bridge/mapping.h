@@ -71,6 +71,7 @@ static volatile int page_song_n = 8;        /* on the song page: how many instru
 static volatile int page_song;              /* the song page (W): SEQ goes to the instrument's sequencer (CC 101) */
 static volatile int page_extra;             /* CATCH's sound page (page mode letter c): in KNOB FX pads 15 and 16 are two more knobs (INPUT, BACKING): CC 125/126 touch, 98/99 turn */
 static volatile int page_sound;             /* the instrument's sound / parameter page that has a sequencer: SEQ goes to it (as B1 does) */
+static volatile int page_roll;              /* the roll sequencer (page mode L): SEQ is CC 100 (Console: half height rows and back) */
 static volatile int page_nostep;            /* a page with no steps (the sound page): SEQ does nothing there and step mode / step settings don't apply (written by the screen thread) */
 static volatile int page_param;             /* a step is selected on the sequencer page (written by the screen thread): the pads are its settings, as with param_mode */
 static volatile int page_linear;            /* a synth is the instrument (second letter "y" in /tmp/console-pagemode): the note pads are Move pads 1-16 (bank: 17-32) in order, so the scale runs on up the rows instead of skipping the Move's right half */
@@ -360,6 +361,7 @@ static void mpc_button_event(int note, int down)
     }
     if (note == MPC_SEQ && page_song && !shift_held) { if (down) { send3(0xBF, 101, 127); send3(0xBF, 101, 0); } return; }
     if (note == MPC_SEQ && page_sound && !shift_held) { send3(0xBF, 43, down ? 127 : 0); return; }   /* the sound page: SEQ = its sequencer (B1) */
+    if (note == MPC_SEQ && page_roll) { if (down && !shift_held) { send3(0xBF, 100, 127); send3(0xBF, 100, 0); } return; }
     if (note == MPC_SEQ && page_nostep) return;                       /* a page with no steps: SEQ does nothing (and nothing carries over to the next page) */
     if (note == MPC_SEQ && page_param && !shift_held) {                  /* steps selected: SEQ = done with them (a tap on any step, as Console has it) */
         if (down) { send3(0x9F, 16, 100); send3(0x8F, 16, 0); }
