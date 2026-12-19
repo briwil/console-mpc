@@ -17,6 +17,7 @@ Controls (all handled in stepentry.py's cc, which calls handle() first):
     a pad                   plays, and lays its note at the cursor's step (the cursor goes to its row); on a note it takes it off when
                             let go. Hold a pad and turn the wheel: the note gets longer / shorter (synths). The pads are lit where the
                             cursor's step has a note
+    the fader               up: the cursor goes up the rows by as far as the fader moved (down: nothing). Shift + fader: down only
     BACK                    puts a carried note back
 Edits are the same ones the Brick's roll makes (brick/roll.py), on Console's own sequencer.
 """
@@ -32,7 +33,9 @@ NEW_VEL = 127
 MAX_STEPS = 64
 WHEEL, PUSH, BACK, ERASE = 14, 3, 51, 119
 K1_ABS, K2_ABS, K3_ABS = 115, 116, 117
-K_CLICKS = (71, 72, 73)
+K_CLICKS = (71, 72, 73, 78)          # (78: the fader's clicks)
+FADER_ABS = 122
+FADER_PER_ROW = 8                     # fader travel (of 127) for one row
 
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 YELLOW = (232, 185, 35)
@@ -54,6 +57,8 @@ class Roll:
         self.push_down = None         # when the push went down (None: not down)
         self.push_turned = False      # the wheel turned while it was down (so it was not a click)
         self.vel = {}                 # instrument slot -> the velocity new notes get
+        self.fader = None             # the fader's last position
+        self.fader_acc = 0.0          # travel not yet worth a row
         self.pads = {}                # pad -> {rid, step, new, turned} for the pads held down
 
 
@@ -415,10 +420,30 @@ def pot(T, r, field, val):
         set_note(T, st["synth"], row["id"], s, field, v)
 
 
+def fader(T, r, shift, val):
+    """The fader has end stops, so it moves the cursor by how far it is moved: up moves it up the rows (down does nothing); with Shift
+    it is the other way round."""
+    last, r.fader = r.fader, int(val)
+    if last is None:
+        return
+    d = int(val) - last
+    way = d if not shift else -d
+    if way <= 0:
+        r.fader_acc = 0.0                                        # (the other way: nothing, and the travel so far is dropped)
+        return
+    r.fader_acc += way
+    n = int(r.fader_acc // FADER_PER_ROW)
+    if n:
+        r.fader_acc -= n * FADER_PER_ROW
+        st = state(T)
+        for _ in range(n):
+            turn(T, r, True, 1 if shift else -1, st)             # (Shift + wheel's move: 1 = down, -1 = up)
+
+
 def handle(board, num, val):
     """Called first by stepentry's cc. True when the roll took the message."""
     T = board.T
-    if num not in (WHEEL, PUSH, ERASE, BACK, K1_ABS, K2_ABS, K3_ABS) + K_CLICKS or not active(T):
+    if num not in (WHEEL, PUSH, ERASE, BACK, K1_ABS, K2_ABS, K3_ABS, FADER_ABS) + K_CLICKS or not active(T):
         return False
     r = roll(T)
     if num == WHEEL:
@@ -446,6 +471,9 @@ def handle(board, num, val):
             r.carry = None                                        # (the note stays where it was)
             return True
         return False
+    if num == FADER_ABS:
+        fader(T, r, board.shift, val)
+        return True
     if num in K_CLICKS:
         return True                                               # (the pots' clicks: their positions are used)
     pot(T, r, {K1_ABS: "vel", K2_ABS: "chance", K3_ABS: "ratchet"}[num], val)

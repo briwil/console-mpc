@@ -75,3 +75,12 @@ lights = rollpage.pad_lights(t3, [20] * 32)
 assert lights[2] == 127 and lights[3] != 127, "the pad with a note at the cursor is lit"
 r3.col = 9; assert rollpage.pad_lights(t3, [20] * 32)[2] != 127
 print("pads ok")
+
+# ---- the fader
+r3.row = 72; r3.fader = None
+rollpage.fader(t3, r3, False, 10)                            # (the first position only is noted)
+rollpage.fader(t3, r3, False, 26); assert r3.row > 72, "fader up: the cursor goes up (a higher note)"
+top = r3.row; rollpage.fader(t3, r3, False, 0); assert r3.row == top, "fader down: nothing"
+rollpage.fader(t3, r3, True, 16); assert r3.row == top, "shift, fader up: nothing"
+rollpage.fader(t3, r3, True, 0); assert r3.row < top, "shift, fader down: the cursor goes down (a lower note)"
+print("fader ok")
