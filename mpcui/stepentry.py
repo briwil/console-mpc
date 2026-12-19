@@ -711,6 +711,13 @@ def install(MoveBoard, pad_velocity=None):
         except Exception:                                                       # noqa: BLE001
             import traceback
             print("roll:", traceback.format_exc(), flush=True)
+        try:
+            import autoroll
+            if autoroll.handle(self, num, val):                                 # the automation page is a roll too (autoroll.py)
+                return
+        except Exception:                                                       # noqa: BLE001
+            import traceback
+            print("autoroll:", traceback.format_exc(), flush=True)
         if num == ERASE and not self.shift and (in_seq(T) or getattr(self, "_erase_seq", False)):
             self._erase_seq = bool(val)                                         # (its release is swallowed too)
             if val:
