@@ -614,7 +614,7 @@ static uint8_t nbuf[8 + 320 * 240 * 3];
 
 static int was_native;
 
-/* /tmp/console-pagemode: one letter from Console (and a second, y, while the instrument is a synth): T = the tape page (the pads are the step buttons there), P = steps selected, N = a page with no steps (SEQ does nothing), anything else = not */
+/* /tmp/console-pagemode: one letter from Console (and a second, y, while the instrument is a synth): T = the tape page (the pads are the step buttons there), P = steps selected, N = a page with no steps (SEQ does nothing), L = the roll sequencer (like N, but Undo / Redo and the metronome work), anything else = not */
 static void pagemode_poll(void)
 {
     {   /* /tmp/console-input: "u" = the inputs are USB (mpcui/inputsrc.py) */
@@ -643,7 +643,7 @@ static void pagemode_poll(void)
             i += 2;
         }
     }
-    if (n >= 1) { page_tape = (ch == 'T' || ch == 'A' || ch == 'W'); page_song = (ch == 'W'); page_song_n = (ch == 'W' && n >= 2 && two[1] >= '0' && two[1] <= '9') ? two[1] - '0' : 8; page_tapeonly = (ch == 'A'); page_param = (ch == 'P'); page_nostep = (ch == 'N' || ch == 'Q' || ch == 'R'); page_sound = (ch == 'Q' || ch == 'R'); page_retrig = (ch == 'Q' || ch == 'P'); page_seq = (ch == 'S' || ch == 'P' || ch == 'U' || ch == 'B' || ch == 'V'); page_padsn = (ch == 'X') ? 5 : (ch == 'Z') ? 4 : 0; page_popn = (ch == 'U') ? 7 : (ch == 'B') ? 3 : page_padsn ? page_padsn : knobs_n; page_arp = (ch == 'U' || ch == 'B' || page_padsn > 0); page_k1 = (ch == 'Q'); page_popmask = knobs_mask; }
+    if (n >= 1) { page_tape = (ch == 'T' || ch == 'A' || ch == 'W'); page_song = (ch == 'W'); page_song_n = (ch == 'W' && n >= 2 && two[1] >= '0' && two[1] <= '9') ? two[1] - '0' : 8; page_tapeonly = (ch == 'A'); page_param = (ch == 'P'); page_nostep = (ch == 'N' || ch == 'Q' || ch == 'R' || ch == 'L'); page_sound = (ch == 'Q' || ch == 'R'); page_retrig = (ch == 'Q' || ch == 'P'); page_seq = (ch == 'S' || ch == 'P' || ch == 'U' || ch == 'B' || ch == 'V' || ch == 'L'); page_padsn = (ch == 'X') ? 5 : (ch == 'Z') ? 4 : 0; page_popn = (ch == 'U') ? 7 : (ch == 'B') ? 3 : page_padsn ? page_padsn : knobs_n; page_arp = (ch == 'U' || ch == 'B' || page_padsn > 0); page_k1 = (ch == 'Q'); page_popmask = knobs_mask; }
 }
 
 /* ---- the metronome: /tmp/console-metro = "on volume bpm*100 beats-per-bar t0_ns" (Console writes it while recording; t0 = a bar's start on CLOCK_MONOTONIC) ---- */

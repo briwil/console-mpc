@@ -48,3 +48,30 @@ before = ns.pattern.lane_length(62)
 rollpage.lane_len(t2, True, 62, -2); assert ns.pattern.lane_length(62) == before - 2
 rollpage.remove(t2, True, 62, 8); assert ns.note(8, 62) is None
 print("synth ops ok")
+
+# ---- the pads (a synth on the real NoteSequencer)
+class Msyn:
+    def pad_note(self, p): return 60 + p
+class Board:
+    shift = False
+rollpage.active = lambda T: True
+rollpage.state_orig = rollpage.state
+ns = notes.NoteSequencer(); e3 = Eng(ns); e3.slot = 0; e3.drums = None
+t3 = T(); t3.engine = e3; t3.msyn = Msyn(); t3.synth_shown = lambda: True
+b = Board(); b.T = t3
+r3 = rollpage.roll(t3); r3.col = 4
+ns.root = 0
+rollpage.pad(b, 2, 100)                                      # an empty pad: the note goes down at the cursor's step
+assert ns.note(4, 62) is not None and r3.row == 62, "pad lays a note"
+rollpage.turn(t3, r3, False, 1); rollpage.turn(t3, r3, False, 1)   # held + wheel: longer
+assert ns.note(4, 62).length == 3, ns.note(4, 62).length
+rollpage.pad(b, 2, 0); assert ns.note(4, 62) is not None, "letting go of a new note keeps it"
+rollpage.pad(b, 2, 100); rollpage.pad(b, 2, 0)               # a tap on the note
+assert ns.note(4, 62) is None, "a tap on a note takes it off"
+rollpage.pad(b, 2, 100); rollpage.pad(b, 2, 0); assert ns.note(4, 62) is not None
+rollpage.pad(b, 2, 100); rollpage.turn(t3, r3, False, 1); rollpage.pad(b, 2, 0)   # hold an existing note and stretch it
+assert ns.note(4, 62) is not None and ns.note(4, 62).length == 2, "stretching an old note keeps it"
+lights = rollpage.pad_lights(t3, [20] * 32)
+assert lights[2] == 127 and lights[3] != 127, "the pad with a note at the cursor is lit"
+r3.col = 9; assert rollpage.pad_lights(t3, [20] * 32)[2] != 127
+print("pads ok")

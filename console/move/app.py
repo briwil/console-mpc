@@ -543,6 +543,12 @@ class Lights:
                         k = r * 4 + c - 4
                         root = e.drums.pad_is_root(k) if hasattr(e.drums, "pad_is_root") else k % 12 == 0
                         out[p] = WHITE if root else NOTE_COLOURS[k]
+        try:
+            import rollpage
+            if rollpage.active(T) and not board.shift and not T.punch.active() and not any(k for k in (getattr(T, "arp_pop", 0), getattr(T, "pads_pop", 0))):
+                out = rollpage.pad_lights(T, out)           # the roll: a pad is lit where the cursor's step has that note
+        except Exception:                                    # noqa: BLE001
+            pass
         if not HELLO.get("done"):
             h = hello_frame(time.monotonic())                # start-up: HELLO slides down the pads first
             if h is None:

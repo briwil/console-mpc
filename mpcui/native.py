@@ -459,9 +459,9 @@ _synth = False            # the instrument shown is a synth (set every frame by 
 def set_mode(ch):
     """Tells the bridge which page is up: "A" = the tape recorder page (its own buttons), "T" = the tape-style pages (instruments, song, mixer: the pads are the step buttons), "O" = anything else."""
     global _mode
-    if ch in ("Q", "R", "N", "P", "S") and _arp_pop_up():
+    if ch in ("Q", "R", "N", "P", "S", "L") and _arp_pop_up():
         ch = "B" if _popT.mlfo.arp_second() else "U"          # B: ARP 2 (three settings: GLIDE, BEND, SEQUENCER). The ARP pop-up: KNOB FX on by itself, SEQ = the pads are its 16 steps, pads 9-16 play (bridge/mapping.h)
-    elif ch in ("Q", "R", "N", "P", "S") and _pads_pop_up():
+    elif ch in ("Q", "R", "N", "P", "S", "L") and _pads_pop_up():
         ch = "X" if _popT.mlfo.has_arp() else "Z"     # the PADS pop-up: KNOB FX on by itself, only pads 1-5 (a drum machine: 1-4, SEQUENCER the 4th) are its settings, pads 9-16 play (bridge/mapping.h)
     ch = ch + ("y" if _synth else "")        # y: the instrument is a synth (the bridge lays the note pads out in order)
     global _pad_extra
@@ -469,10 +469,10 @@ def set_mode(ch):
         ch += "c"                            # c: pads 15 and 16 are knobs too (bridge/mapping.h)
     _pad_extra = False
     global _pad_n
-    if ch[0] in "QRNOST" and isinstance(_pad_n, int) and 0 <= _pad_n < 8:
+    if ch[0] in "QRNOSTL" and isinstance(_pad_n, int) and 0 <= _pad_n < 8:
         ch += "n%d" % _pad_n                 # n<k>: only k pads are knobs in KNOB FX (the page has k settings); the others stay dark
     global _pad_mask
-    if ch[0] in "QRNOST" and isinstance(_pad_mask, int) and 0 <= _pad_mask < 255:
+    if ch[0] in "QRNOSTL" and isinstance(_pad_mask, int) and 0 <= _pad_mask < 255:
         ch += "m%02x" % _pad_mask            # m<hex>: exactly these pads are knobs (bit 0 = pad 1)
     _pad_n = None
     _pad_mask = None
@@ -972,7 +972,7 @@ def install(pages):
                 if not rolled:
                     draw_synth_seq(T)
                 publish()
-                set_mode("S" if rolled else "P" if T.msyn.selected else "S")
+                set_mode("L" if rolled else "P" if T.msyn.selected else "S")
                 return
             if card is None and T.engine and on_seq_page(T, menu):
                 WIDE = "seq"
@@ -980,7 +980,7 @@ def install(pages):
                 if not rolled:
                     draw_seq(T)
                 publish()
-                set_mode("S" if rolled else "P" if T.mseq.selected else "S")
+                set_mode("L" if rolled else "P" if T.mseq.selected else "S")
                 return
         except Exception:
             import traceback

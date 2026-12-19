@@ -826,7 +826,13 @@ def install(MoveBoard, pad_velocity=None):
         orig_note(self, num, val)
 
     def pad(self, p, vel):
-        orig_pad(self, p, vel)                                   # the pads play and pick the drums; they never lay steps here
+        try:
+            import rollpage
+            rollpage.pad(self, p, vel)                           # the roll: a pad also lays / takes off its note at the cursor's step
+        except Exception:                                        # noqa: BLE001
+            import traceback
+            print("roll pad:", traceback.format_exc(), flush=True)
+        orig_pad(self, p, vel)                                   # the pads play and pick the drums
 
     MoveBoard.cc, MoveBoard.pad, MoveBoard.note = cc, pad, note
     try:                                                         # the arp / pads page opened from a sequencer: its icon again goes back there

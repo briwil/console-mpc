@@ -14,6 +14,9 @@ Controls (all handled in stepentry.py's cc, which calls handle() first):
     ERASE                   takes the note under the cursor off (or the one you are carrying)
     K1 / K2 / K3            the note under the cursor: velocity, chance, ratchet (pots: the position is the value). K1 also sets the
                             velocity the next notes you put down get, as long as that instrument stays loaded
+    a pad                   plays, and lays its note at the cursor's step (the cursor goes to its row); on a note it takes it off when
+                            let go. Hold a pad and turn the wheel: the note gets longer / shorter (synths). The pads are lit where the
+                            cursor's step has a note
     BACK                    puts a carried note back
 Edits are the same ones the Brick's roll makes (brick/roll.py), on Console's own sequencer.
 """
@@ -51,6 +54,7 @@ class Roll:
         self.push_down = None         # when the push went down (None: not down)
         self.push_turned = False      # the wheel turned while it was down (so it was not a click)
         self.vel = {}                 # instrument slot -> the velocity new notes get
+        self.pads = {}                # pad -> {rid, step, new, turned} for the pads held down
 
 
 def roll(T):
@@ -162,7 +166,7 @@ def new_vel(T, r):
     return r.vel.get(T.engine.slot, NEW_VEL)
 
 
-def place(T, r, synth, rid, step):
+def place(T, r, synth, rid, step, hear=True):
     import sequencer
     e = T.engine
     seq = e.seq
@@ -177,7 +181,8 @@ def place(T, r, synth, rid, step):
         st = seq.step(rid, step)
         st.vel, st.chance = vel, 0
         sequencer.forget_chance(st.comp)
-    _hear(T, synth, rid, vel)
+    if hear:
+        _hear(T, synth, rid, vel)
     e.seq_changed()
 
 
@@ -309,6 +314,17 @@ def turn(T, r, shift, way, st=None):
         return
     rows = st["rows"]
     row = rows[i]
+    if r.pads and not shift:
+        if st["synth"]:                                          # a pad held: its note gets longer / shorter
+            for ent in r.pads.values():
+                ent["turned"] = True
+                j = _find(st, ent["rid"])
+                if j is not None:
+                    s, n = note_at(rows[j], ent["step"])
+                    if n is not None:
+                        ent["step"] = s
+                        set_note(T, True, ent["rid"], s, "length", n[0] + way)
+            return
     if r.push_down is not None:
         r.push_turned = True
         if st["synth"] and r.col >= 0:
@@ -434,6 +450,93 @@ def handle(board, num, val):
         return True                                               # (the pots' clicks: their positions are used)
     pot(T, r, {K1_ABS: "vel", K2_ABS: "chance", K3_ABS: "ratchet"}[num], val)
     return True
+
+
+# ------------------------------------------------------------------ the pads
+
+def pad_row(T, p):
+    """The row id (a drum's lane, or a synth note's pitch) of pad p, or None for a pad that is neither."""
+    try:
+        if T.synth_shown():
+            return int(T.msyn.pad_note(p))
+        r, c = divmod(p, 8)
+        if c >= 4:
+            return None
+        lane = r * 4 + c
+        return lane if lane < T.engine.drums.lanes else None
+    except Exception:                                           # noqa: BLE001
+        return None
+
+
+def pad(board, p, vel):
+    """A pad went down / up (stepentry's pad calls this, then the pad plays as usual)."""
+    T = board.T
+    if not active(T):
+        return
+    r = roll(T)
+    if not vel:
+        ent = r.pads.pop(p, None)
+        if ent and not ent["new"] and not ent["turned"]:
+            remove(T, T.synth_shown(), ent["rid"], ent["step"])      # a tap on a note takes it off
+        return
+    if board.shift or r.pads.get(p) is not None:
+        return
+    try:
+        import movesynth
+        if movesynth.live_on(T, T.engine):
+            return                                              # recording live: the pad's own recording is the note
+    except Exception:                                           # noqa: BLE001
+        pass
+    rid = pad_row(T, p)
+    if rid is None:
+        return
+    st = state(T)
+    j = _find(st, rid)
+    if j is None:
+        return
+    row = st["rows"][j]
+    r.row = rid
+    if not st["synth"]:
+        try:
+            T.seqp.lane = rid
+            T.drum_voice = T.seqp.voice()
+        except Exception:                                       # noqa: BLE001
+            pass
+    if r.col < 0:
+        r.col = 0
+    if r.col >= row["len"]:
+        r.col = max(0, row["len"] - 1)
+    s, n = note_at(row, r.col)
+    if n is None:
+        place(T, r, st["synth"], rid, r.col, hear=False)
+        r.pads[p] = {"rid": rid, "step": r.col, "new": True, "turned": False}
+    else:
+        r.pads[p] = {"rid": rid, "step": s, "new": False, "turned": False}
+
+
+def pad_lights(T, out):
+    """out: the 32 pad lights as they were. The pads whose note is on the cursor's step are lit bright; the cursor's row, yellow."""
+    r = roll(T)
+    st = state(T)
+    i = _fix(T, r, st)
+    if i is None or r.col < 0:
+        return out
+    rows = {x["id"]: x for x in st["rows"]}
+    out = list(out)
+    for p in range(32):
+        rid = pad_row(T, p)
+        if rid is None or rid not in rows:
+            continue
+        s, n = note_at(rows[rid], r.col)
+        if n is not None:
+            out[p] = 127
+        elif rid == r.row:
+            out[p] = 7
+        elif st["synth"]:
+            out[p] = 45 if rid % 12 == T.engine.seq.root else 20
+        else:
+            out[p] = 20
+    return out
 
 
 # ------------------------------------------------------------------ drawing
