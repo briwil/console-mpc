@@ -9,7 +9,7 @@ Controls (all handled in stepentry.py's cc, which calls handle() first):
     Shift + the wheel       the cursor up / down the rows
     push the wheel          on an empty step: a note goes down (with the last velocity you set). On a note: it is picked up and moves
                             with the cursor; pushed again it is put down there (on the note it came from: it stays). On the - / +: the
-                            row gets one step shorter / longer (with Shift: every row of the same length, 16 steps)
+                            row gets one step shorter / longer (with Shift: every row nobody has changed by hand, 16 steps)
     hold the push + wheel   the note's length (synths)
     ERASE                   takes the note under the cursor off (or the one you are carrying)
     K1 / K2 / K3            the note under the cursor: velocity, chance, ratchet (pots: the position is the value). K1 also sets the
@@ -255,32 +255,37 @@ def lane_len(T, synth, rid, d):
     if synth:
         seq.change_lane_length(rid, d)
     else:
+        _manual(e, seq).add(rid)                                # (by hand: Shift + push leaves it alone)
         seq.change_lane(rid, "length", d)
     e.seq_changed()
 
 
+def _manual(e, seq):
+    """The drum lanes whose length was set by hand in this pattern (they are left out of Shift + push). Kept in memory: a pattern just opened
+    has the lanes that are not as long as most of them counted as by hand."""
+    import sequencer
+    sets = seq.__dict__.setdefault("_roll_manual", {})
+    got = sets.get(seq.current)
+    if got is None:
+        n = getattr(getattr(e, "drums", None), "lanes", None) or sequencer.LANES
+        lens = {i: seq.lane(i).length for i in range(n)}
+        common = max(set(lens.values()), key=lambda v: (list(lens.values()).count(v), v)) if lens else 0
+        got = sets[seq.current] = {i for i, v in lens.items() if v != common}
+    return got
+
+
 def group_len(T, synth, st, rid, d):
-    """Shift + push on a - or +: every row that is as long as this one (the ones nobody has lengthened or shortened by hand) gets d
-    steps more or fewer (16). The rows with a length of their own stay. One undo step."""
+    """Shift + push on a - or +: every row whose length was never set by hand gets d steps more or fewer (16). One undo step."""
     e = T.engine
     seq = e.seq
-    me = next((x for x in st["rows"] if x["id"] == rid), None)
-    if me is None:
-        return
-    size = me["len"]
+    manual = None if synth else _manual(e, seq)
     seq.snapshot()
     _resized[0], _resized[1] = 0.0, None                        # (the next one - or + on its own is a new undo step)
     if synth:
-        own = seq.pattern.lane_len
-        if rid not in own:                                      # the rows that follow the pattern: its own length
-            seq.change_track("length", d)
-        else:                                                   # a row with a length of its own: the rows that have the same one
-            for x in st["rows"]:
-                if x["id"] in own and x["len"] == size:
-                    seq.change_lane_length(x["id"], d)
+        seq.change_track("length", d)                           # (the rows with a length of their own keep it: it is theirs, not the pattern's)
     else:
         for x in st["rows"]:
-            if x["len"] == size:
+            if x["id"] not in manual:
                 seq.change_lane(x["id"], "length", d)
     e.seq_changed()
 
@@ -387,7 +392,7 @@ def turn(T, r, shift, way, st=None):
 
 
 def click(T, r, shift=False):
-    """The wheel was pushed and let go without turning. With Shift on a - or +: every row of the same length, 16 steps (group_len)."""
+    """The wheel was pushed and let go without turning. With Shift on a - or +: every row not changed by hand, 16 steps (group_len)."""
     st = state(T)
     i = _fix(T, r, st)
     if i is None:

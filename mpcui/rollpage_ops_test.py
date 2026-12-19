@@ -92,22 +92,25 @@ assert rollpage.octave(b, 104, 127) and t3.octave == 1 and rollpage.octave(b, 56
 rollpage.octave(b, 56, 0); assert t3.octave == -1, "let go: nothing"
 print("octave ok")
 
-# ---- Shift + push on a - or +: every row of the same length, 16 steps
+# ---- Shift + push on a - or +: every row nobody changed by hand, 16 steps
 seqd = sequencer.Sequencer(); ed = Eng(seqd); ed.slot = 0
 td = T(); td.engine = ed; td.synth_shown = lambda: False
-seqd.change_lane(2, "length", 4)                                    # lane 2 has a length of its own (20)
-lens = [seqd.lane(i).length for i in range(8)]
-st = {"rows": [{"id": i, "len": seqd.lane(i).length} for i in range(8)]}
-rollpage.group_len(td, False, st, 0, 16)
-now = [seqd.lane(i).length for i in range(8)]
-assert now[2] == lens[2] and all(now[i] == lens[i] + 16 for i in range(8) if i != 2), (lens, now)
-rollpage.group_len(td, False, {"rows": [{"id": i, "len": seqd.lane(i).length} for i in range(8)]}, 0, -16)
-assert [seqd.lane(i).length for i in range(8)] == lens, "and back"
+def rows_of(q): return {"rows": [{"id": i, "len": q.lane(i).length} for i in range(8)]}
+td.engine.drums = types.SimpleNamespace(lanes=8)
+rollpage.lane_len(td, False, 2, 4)                                  # lane 2: by hand, now 20 steps
+seqd.change_lane(5, "length", -10)                                  # (a lane 6 steps shorter, but not touched through the roll)
+base = {i: seqd.lane(i).length for i in range(8)}
+rollpage.group_len(td, False, rows_of(seqd), 0, 16)
+now = {i: seqd.lane(i).length for i in range(8)}
+assert now[2] == base[2] and now[0] == base[0] + 16 and now[1] == base[1] + 16, (base, now)
+rollpage.group_len(td, False, rows_of(seqd), 0, -16)
+assert {i: seqd.lane(i).length for i in range(8)} == base, "and back"
+# a lane that has the same length as another one by hand is not pulled along
+seqd.change_lane(6, "length", 4)                                    # lane 6 = 20 by hand, same as lane 2 -- both stay out
 nsd = notes.NoteSequencer(); en = Eng(nsd); en.slot = 0
 tn = T(); tn.engine = en; tn.synth_shown = lambda: True
 nsd.change_lane_length(62, 8)                                        # pitch 62 has its own length
-base = nsd.pattern.length
-stn = {"rows": [{"id": q, "len": nsd.pattern.lane_length(q)} for q in (60, 61, 62)]}
-rollpage.group_len(tn, True, stn, 60, 16)
-assert nsd.pattern.length == base + 16 and nsd.pattern.lane_length(62) == base + 8, "a synth: the pattern's length; the row with its own stays"
+b0 = nsd.pattern.length
+rollpage.group_len(tn, True, {"rows": []}, 62, 16)
+assert nsd.pattern.length == b0 + 16 and nsd.pattern.lane_length(62) == b0 + 8, "a synth: the pattern's length; the row with its own stays"
 print("group length ok")
