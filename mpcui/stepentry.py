@@ -655,6 +655,13 @@ def install(MoveBoard, pad_velocity=None):
                                                 SONGPAGE, GRIDNEXT, ERASE, WHEEL, K1_ABS, PUSH):
             return                                                              # (the pop-up: only the ARP's own controls work)
         try:
+            import trimx
+            if trimx.handle(self, num, val):                                    # the Sampler's TRIM page: push = save the trim over the file (asks first)
+                return
+        except Exception:                                                       # noqa: BLE001
+            import traceback
+            print("trim:", traceback.format_exc(), flush=True)
+        try:
             import pickerx
             if pickerx.handle(self, num, val):                                  # the sample list: Shift + wheel = by letter, ERASE = delete a file
                 return

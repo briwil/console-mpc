@@ -243,6 +243,38 @@ def _small_wave(d, voice):
     return under
 
 
+TRIM_BOX = (WAVE_X0, 100, WAVE_W, WAVE_H)                           # the Sampler's TRIM page: the sample, with the IN and OUT lines (behind the knobs)
+
+
+def _trim_view(d, voice, params, active):
+    """A drawing function for the Sampler's TRIM page (samplerx.py: ATTACK, IN, OUT, NORMALIZE): the sample's waveform, the part that plays
+    bright, the IN and OUT lines (the one being turned is thick). None when the drum has no sample (or it can't be read yet)."""
+    try:
+        path = d.wave_path(voice)
+        x0, y0, w, h = TRIM_BOX
+        m = _wave_mask(path) if path else None
+        a, b = int(d.get_param(params[1])), int(d.get_param(params[2]))
+    except Exception:                                               # noqa: BLE001
+        return None
+    if m is None:
+        return None
+    lo = int(round(a / 127.0 * (w - 1)))
+    hi = w - 1 if b >= 127 else int(round(b / 127.0 * (w - 1)))
+    if hi - lo < 2:
+        lo, hi = 0, w - 1                                           # (IN after OUT: the whole sample plays, as the Sampler has it)
+
+    def under(c):
+        cols = np.arange(w)
+        inside = ((cols >= lo) & (cols <= hi))[None, :]
+        area = c.px[y0:y0 + h, x0:x0 + w]
+        area[m & ~inside] = colour.GREENS[1]
+        area[m & inside] = colour.GREENS[4]
+        for k, x in ((1, lo), (2, hi)):                             # (k: the knob / setting's place on the page)
+            thick = 2 if active == k else 0
+            area[:, max(0, x - thick // 2):x + 1 + thick // 2 + (thick % 2)] = WHITE
+    return under
+
+
 CATCH_BOX = (8, 70, 276, 76)                                        # CATCH: the pad's take, its trim and its envelope (above the settings)
 
 
@@ -566,6 +598,8 @@ def draw(T, nat):
         except Exception:                                          # noqa: BLE001
             import traceback
             print("envelope page:", traceback.format_exc(), flush=True)
+    if str(page_name) == "TRIM" and hasattr(d, "wave_path") and len(params) >= 3:      # the Sampler's trim page: the waveform with IN and OUT
+        under = _trim_view(d, voice, params, active)
     items, active = by_pad_rows(items, active)
     if under is None:
         under = _sample_wave(d, si) if (si is not None and T.drum_tab == 0) else None      # the sample's shape on the first page
