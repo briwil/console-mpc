@@ -269,8 +269,11 @@ def button(b, down):
     if down and b == A and page() == "mixer":
         ask("mute", slot=cursor["knob"])
         return
-    if down and b == Y and (roll.read() or auto.read()):
-        return                                # (not in the sequencer or automation: R3 is the menu there)
+    if down and b == Y and roll.read():
+        roll.zoom = not roll.zoom             # Y in the sequencer: the rows half as high (R3 is the menu there)
+        return
+    if down and b == Y and auto.read():
+        return                                # (not in the automation: R3 is the menu there)
     if down and b == Y:                       # elsewhere Y is the project menu, with or without Select
         plain(PROJECT)
         return
@@ -603,7 +606,7 @@ def changed():
     if wave.read():
         return ("wave", wave.text, wave.zone, shift)
     if roll.read():
-        return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"])
+        return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"], roll.zoom)
     if auto.read():
         return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure)
     if song.read():

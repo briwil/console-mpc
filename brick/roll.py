@@ -294,6 +294,20 @@ def move(T, synth, c):
     e.seq_changed()
 
 
+def _manual(e, seq):
+    """The drum rows whose length was set by hand in this pattern (Select + A on a - or + leaves them out). Kept in memory: a pattern
+    just opened has the rows that are not as long as most of them counted as by hand."""
+    import sequencer
+    sets = seq.__dict__.setdefault("_roll_manual", {})
+    got = sets.get(seq.current)
+    if got is None:
+        n = getattr(getattr(e, "drums", None), "lanes", None) or sequencer.LANES
+        lens = {i: seq.lane(i).length for i in range(n)}
+        common = max(set(lens.values()), key=lambda v: (list(lens.values()).count(v), v)) if lens else 0
+        got = sets[seq.current] = {i for i, v in lens.items() if v != common}
+    return got
+
+
 def command(T, c):
     e = T.engine
     seq = e.seq
@@ -343,8 +357,8 @@ def command(T, c):
     undo = c.get("undo", True)                   # (one undo step for a whole hold, not one per press)
     if op == "len":                              # a run of + / - presses is one undo step too: copying the pattern
         now, what = time.time(), (synth, e.slot, seq.current)      # for each one left the Brick seconds behind
-        undo = now - _resized[0] > 1.5 or what != _resized[1]
-        _resized[0], _resized[1] = now, what
+        undo = now - _resized[0] > 1.5 or what != _resized[1] or bool(c.get("all"))
+        _resized[0], _resized[1] = (0.0, None) if c.get("all") else (now, what)     # (Select + A: its own undo step)
     if undo:
         seq.snapshot()
     if op == "toggle":
@@ -381,18 +395,22 @@ def command(T, c):
                 sequencer.tidy_chance(n.chance, n.comp)
     elif op == "len":
         most = 64
-        if synth:
-            p = seq.pattern
-            n = max(1, min(most, p.lane_length(rid) + int(c["d"])))
-            if c.get("all"):                                 # every row to this row's new length
-                with seq.lock:
-                    p.length, p.lane_len = n, {}
+        if c.get("all"):                                     # Select + A: every row that was never set by hand, 16 steps more or fewer
+            d = int(c["d"])
+            if synth:
+                seq.change_track("length", d)                # (a row with a length of its own keeps it)
             else:
-                seq.change_lane_length(rid, int(c["d"]))
+                hand = _manual(e, seq)
+                for i in range(e.drums.lanes):
+                    if i not in hand:
+                        seq.change_lane(i, "length", d)
+        elif synth:
+            seq.change_lane_length(rid, int(c["d"]))
         else:
+            hand = _manual(e, seq)
+            hand.add(rid)                                    # (this row's length is its own from now on)
             n = max(1, min(most, seq.lane(rid).length + int(c["d"])))
-            for i in (range(e.drums.lanes) if c.get("all") else [rid]):
-                seq.change_lane(i, "length", n - seq.lane(i).length)
+            seq.change_lane(rid, "length", n - seq.lane(rid).length)
     else:
         return
     e.seq_changed()

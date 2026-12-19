@@ -55,11 +55,11 @@ def end_mark(screen, x, y, mark, cell):
     pygame.draw.rect(screen, PILL, (x - 1, y, mark - 4, cell), border_radius=(mark - 4) // 2)
 
 
-def ends(screen, font, x, y, cell, here):
-    """A row's - and +, half a step wide each (here: LESS or MORE when the cursor is on one)."""
+def ends(screen, font, x, y, cell, here, high=None):
+    """A row's - and +, half a step wide each (here: LESS or MORE when the cursor is on one). high: a row lower than a step is wide."""
     half = (cell - 6) // 2
     for n, (which, sign) in enumerate(((LESS, "-"), (MORE, "+"))):
-        box = pygame.Rect(x + n * (half + 6), y, half, cell)
+        box = pygame.Rect(x + n * (half + 6), y, half, high or cell)
         pygame.draw.rect(screen, PILL, box, border_radius=half // 3)
         img = font.render(sign, True, (0, 0, 0))
         screen.blit(img, img.get_rect(center=box.center))
@@ -75,6 +75,7 @@ class Roll:
         self.key = self.pattern = self.on_id = None
         self.fonts = None
         self.hold_a = self.hold_b = self.hold_x = None     # the note a held A, B or X is working on
+        self.zoom = False               # Y: the rows half as high, twice as many on the screen
         self.last_vel = {}              # per slot: the velocity last set with B + up / down (new notes start there)
 
     def read(self):
@@ -148,12 +149,12 @@ class Roll:
                 "most": min(later + [r["len"]]) - start, "used": False}
 
     def a_down(self, every):
-        """A: on - or +, the row one shorter or longer (every: all rows to that length). On an empty step, a note.
+        """A: on - or +, the row one shorter or longer (every: the rows never changed by hand, 16 steps). On an empty step, a note.
         On a note: held with left / right it changes length; let go without that and the note comes off."""
         r = self.s["rows"][self.row]
         pos = self.at()
         if pos >= LESS:
-            self.send("len", d=1 if pos == MORE else -1, all=every)
+            self.send("len", d=(16 if every else 1) * (1 if pos == MORE else -1), all=every)
         else:
             found = self.note_here()
             if found:
@@ -232,10 +233,10 @@ class Roll:
 
     def draw(self, screen):
         if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48)]
+            self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48, 34)]
         synth = self.s["kind"] == "synth"
         ROWS_, COLS_, TOP_, PITCH_, CELL_ = SMALL if synth else (ROWS, COLS, TOP, PITCH, CELL)
-        small, name, big, tiny, mid = self.fonts
+        small, name, big, tiny, mid, flat = self.fonts
         if synth:
             big = mid
         rows = self.s["rows"]
@@ -243,6 +244,12 @@ class Roll:
         long = max(r["len"] for r in rows)
         cols = COLS_ - 1                        # (the first place is for - and +)
         PITCH_, CELL_, mark = fit(LEFT, cols, PITCH_, CELL_)
+        low = self.zoom                         # Y: the boxes half as high, so twice as many rows fit
+        ROWS_ = ROWS_ * 2 if low else ROWS_
+        VP, CH = (PITCH_ // 2, CELL_ // 2) if low else (PITCH_, CELL_)      # a row's pitch and a box's height
+        rad, line = (6, 3) if low else (12, 4)
+        if low:
+            big = flat
         first_x = LEFT + PITCH_                 # where the steps begin
         here_step = rows[self.row]["len"] if pos >= LESS else pos
         off = max(0, min(here_step - cols // 2, long - cols))
@@ -264,9 +271,9 @@ class Roll:
             if p <= long:
                 text(small, str(p), WHITE if p % 4 == 1 else (150, 150, 150), (first_x + c * PITCH_ + CELL_ // 2, 16))
         for n_row, r in enumerate(rows[top:top + ROWS_]):
-            y = TOP_ + n_row * PITCH_
+            y = TOP_ + n_row * VP
             here = top + n_row == self.row
-            text(name, r["name"], WHITE if here else (150, 150, 150), left=(8, y + CELL_ // 2))
+            text(name, r["name"], WHITE if here else (150, 150, 150), left=(8, y + CH // 2))
             on = {int(s): v for s, v in r["notes"].items()}
             h = self.hold_a
             if h:
@@ -281,26 +288,26 @@ class Roll:
                             del on[s]
                     on[h["to"]] = [size, h["vel"], h["chance"], h.get("text", "")]
             tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
-            ends(screen, big, LEFT, y, CELL_, pos if here else None)
+            ends(screen, big, LEFT, y, CELL_, pos if here else None, CH)
             if 0 <= r["len"] - off <= cols:
-                end_mark(screen, first_x + (r["len"] - off) * PITCH_, y, mark, CELL_)
+                end_mark(screen, first_x + (r["len"] - off) * PITCH_, y, mark, CH)
             for c in range(cols):
                 p = off + c + 1
-                box = pygame.Rect(first_x + c * PITCH_, y, CELL_, CELL_)
+                box = pygame.Rect(first_x + c * PITCH_, y, CELL_, CH)
                 if p <= r["len"]:
                     step = p - 1
-                    pygame.draw.rect(screen, WHITE if step == r["at"] else (150, 150, 150), box, 2, border_radius=12)
+                    pygame.draw.rect(screen, WHITE if step == r["at"] else (150, 150, 150), box, 2, border_radius=rad)
                     n = on.get(step) or tails.get(step)
                     if n:                           # an outline, filled from the bottom as far as the velocity
                         colour = WHITE if step in on else (190, 190, 190)
-                        high = max(8, round(CELL_ * (n[1] or 127) / 127))
+                        high = max(4 if low else 8, round(CH * (n[1] or 127) / 127))
                         screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
-                        pygame.draw.rect(screen, colour, box, border_radius=12)
+                        pygame.draw.rect(screen, colour, box, border_radius=rad)
                         screen.set_clip(None)
-                        pygame.draw.rect(screen, colour, box, 4, border_radius=12)
+                        pygame.draw.rect(screen, colour, box, line, border_radius=rad)
                         if step == r["at"]:
-                            pygame.draw.rect(screen, (0, 0, 0), box.inflate(-CELL_ // 4, -CELL_ // 4), 5, border_radius=8)
-                        if step in on and n[2]:          # the chance, small and black, only when it isn't 100%
+                            pygame.draw.rect(screen, (0, 0, 0), box.inflate(-CELL_ // 4, -CH // 4), 3 if low else 5, border_radius=4 if low else 8)
+                        if step in on and n[2] and not low:          # the chance, small and black, only when it isn't 100%
                             font = tiny if synth else small
                             img = font.render(n[3], True, colour)         # in the note's colour where it isn't filled
                             tag = img.get_rect(center=box.center)
@@ -309,10 +316,10 @@ class Roll:
                             screen.blit(font.render(n[3], True, (0, 0, 0)), tag)
                             screen.set_clip(None)
                 if here and p == pos:
-                    pygame.draw.rect(screen, WHITE, box.inflate(*((8, 8) if synth else (12, 12))), 5 if synth else 6, border_radius=14 if synth else 18)
+                    pygame.draw.rect(screen, WHITE, box.inflate(*((8, 8) if synth or low else (12, 12))), 4 if low else 5 if synth else 6, border_radius=8 if low else 14 if synth else 18)
         wide = COLS_ * PITCH_ - (PITCH_ - CELL_)                       # the thin bar: the whole row, and the part on screen
         each = wide / long
-        bar = TOP_ + min(ROWS_, len(rows)) * PITCH_ + 14
+        bar = TOP_ + min(ROWS_, len(rows)) * VP + 14
         for p in range(long):
             pygame.draw.rect(screen, (150, 150, 150) if p < rows[self.row]["len"] else (45, 45, 45),
                              (LEFT + int(p * each), bar + 6, max(1, int(each) - 6), 6))
@@ -320,7 +327,7 @@ class Roll:
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, bar, int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
         for k, line in enumerate(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE" + ("   HOLD X + LEFT / RIGHT: LENGTH" if synth else ""),
                                   "HOLD B + UP / DOWN: VELOCITY   HOLD B + LEFT / RIGHT: CHANCE   SELECT + B: UNDO",
-                                  "SELECT + LEFT / RIGHT: PATTERN   SELECT + UP: COPY PATTERN   START: PLAY / STOP")):
+                                  "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY")):
             _words(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
 
 
