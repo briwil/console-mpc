@@ -75,6 +75,7 @@ class Roll:
         self.key = self.pattern = self.on_id = None
         self.fonts = None
         self.hold_a = self.hold_b = self.hold_x = None     # the note a held A, B or X is working on
+        self.last_vel = {}              # per slot: the velocity last set with B + up / down (new notes start there)
 
     def read(self):
         """True while the sequencer is the page up."""
@@ -158,8 +159,11 @@ class Roll:
             if found:
                 self.hold_a = dict(self.held(*found), take_off=True)
             else:
+                vel = self.last_vel.get(self.s["slot"], 127)
                 self.send("toggle", step=pos - 1)
-                self.hold_a = dict(self.held(pos - 1, [1, 127, 0, "100%"]), take_off=False)
+                if vel != 127:
+                    self.send("vel", step=pos - 1, to=vel)      # (a new note starts at the velocity last set in this slot)
+                self.hold_a = dict(self.held(pos - 1, [1, vel, 0, "100%"]), take_off=False)
 
     def a_up(self):
         h, self.hold_a = self.hold_a, None
@@ -217,6 +221,7 @@ class Roll:
         if y:
             h["vel"] = max(1, min(127, h["vel"] + 8 * y if h["vel"] < 127 or y > 0 else 120))
             self.edit(h, "vel", h["vel"])
+            self.last_vel[self.s["slot"]] = h["vel"]
         if x:
             h["chance"] = max(0, min(19, h["chance"] + x))
             self.edit(h, "chance", h["chance"])

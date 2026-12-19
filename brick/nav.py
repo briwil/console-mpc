@@ -253,7 +253,8 @@ def _without_settings(data):
 
 def keep_notes(cls):
     """Swapping a slot's instrument keeps what is in its sequencer: Console keeps patterns with the instrument, so the
-    new one started empty. Drums to drums and synth to synth (a drum pattern means nothing to a synth, or back: those
+    new one started empty. Only an instrument with no notes of its own takes them; one with notes keeps its own.
+    Drums to drums and synth to synth (a drum pattern means nothing to a synth, or back: those
     stay with their instrument and return with it)."""
     if getattr(cls, "_brick_notes", False):
         return
@@ -267,8 +268,8 @@ def keep_notes(cls):
             playing = self.seqs[old]
             notes = _without_settings(playing.to_json())
             mine = self.seqs.get(machine)
-            # one that already has these very notes (swapped back to it) keeps its own, step locks and all
-            if mine is None or _without_settings(mine.to_json())["patterns"] != notes["patterns"]:
+            # the slot's notes go only to an instrument with none of its own (one that has notes keeps them)
+            if mine is None or not _has_notes(mine):
                 mine = self._new_seq(machine, notes)
             mine.anchor = playing.anchor
             with self.lock:
