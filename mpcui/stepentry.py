@@ -654,6 +654,13 @@ def install(MoveBoard, pad_velocity=None):
         if (getattr(T, "arp_pop", 0) or getattr(T, "pads_pop", 0)) and num in (REDO, LOOPMARK, ARMSEL, TRIPLETS, METRO, INSTHOME, SETTINGSKEY, PROJECT,
                                                 SONGPAGE, GRIDNEXT, ERASE, WHEEL, K1_ABS, PUSH):
             return                                                              # (the pop-up: only the ARP's own controls work)
+        if num in (56, REDO) and self.shift:
+            try:
+                import rollpage
+                if rollpage.octave(self, num, val):                             # the roll: Shift + MINUS / PLUS = the pads' octave down / up
+                    return
+            except Exception:                                                   # noqa: BLE001
+                pass
         if swap_plus_minus(self, num, val, orig_cc):
             return
         if num in (REDO, LOOPMARK, ARMSEL, TRIPLETS, METRO):                    # the bridge's tape-page buttons (see bridge/mapping.h)

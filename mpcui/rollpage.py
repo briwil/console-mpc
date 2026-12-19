@@ -18,6 +18,7 @@ Controls (all handled in stepentry.py's cc, which calls handle() first):
                             let go. Hold a pad and turn the wheel: the note gets longer / shorter (synths). The pads are lit where the
                             cursor's step has a note
     the fader               up: the cursor goes up the rows by as far as the fader moved (down: nothing). Shift + fader: down only
+    Shift + MINUS / PLUS    the pads' octave down / up
     BACK                    puts a carried note back
 Edits are the same ones the Brick's roll makes (brick/roll.py), on Console's own sequencer.
 """
@@ -418,6 +419,20 @@ def pot(T, r, field, val):
     s, n = note_at(row, r.col)
     if n is not None:
         set_note(T, st["synth"], row["id"], s, field, v)
+
+
+def octave(board, num, val):
+    """Shift + MINUS (CC 56) / Shift + PLUS (CC 104): the pads' octave down / up. True when it was dealt with."""
+    T = board.T
+    if not active(T):
+        return False
+    if val:
+        T.octave = max(-4, min(4, getattr(T, "octave", 0) + (1 if num == 104 else -1)))
+        try:
+            T.say("OCTAVE %s" % ("%+d" % T.octave if T.octave else "0"), 2)
+        except Exception:                                       # noqa: BLE001
+            pass
+    return True
 
 
 def fader(T, r, shift, val):

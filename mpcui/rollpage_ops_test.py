@@ -84,3 +84,10 @@ top = r3.row; rollpage.fader(t3, r3, False, 0); assert r3.row == top, "fader dow
 rollpage.fader(t3, r3, True, 16); assert r3.row == top, "shift, fader up: nothing"
 rollpage.fader(t3, r3, True, 0); assert r3.row < top, "shift, fader down: the cursor goes down (a lower note)"
 print("fader ok")
+
+# ---- Shift + MINUS / PLUS = the pads' octave
+t3.say = lambda *a: None; t3.octave = 0
+b.shift = True
+assert rollpage.octave(b, 104, 127) and t3.octave == 1 and rollpage.octave(b, 56, 127) and rollpage.octave(b, 56, 127) and t3.octave == -1
+rollpage.octave(b, 56, 0); assert t3.octave == -1, "let go: nothing"
+print("octave ok")
