@@ -9,7 +9,11 @@ for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpa
   echo "getting $f"
   curl -fsSL --retry 2 --max-time 120 $RAW/$f -o $T/$f
 done
+# (shared code the Brick files lean on lives in Console's own pi-app folder: the update brings that one too)
+echo "getting autom.py"
+curl -fsSL --retry 2 --max-time 120 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/console/pi-app/autom.py -o $T/autom.py.new
 cp $T/*.py $T/*.sh $B/brick/
+cp $T/autom.py.new $B/pi-app/autom.py
 cp $T/jack_brick.so $B/brick/libjack_brick.so
 cp $T/libflacslice.so $B/brick/libflacslice.so
 if [ -d /userdata/roms/ports ]; then
