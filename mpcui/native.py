@@ -516,6 +516,25 @@ def draw_focus(T):
     tapepage.draw_focus(T, sys.modules[__name__])
 
 
+def draw_roll(T):
+    """The sequencer as a roll (rollpage.py). False if it could not be drawn: the old pages are used from then on."""
+    try:
+        import rollpage
+        if rollpage.DISABLED:
+            return False
+        rollpage.draw(T, sys.modules[__name__])
+        return True
+    except Exception:
+        import traceback
+        print("roll error (the old sequencer pages are used now):\n" + traceback.format_exc(), flush=True)
+        try:
+            import rollpage
+            rollpage.DISABLED = True
+        except Exception:
+            pass
+        return False
+
+
 def draw_seq(T):
     """The drum sequencer in the sound page's style: see soundpage.py."""
     import soundpage
@@ -949,15 +968,19 @@ def install(pages):
                     return
             if card is None and T.engine and on_synth_seq_page(T, menu):
                 WIDE = "seq"
-                draw_synth_seq(T)
+                rolled = draw_roll(T)
+                if not rolled:
+                    draw_synth_seq(T)
                 publish()
-                set_mode("P" if T.msyn.selected else "S")
+                set_mode("S" if rolled else "P" if T.msyn.selected else "S")
                 return
             if card is None and T.engine and on_seq_page(T, menu):
                 WIDE = "seq"
-                draw_seq(T)
+                rolled = draw_roll(T)
+                if not rolled:
+                    draw_seq(T)
                 publish()
-                set_mode("P" if T.mseq.selected else "S")
+                set_mode("S" if rolled else "P" if T.mseq.selected else "S")
                 return
         except Exception:
             import traceback

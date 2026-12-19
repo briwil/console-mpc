@@ -22,6 +22,12 @@ def length_page(T):
     if getattr(T, "arp_pop", 0) or getattr(T, "pads_pop", 0):
         return False
     try:
+        import rollpage
+        if rollpage.active(T):
+            return False                                    # (the roll: a row's length is its - and +, K1 is the velocity)
+    except Exception:                                       # noqa: BLE001
+        pass
+    try:
         mn = getattr(T, "_mpc_menu", None)
         if mn is not None and (mn.open or mn.kits.open):
             return False
@@ -677,6 +683,13 @@ def install(MoveBoard, pad_velocity=None):
             if val:
                 self.keys.put("FILE" if num == PROJECT else "SONG" if num == SONGPAGE else ("KNOB", 10, 1, False))
             return
+        try:
+            import rollpage
+            if rollpage.handle(self, num, val):                                 # the sequencer is a roll: wheel, push, ERASE, K1-K3 (rollpage.py)
+                return
+        except Exception:                                                       # noqa: BLE001
+            import traceback
+            print("roll:", traceback.format_exc(), flush=True)
         if num == ERASE and not self.shift and (in_seq(T) or getattr(self, "_erase_seq", False)):
             self._erase_seq = bool(val)                                         # (its release is swallowed too)
             if val:
