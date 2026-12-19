@@ -175,6 +175,11 @@ try:
     import sampler as _sampler_mod, samplerx
     samplerx.install(_sampler_mod)                       # each drum: ATTACK, IN and OUT (the TRIM page)
     try:
+        import console as _console_mod, envx
+        envx.install(_console_mod.Transport)             # an ENVELOPE page (attack / decay / sustain / release as a shape), last in an instrument's sound pages
+    except Exception as ex:                              # noqa: BLE001
+        print("the envelope page is off:", ex, flush=True)
+    try:
         import pickerx
         pickerx.install_trash()                          # _deleted folders are not listed (the sample list: ERASE moves a file there)
     except Exception as ex:                              # noqa: BLE001

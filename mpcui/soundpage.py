@@ -557,8 +557,18 @@ def draw(T, nat):
     focus = None                                                   # CATCH: START or END being turned (before the rows reorder `active`)
     if hasattr(d, "pad_view") and active is not None and active < len(params):
         focus = {"START": "start", "END": "end"}.get(str(d.label(params[active])).upper())
+    under = None
+    if str(page_name) == "ENVELOPE":                               # the instrument's attack / decay / sustain / release: the shape above the knobs (envx.py)
+        try:
+            import envx
+            items = envx.labels(d, params, items)
+            under = envx.shape(d, voice, params)
+        except Exception:                                          # noqa: BLE001
+            import traceback
+            print("envelope page:", traceback.format_exc(), flush=True)
     items, active = by_pad_rows(items, active)
-    under = _sample_wave(d, si) if (si is not None and T.drum_tab == 0) else None      # the sample's shape on the first page
+    if under is None:
+        under = _sample_wave(d, si) if (si is not None and T.drum_tab == 0) else None      # the sample's shape on the first page
     if hasattr(d, "pad_view") and T.drum_tab == 0:
         under = _catch_view(d, voice, focus)                       # CATCH: the take, its trim and its envelope; START / END turning: zoomed in on it
     if under is None and hasattr(d, "wave_path") and T.drum_tab == 0 and active is None:
