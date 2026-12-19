@@ -314,6 +314,21 @@ class Auto:
         except Exception:                                      # noqa: BLE001
             return 1.0
 
+    def between(self, key):
+        """A recorded lane with two points or more: {step: fraction} for the steps that are on the line between points."""
+        if not self.rec(key):
+            return {}
+        ln = self.rec_lane(key)
+        if not ln:
+            return {}
+        d = self.T.engine.drums
+        try:
+            line = autom.ramp({i: v for i, v in ln.steps.items() if i < ln.length}, ln.length)
+            return {i: max(0.0, min(1.0, float(d.fraction(key[1], int(round(v)))) if hasattr(d, "fraction") else v / 127.0))
+                    for i, v in enumerate(line) if v is not None and i not in ln.steps}
+        except Exception:                                      # noqa: BLE001
+            return {}
+
     def value_text(self, i, key):
         if self.rec(key):
             ln = self.rec_lane(key)
@@ -426,7 +441,8 @@ class Auto:
             self.seq.snapshot()
             with self.seq.lock:
                 ln = self.rec_lane(key)
-                ln.steps[i] = ln.steps[src_i]
+                line = autom.ramp({k: v for k, v in ln.steps.items() if k < ln.length}, ln.length)
+                ln.steps[i] = int(round(line[i])) if i < ln.length and line[i] is not None else ln.steps[src_i]    # (on the line: nothing changes)
             self._snapped = (i, key)
             self.T.engine.seq_changed()
             return True

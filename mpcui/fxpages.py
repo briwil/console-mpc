@@ -331,7 +331,7 @@ def on_presets_page(T, menu):
 
 # ------------------------------------------------------------------ steps (AUTOMATION, PUNCH FX)
 
-def _strip(c, first, length, on, at, held, dark, tails=(), long_=(), x0=8, pitch=19, wd=17, y=32, hh=40, bar_y=91, bar_x=8, bar_w=None, fracs=None):
+def _strip(c, first, length, on, at, held, dark, tails=(), long_=(), x0=8, pitch=19, wd=17, y=32, hh=40, bar_y=91, bar_x=8, bar_w=None, fracs=None, between=None):
     hl = set(held) if isinstance(held, (set, list, tuple)) else {held}
     for k in range(16):
         i = first + k
@@ -349,6 +349,9 @@ def _strip(c, first, length, on, at, held, dark, tails=(), long_=(), x0=8, pitch
                 c.rect(x + wd, y + hh // 2 - 2, 2, 8, G[5])
         elif i in tails:
             c.rect(x - 2, y + hh // 2 - 2, wd + 4, 8, G[3])
+        if between and i in between and i not in on:             # a step on the line between two points: a dim bar
+            bh = max(3, int(round(hh * between[i])))
+            c.rect(x, y + hh - bh, wd, bh, G[3])
         if i in hl:
             c.frame(x - 1, y - 1, wd + 2, hh + 2, WHITE)
         if at is not None and i == at:
@@ -442,7 +445,7 @@ def draw_auto(T, nat):
         hl.add(a.cur)
     _strip(c, a.page * 16, length, on, a.playing_step(), hl, lambda i: sequencer.dark(i, sequencer.TRIPLETS),
            x0=x0 + 10, pitch=18, wd=16, y=y0 + 40, hh=32, bar_y=y0 + 96, bar_x=x0 + 10, bar_w=w - 20,
-           fracs={i: a.fraction(i, key) for i in on})
+           fracs={i: a.fraction(i, key) for i in on}, between=a.between(key))
     targets = a.targets()
     value = str(a.value_text(targets[0], key)).upper() if targets else "-"
     if len(targets) > 1:

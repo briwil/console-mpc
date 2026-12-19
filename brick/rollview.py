@@ -512,6 +512,12 @@ class Auto:
                     back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
                     pygame.draw.rect(screen, back, box, border_radius=12)
                     v = r["steps"].get(str(step))
+                    line = r.get("between", {}).get(str(step))
+                    if line and not v:               # a step on the line between two points: a dim bar, no number
+                        fill = pygame.Rect(box.x, box.bottom - max(6, round(cell * line[0])), cell, max(6, round(cell * line[0])))
+                        screen.set_clip(fill)
+                        pygame.draw.rect(screen, TAIL, box, border_radius=12)
+                        screen.set_clip(None)
                     if v:                            # filled from the bottom as far as the value, which is written on it
                         high = max(8, round(cell * v[0]))
                         fill = pygame.Rect(box.x, box.bottom - high, cell, high)

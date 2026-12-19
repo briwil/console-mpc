@@ -137,7 +137,10 @@ def auto_state(T):
                 at = -1 if at is None else at
             steps = {i: [round(float(d.fraction(p, v)), 3), str(d.value_text(p, v))]
                      for i, v in ln.steps.items() if i < ln.length}
-            rows.append({"id": p, "name": name(p), "len": ln.length, "steps": steps, "at": at})
+            line = autom.ramp({i: v for i, v in ln.steps.items() if i < ln.length}, ln.length)      # the steps between two points
+            between = {i: [round(float(d.fraction(p, int(round(v)))), 3)] for i, v in enumerate(line)
+                       if v is not None and i not in ln.steps}
+            rows.append({"id": p, "name": name(p), "len": ln.length, "steps": steps, "between": between, "at": at})
         drum = 0 if synth else max(0, min(len(mine) - 1, T.seqp.lane))
         choices = [[p, name(p, drum)] for p in mine[drum] if p not in lanes]
     return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued,
@@ -182,9 +185,13 @@ def auto_command(T, c):
             i = int(c["step"])
             if op == "off":
                 ln.steps.pop(i, None)
-            elif op == "on":                            # the value of the step before it, else the setting as it is now
+            elif op == "on":                            # on the line between the points (nothing changes), else the step before it, else the setting
+                line = autom.ramp({k: v for k, v in ln.steps.items() if k < ln.length}, ln.length)
                 before = [k for k in ln.steps if k < i]
-                ln.steps[i] = ln.steps[max(before)] if before else int(d.get_param(p))
+                if i < ln.length and line[i] is not None:
+                    ln.steps[i] = int(round(line[i]))
+                else:
+                    ln.steps[i] = ln.steps[max(before)] if before else int(d.get_param(p))
             elif op == "turn" and i in ln.steps:
                 way = 1 if int(c["d"]) > 0 else -1
                 ln.steps[i] = int(d.stepped(p, ln.steps[i], way if knobgate.is_choice(d, p) else way * 8))

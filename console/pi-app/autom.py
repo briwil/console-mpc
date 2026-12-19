@@ -58,6 +58,23 @@ def record(seq, pattern, param, value, frame, fpb, length, rate):
 GLIDE_GAP = 128                        # frames between glide points at the closest (about 3 ms)
 
 
+def ramp(points, n):
+    """The line through a lane's points: points is {step: value}, n the lane's length. A list of n values: a point's own,
+    and each step between two points on the straight line between them (after the last point the line goes on to the
+    first one, round the loop). With fewer than two points the steps between are None."""
+    idx = sorted(i for i in points if 0 <= i < n)
+    out = [None] * n
+    for i in idx:
+        out[i] = float(points[i])
+    if len(idx) < 2:
+        return out
+    for a, b in zip(idx, idx[1:] + [idx[0] + n]):
+        va, vb = float(points[a]), float(points[b % n])
+        for j in range(a + 1, b):
+            out[j % n] = va + (vb - va) * (j - a) / (b - a)
+    return out
+
+
 class Glide(int):
     """A value on the way from one step's value to the next (a menu setting skips these: it only takes the
     steps' own values)."""
@@ -65,7 +82,8 @@ class Glide(int):
 
 def events(seq, start, n, fpb):
     """The automation in sequencer frames [start, start + n): [(offset, AUTO, 0, {setting: value or None})].
-    Two steps in a row with values: the setting glides from one to the other over the step."""
+    Two steps in a row with values: the setting glides from one to the other over the step. With two points or more in
+    a lane, every step is on the straight line between the points (round the loop too), so it glides all the way."""
     a = getattr(seq.pattern, "auto", None)
     if not a:
         return []
@@ -81,13 +99,22 @@ def events(seq, start, n, fpb):
             continue
         sf = step_frames(seq, ln, fpb)
         live = max(1, sequencer.live_len(ln.length, trip))
+        pts = {j: ln.steps[sequencer.phys(j, trip)] for j in range(live) if sequencer.phys(j, trip) in ln.steps}
+        line = ramp(pts, live) if len(pts) >= 2 else None       # two points or more: the steps between are on the line
         k = max(0, math.ceil((start - seq.anchor) / sf - 1e-9) - 1)     # (the step before: its glide may reach in)
         while True:
             t = seq.anchor + k * sf
             if t >= start + n:
                 break
             i = sequencer.phys(k % live, trip)
-            if i in ln.steps:
+            if line is not None:
+                v, w = line[k % live], line[(k + 1) % live]
+                put(t, param, int(round(v)))
+                if round(w) != round(v) and t + sf > start:
+                    points = min(abs(round(w) - round(v)), max(1, int(sf // GLIDE_GAP)))
+                    for j in range(1, points):                  # (the next step's own value comes at its start)
+                        put(t + sf * j / points, param, Glide(round(v + (w - v) * j / points)))
+            elif i in ln.steps:
                 v = ln.steps[i]
                 put(t, param, v)
                 nxt = sequencer.phys((k + 1) % live, trip)
