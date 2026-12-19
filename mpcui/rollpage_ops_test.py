@@ -91,3 +91,23 @@ b.shift = True
 assert rollpage.octave(b, 104, 127) and t3.octave == 1 and rollpage.octave(b, 56, 127) and rollpage.octave(b, 56, 127) and t3.octave == -1
 rollpage.octave(b, 56, 0); assert t3.octave == -1, "let go: nothing"
 print("octave ok")
+
+# ---- Shift + push on a - or +: every row of the same length, 16 steps
+seqd = sequencer.Sequencer(); ed = Eng(seqd); ed.slot = 0
+td = T(); td.engine = ed; td.synth_shown = lambda: False
+seqd.change_lane(2, "length", 4)                                    # lane 2 has a length of its own (20)
+lens = [seqd.lane(i).length for i in range(8)]
+st = {"rows": [{"id": i, "len": seqd.lane(i).length} for i in range(8)]}
+rollpage.group_len(td, False, st, 0, 16)
+now = [seqd.lane(i).length for i in range(8)]
+assert now[2] == lens[2] and all(now[i] == lens[i] + 16 for i in range(8) if i != 2), (lens, now)
+rollpage.group_len(td, False, {"rows": [{"id": i, "len": seqd.lane(i).length} for i in range(8)]}, 0, -16)
+assert [seqd.lane(i).length for i in range(8)] == lens, "and back"
+nsd = notes.NoteSequencer(); en = Eng(nsd); en.slot = 0
+tn = T(); tn.engine = en; tn.synth_shown = lambda: True
+nsd.change_lane_length(62, 8)                                        # pitch 62 has its own length
+base = nsd.pattern.length
+stn = {"rows": [{"id": q, "len": nsd.pattern.lane_length(q)} for q in (60, 61, 62)]}
+rollpage.group_len(tn, True, stn, 60, 16)
+assert nsd.pattern.length == base + 16 and nsd.pattern.lane_length(62) == base + 8, "a synth: the pattern's length; the row with its own stays"
+print("group length ok")

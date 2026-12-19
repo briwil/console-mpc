@@ -9,7 +9,7 @@ Controls (all handled in stepentry.py's cc, which calls handle() first):
     Shift + the wheel       the cursor up / down the rows
     push the wheel          on an empty step: a note goes down (with the last velocity you set). On a note: it is picked up and moves
                             with the cursor; pushed again it is put down there (on the note it came from: it stays). On the - / +: the
-                            row gets one step shorter / longer
+                            row gets one step shorter / longer (with Shift: every row of the same length, 16 steps)
     hold the push + wheel   the note's length (synths)
     ERASE                   takes the note under the cursor off (or the one you are carrying)
     K1 / K2 / K3            the note under the cursor: velocity, chance, ratchet (pots: the position is the value). K1 also sets the
@@ -259,6 +259,32 @@ def lane_len(T, synth, rid, d):
     e.seq_changed()
 
 
+def group_len(T, synth, st, rid, d):
+    """Shift + push on a - or +: every row that is as long as this one (the ones nobody has lengthened or shortened by hand) gets d
+    steps more or fewer (16). The rows with a length of their own stay. One undo step."""
+    e = T.engine
+    seq = e.seq
+    me = next((x for x in st["rows"] if x["id"] == rid), None)
+    if me is None:
+        return
+    size = me["len"]
+    seq.snapshot()
+    _resized[0], _resized[1] = 0.0, None                        # (the next one - or + on its own is a new undo step)
+    if synth:
+        own = seq.pattern.lane_len
+        if rid not in own:                                      # the rows that follow the pattern: its own length
+            seq.change_track("length", d)
+        else:                                                   # a row with a length of its own: the rows that have the same one
+            for x in st["rows"]:
+                if x["id"] in own and x["len"] == size:
+                    seq.change_lane_length(x["id"], d)
+    else:
+        for x in st["rows"]:
+            if x["len"] == size:
+                seq.change_lane(x["id"], "length", d)
+    e.seq_changed()
+
+
 def _gesture(what):
     """True for the first of a run of changes to one thing (it takes the undo snapshot)."""
     now = time.time()
@@ -360,8 +386,8 @@ def turn(T, r, shift, way, st=None):
     r.col = pos[max(0, min(len(pos) - 1, k + way))]
 
 
-def click(T, r):
-    """The wheel was pushed and let go without turning."""
+def click(T, r, shift=False):
+    """The wheel was pushed and let go without turning. With Shift on a - or +: every row of the same length, 16 steps (group_len)."""
     st = state(T)
     i = _fix(T, r, st)
     if i is None:
@@ -369,7 +395,10 @@ def click(T, r):
     row = st["rows"][i]
     rid, synth = row["id"], st["synth"]
     if r.col in (LESS, MORE):
-        lane_len(T, synth, rid, -1 if r.col == LESS else 1)
+        if shift:
+            group_len(T, synth, st, rid, -16 if r.col == LESS else 16)
+        else:
+            lane_len(T, synth, rid, -1 if r.col == LESS else 1)
         return
     s, n = note_at(row, r.col)
     if r.carry is not None:
@@ -477,7 +506,7 @@ def handle(board, num, val):
         else:
             was, r.push_down = r.push_down, None
             if was is not None and not r.push_turned:
-                click(T, r)
+                click(T, r, board.shift)
         return True
     if num == ERASE:
         if board.shift:
