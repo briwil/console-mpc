@@ -1,18 +1,17 @@
-"""The automation page as a roll on the MPC Sample (as brick/rollview.py's Auto is on the Brick; replaces the old strip page).
+"""The automation page on the MPC Sample (as brick/rollview.py's Auto is on the Brick; replaces the old strip page).
 
-A row for each automated setting of this pattern, then a + row that adds one. Across a row: its name, a - and a + (that row's length), then its
-steps. A step with a point is a bar as high as its value; the steps between two points are a dimmer bar on the straight line between them
-(automation plays that line, see autom.py). The box under the cursor has a white edge. At the bottom: the row's full name, and the value under the cursor.
+One setting at a time as a tall graph: the steps across the bottom, the value up the side. A step with a point is a white dot; the dots are
+joined by a line, and the steps between two points are on that line (automation plays it, see autom.py). An orange crosshair shows where the
+cursor is: its column is the step and its row the height. Left of step 1 are the - and + (the setting's length). After the last setting comes a
++ page that adds one.
 
 Controls (stepentry.py's cc calls handle() before the old page sees them):
-    the wheel               the cursor along the row (the - and + first, then the steps)
-    Shift + the wheel       the cursor up / down the rows
-    the fader               up: the cursor goes up the rows (down: nothing). Shift + fader: down only
-    push the wheel          an empty step: a point goes down, on the line (nothing changes until you set it). A point: it comes off.
-                            On the - / +: the row one step shorter / longer (with Shift: every row gets that row's new length).
-                            On the + row: the list of settings
-    K1                      the value of the point under the cursor (a pot: its position is the value)
-    ERASE                   takes the point under the cursor off. On the - / +: pressed twice, the row goes
+    the wheel               the cursor along the steps (the - and + first)
+    Shift + the wheel       the next / previous setting (after the last one: the + page)
+    K1                      a pot: its position is the value of the point under the cursor, or the crosshair's height where there is none
+    push the wheel          a step with no point: a point goes down at the crosshair's height. A point: it comes off.
+                            On the - / +: the setting one step shorter / longer (with Shift: every setting). On the + page: the list
+    ERASE                   a point: it comes off. Anywhere else, twice: the setting goes
     the list                the wheel picks, Shift + wheel the drum, push adds it, BACK leaves
 """
 import time
@@ -48,7 +47,8 @@ class View:
         self.row = 0                  # the settings' rows, then the + row
         self.col = 0                  # LESS, MORE or a step
         self.pick = None              # the list's cursor while it is up
-        self.sure = None              # the row ERASE was pressed on once
+        self.sure = None              # the setting ERASE was pressed on once
+        self.level = 0.5              # the crosshair's height (0 low .. 1 high) where there is no point
         self.push_down = None
         self.fader = None
         self.fader_acc = 0.0
@@ -154,8 +154,9 @@ def _snapshot(T, what, window=1.5):
     _edited["t"], _edited["what"] = now, what
 
 
-def put_point(T, pid, step):
-    """A point on the step: on the line between the points (nothing changes), else the step before it, else the setting as it is now."""
+def put_point(T, pid, step, level=None):
+    """A point on the step at the crosshair's height (level 0..1); with no level: on the line between the points, else the step before
+    it, else the setting as it is now."""
     e = T.engine
     seq, d = e.seq, e.drums
     seq.snapshot()
@@ -163,12 +164,16 @@ def put_point(T, pid, step):
         ln = autom.lanes(seq.pattern).get(pid)
         if ln is None or step >= ln.length:
             return
-        line = autom.ramp({k: x for k, x in ln.steps.items() if k < ln.length}, ln.length)
-        before = [k for k in ln.steps if k < step]
-        if line[step] is not None:
-            ln.steps[step] = int(round(line[step]))
+        if level is not None:
+            top = max(1, int(d.stepped(pid, 0, 100000)))
+            ln.steps[step] = max(0, min(top, int(round(float(level) * top))))
         else:
-            ln.steps[step] = ln.steps[max(before)] if before else int(d.get_param(pid))
+            line = autom.ramp({k: x for k, x in ln.steps.items() if k < ln.length}, ln.length)
+            before = [k for k in ln.steps if k < step]
+            if line[step] is not None:
+                ln.steps[step] = int(round(line[step]))
+            else:
+                ln.steps[step] = ln.steps[max(before)] if before else int(d.get_param(pid))
     e.seq_changed()
 
 
@@ -236,28 +241,44 @@ def _positions(n):
     return [LESS, MORE] + list(range(n))
 
 
+def _sync(v, st):
+    """The crosshair goes to a point's height, or to the line where the step is on it."""
+    if v.row < len(st["rows"]) and v.col >= 0:
+        r = st["rows"][v.row]
+        if v.col in r["steps"]:
+            v.level = r["steps"][v.col][0]
+        elif v.col in r["between"]:
+            v.level = r["between"][v.col]
+
+
 def turn(T, v, shift, way, st=None):
-    """The wheel by one notch (way: 1 right / down, -1 left / up)."""
+    """The wheel by one notch (way: 1 right, -1 left). With Shift: the next / previous setting (the + page after the last one)."""
     st = st or state(T)
     v.sure = None
     if v.pick is not None:                                      # the list: the wheel picks, Shift + wheel is the drum
         if shift and not T.synth_shown():
-            lanes = T.engine.drums.lanes
-            T.seqp.lane = (int(T.seqp.lane) + way) % lanes
+            T.seqp.lane = (int(T.seqp.lane) + way) % T.engine.drums.lanes
             v.pick = 0
         else:
             v.pick = max(0, min(len(st["choices"]) - 1, v.pick + way))
         return
     _fix(T, v, st)
+    n = len(st["rows"])
     if shift:
-        v.row = max(0, min(len(st["rows"]), v.row + way))
-        _fix(T, v, st)
+        v.row = v.row + way
+        if v.row > n:
+            v.row = 0
+        elif v.row < 0:
+            v.row = n
+        v.col = 0
+        _sync(v, st)
         return
-    if v.row >= len(st["rows"]):
+    if v.row >= n:
         return
     pos = _positions(st["rows"][v.row]["len"])
     at = pos.index(v.col) if v.col in pos else 2
     v.col = pos[max(0, min(len(pos) - 1, at + way))]
+    _sync(v, st)
 
 
 def click(T, v, shift):
@@ -274,7 +295,7 @@ def click(T, v, shift):
         v.pick = None
         return
     _fix(T, v, st)
-    if v.row >= len(st["rows"]):                                 # the + row: the list
+    if v.row >= len(st["rows"]):                                 # the + page: the list
         if st["choices"]:
             v.pick = 0
         return
@@ -284,7 +305,7 @@ def click(T, v, shift):
     elif v.col in row["steps"]:
         take_off(T, row["id"], v.col)
     else:
-        put_point(T, row["id"], v.col)
+        put_point(T, row["id"], v.col, v.level)
 
 
 def erase(T, v):
@@ -293,20 +314,18 @@ def erase(T, v):
     if v.pick is not None or i >= len(st["rows"]):
         return
     row = st["rows"][i]
-    if v.col in (LESS, MORE):                                    # twice: the row goes
-        if v.sure == row["id"]:
-            v.sure = None
-            drop_lane(T, row["id"])
-        else:
-            v.sure = row["id"]
-    else:
+    if v.col in row["steps"]:                                    # a point: off
         v.sure = None
-        if v.col in row["steps"]:
-            take_off(T, row["id"], v.col)
+        take_off(T, row["id"], v.col)
+    elif v.sure == row["id"]:                                    # anywhere else, twice: the setting goes
+        v.sure = None
+        drop_lane(T, row["id"])
+    else:
+        v.sure = row["id"]
 
 
 def pot(T, v, val):
-    """K1: the value of the point under the cursor."""
+    """K1: the value of the point under the cursor, or the crosshair's height where there is none."""
     st = state(T)
     i = _fix(T, v, st)
     if v.pick is not None or i >= len(st["rows"]):
@@ -314,25 +333,7 @@ def pot(T, v, val):
     row = st["rows"][i]
     if v.col >= 0 and v.col in row["steps"]:
         set_value(T, row["id"], v.col, val / 127.0)
-
-
-def fader(T, v, shift, val):
-    """Up moves the cursor up the rows by as far as the fader moved (down: nothing); with Shift the other way round."""
-    last, v.fader = v.fader, int(val)
-    if last is None:
-        return
-    d = int(val) - last
-    way = d if not shift else -d
-    if way <= 0:
-        v.fader_acc = 0.0
-        return
-    v.fader_acc += way
-    n = int(v.fader_acc // FADER_PER_ROW)
-    if n:
-        v.fader_acc -= n * FADER_PER_ROW
-        st = state(T)
-        for _ in range(n):
-            turn(T, v, True, 1 if shift else -1, st)
+    v.level = max(0.0, min(1.0, val / 127.0))
 
 
 def handle(board, num, val):
@@ -368,26 +369,38 @@ def handle(board, num, val):
             v.pick = None
             return True
         return False
-    if num == FADER_ABS:
-        fader(T, v, board.shift, val)
-        return True
     if num == K1_ABS:
         pot(T, v, val)
         return True
-    return True                                                   # (SEQ, the other pots and the pots' clicks: nothing here)
+    return True                                                   # (SEQ, the fader, the other pots and the pots' clicks: nothing here)
 
 
 # ------------------------------------------------------------------ drawing
 
+GX0, GY0, GW, GH = 8, 50, 304, 148
+SHOWN = 16
+ORANGE = (240, 150, 30)
+
+
+def _dot(c, x, y, r, col):
+    for dy in range(-r, r + 1):
+        w = int((r * r - dy * dy) ** 0.5)
+        c.rect(x - w, y + dy, 2 * w + 1, 1, col)
+
+
+def _line(c, x0, y0, x1, y1, col):
+    n = max(abs(x1 - x0), abs(y1 - y0), 1)
+    for k in range(n + 1):
+        c.rect(int(round(x0 + (x1 - x0) * k / n)) - 1, int(round(y0 + (y1 - y0) * k / n)) - 1, 2, 2, col)
+
+
 def _pill(c, x, y, plus, cursor, rh):
-    c.rect(x, y, 12, rh, YELLOW)
-    c.rect(x + 3, y + rh // 2 - 1, 6, 2, BLACK)
+    c.rect(x, y, 14, rh, YELLOW)
+    c.rect(x + 3, y + rh // 2 - 1, 8, 2, BLACK)
     if plus:
-        n = min(8, rh - 2)
-        c.rect(x + 5, y + (rh - n) // 2, 2, n, BLACK)
+        c.rect(x + 6, y + rh // 2 - 4, 2, 8, BLACK)
     if cursor:
-        c.frame(x - 1, y - 1, 14, rh + 2, WHITE)
-        c.frame(x, y, 12, rh, WHITE)
+        c.frame(x - 1, y - 1, 16, rh + 2, WHITE)
 
 
 def draw(T, nat):
@@ -400,66 +413,73 @@ def draw(T, nat):
     _fix(T, v, st)
     rows = st["rows"]
     pat = "P%d" % (e.seq.current + 1) + (">%d" % (e.seq.queued + 1) if e.seq.queued is not None else "")
-    c.text_px(2, 15, pat, YELLOW, 8, 0)
+    c.text_px(8, 14, pat, YELLOW, 8, 0)
     if v.pick is not None:
         _draw_list(T, c, v, st)
         return
-    longest = max([r["len"] for r in rows] or [16])
-    here_len = rows[v.row]["len"] if v.row < len(rows) else longest
-    cur = max(0, v.col) if v.row < len(rows) else 0
-    first = max(0, min(max(0, longest - COLS), cur - COLS // 2))
-    count = len(rows) + 1                                         # (and the + row)
-    top = max(0, min(max(0, count - ROWS), v.row - ROWS // 2))
-    for k in range(COLS):
-        s = first + k
-        if s >= longest:
-            break
-        col = WHITE if (v.row < len(rows) and s == v.col) else (200, 200, 200) if s % 4 == 0 else DIM
-        txt = str(s + 1)
-        c.text_px(X0 + k * PITCH + CELL // 2 - len(txt) * 3, 15, txt, col, 8, 0)
-    for k in range(min(ROWS, count - top)):
-        n = top + k
-        y = Y0 + k * RPITCH
-        here = n == v.row
-        if n >= len(rows):                                        # the + row
-            c.rect(2, y, 52, CELL, YELLOW)
-            c.rect(24, y + CELL // 2 - 1, 8, 2, BLACK)
-            c.rect(27, y + CELL // 2 - 4, 2, 8, BLACK)
-            if here:
-                c.frame(1, y - 1, 54, CELL + 2, WHITE)
-            continue
-        row = rows[n]
-        armed = v.sure == row["id"]
-        c.text_px(2, y + CELL // 2 + 4, row["name"][:4], YELLOW if armed else WHITE if here else DIM, 8, 0)
-        _pill(c, 30, y, False, here and v.col == LESS, CELL)
-        _pill(c, 44, y, True, here and v.col == MORE, CELL)
-        for kk in range(COLS):
-            s = first + kk
-            x = X0 + kk * PITCH
-            if s >= row["len"]:
-                break
-            c.frame(x, y, CELL, CELL, EDGE_PLAY if row["at"] == s else EDGE_BEAT if s % 4 == 0 else EDGE)
-            if s in row["steps"]:
-                h = max(3, int((CELL - 2) * row["steps"][s][0]))
-                c.rect(x + 1, y + CELL - 1 - h, CELL - 2, h, WHITE)
-            elif s in row["between"]:
-                h = max(2, int((CELL - 2) * row["between"][s]))
-                c.rect(x + 1, y + CELL - 1 - h, CELL - 2, h, TAIL)
-        if here and v.col >= 0 and first <= v.col < first + COLS:
-            x = X0 + (v.col - first) * PITCH
-            c.frame(x - 1, y - 1, CELL + 2, CELL + 2, WHITE)
-            c.frame(x, y, CELL, CELL, BLACK if v.col in row["steps"] else WHITE)
-    if v.row < len(rows):                                          # the row's full name, and the value under the cursor
-        row = rows[v.row]
-        words = row["full"]
-        if v.col in row["steps"]:
-            words += "   " + row["steps"][v.col][1].upper()
-        c.text_px(2, 233, words[:50], WHITE, 8, 0)
-    # where the window is, along the bottom
-    c.rect(X0, 237, COLS * PITCH - 2, 2, (50, 50, 50))
-    if longest > COLS:
-        w = int((COLS * PITCH - 2) * COLS / float(longest))
-        c.rect(X0 + int((COLS * PITCH - 2 - w) * first / float(longest - COLS)), 237, w, 2, WHITE)
+    if v.row >= len(rows):                                         # the + page
+        c.rect(8, 22, 60, 24, YELLOW)
+        c.rect(34, 33, 8, 2, BLACK)
+        c.rect(37, 30, 2, 8, BLACK)
+        c.frame(6, 20, 64, 28, WHITE)
+        c.text_px(8, 222, "PUSH: ADD A SETTING", WHITE, 8, 0)
+        c.text_px(8, 233, "SHIFT + WHEEL: NEXT SETTING", DIM, 8, 0)
+        return
+    row = rows[v.row]
+    armed = v.sure == row["id"]
+    label = row["full"][:22]
+    bw = max(70, len(label) * 9 + 12)
+    c.frame(8, 20, bw, 20, YELLOW if armed else WHITE)
+    c.text_px(14, 35, label, YELLOW if armed else WHITE, 16, -1)
+    _pill(c, 8 + bw + 8, 20, False, v.col == LESS, 20)
+    _pill(c, 8 + bw + 26, 20, True, v.col == MORE, 20)
+    step = v.col if v.col >= 0 else None
+    if step is not None and step in row["steps"]:
+        words = row["steps"][step][1].upper()[:8]
+        c.text_px(312 - len(words) * 9, 35, words, WHITE, 16, -1)
+    n = row["len"]
+    cols = min(SHOWN, n)
+    off = 0 if n <= cols else max(0, min((step if step is not None else 0) - cols // 2, n - cols))
+    pitch = GW / float(cols)
+    for i in range(cols + 1):                                      # the grid
+        c.rect(GX0 + int(round(i * pitch)), GY0, 1, GH, (60, 60, 60))
+    for k in range(1, 8):
+        c.rect(GX0, GY0 + int(round(k * GH / 8.0)), GW, 1, (60, 60, 60))
+    pad = 6
+
+    def level_y(f):
+        return GY0 + GH - pad - int(round(f * (GH - 2 * pad)))
+
+    def centre(i):
+        return GX0 + int(round((i + 0.5) * pitch))
+
+    line, dots = [], []
+    for i in range(cols):
+        s_ = off + i
+        if s_ in row["steps"]:
+            line.append((centre(i), level_y(row["steps"][s_][0])))
+            dots.append(line[-1])
+        elif s_ in row["between"]:
+            line.append((centre(i), level_y(row["between"][s_])))
+        else:
+            line.append(None)
+    for a_, b_ in zip(line, line[1:]):
+        if a_ is not None and b_ is not None:
+            _line(c, a_[0], a_[1], b_[0], b_[1], WHITE)
+    for d_ in dots:
+        _dot(c, d_[0], d_[1], 3, WHITE)
+    c.frame(GX0 - 1, GY0 - 1, GW + 2, GH + 2, WHITE)
+    if step is not None and off <= step < off + cols:               # the crosshair
+        cx, cy = centre(step - off), level_y(v.level)
+        c.rect(cx, GY0, 1, GH, ORANGE)
+        c.rect(GX0, cy, GW, 1, ORANGE)
+        _dot(c, cx, cy, 4, ORANGE)
+    for i in range(cols):                                          # the step numbers
+        lab = str(off + i + 1)
+        here = step is not None and off + i == step
+        c.text_px(centre(i) - len(lab) * 3, 211, lab, ORANGE if here else WHITE if (off + i) % 4 == 0 else DIM, 8, 0)
+    c.text_px(8, 223, "WHEEL: STEP   K1: HEIGHT   PUSH: POINT ON / OFF", WHITE, 8, 0)
+    c.text_px(8, 233, "SHIFT + WHEEL: NEXT SETTING   ERASE TWICE: REMOVE IT", DIM, 8, 0)
 
 
 def _draw_list(T, c, v, st):

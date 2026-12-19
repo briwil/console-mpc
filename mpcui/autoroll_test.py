@@ -39,29 +39,29 @@ autoroll.turn(T, v, False, 1); autoroll.turn(T, v, False, 1); check(v.pick == 2,
 autoroll.click(T, v, False); st = autoroll.state(T)
 check(v.pick is None and [r["id"] for r in st["rows"]] == [3] and v.row == 0, "push adds it, the cursor goes to its row")
 # points on steps
-v.col = 0; autoroll.click(T, v, False); check(lanes()[3].steps == {0: 64}, "a point on step 1 (the setting's value now)")
-v.col = 4; autoroll.click(T, v, False); autoroll.pot(T, v, 127); check(lanes()[3].steps[4] == 127, "K1 sets the point under the cursor")
-autoroll.pot(T, v, 0); check(lanes()[3].steps[4] == 0, "and back down")
-v.col = 2; autoroll.pot(T, v, 100); check(2 not in lanes()[3].steps, "K1 on a step with no point does nothing")
-autoroll.click(T, v, False); check(lanes()[3].steps[2] == 32, "a new point goes on the line (between 64 and 0)")
+v.col = 0; autoroll.click(T, v, False); check(lanes()[3].steps == {0: 64}, "a point on step 1 at the crosshair's height (halfway)")
+v.col = 4; autoroll.pot(T, v, 127); check(4 not in lanes()[3].steps and v.level == 1.0, "K1 with no point: only the crosshair's height")
+autoroll.click(T, v, False); check(lanes()[3].steps[4] == 127, "push puts the point there")
+autoroll.pot(T, v, 0); check(lanes()[3].steps[4] == 0, "K1 on a point sets its value")
+v.col = 2; autoroll.pot(T, v, 100); autoroll.click(T, v, False); check(lanes()[3].steps[2] == 100, "a point at the height K1 showed")
 autoroll.click(T, v, False); check(2 not in lanes()[3].steps, "push on a point takes it off")
 st = autoroll.state(T); b = st["rows"][0]["between"]
 check(set(b) >= {1, 2, 3, 5, 15} and 0 not in b and 4 not in b, "the steps between the points (and round the loop) are on the line")
+autoroll.turn(T, v, False, 1)                                      # the cursor goes along; it takes the line's height on a step on it
+check(v.col == 3 and abs(v.level - b[3]) < 1e-6, "the crosshair is on the line at a step between points")
 # length, ERASE
-v.col = autoroll.MORE; autoroll.click(T, v, False); check(lanes()[3].length == 17, "+ makes the row longer")
+v.col = autoroll.MORE; autoroll.click(T, v, False); check(lanes()[3].length == 17, "+ makes the setting longer")
 v.col = autoroll.LESS; autoroll.click(T, v, False); check(lanes()[3].length == 16, "- makes it shorter")
-v.col = 4; autoroll.erase(T, v); check(4 not in lanes()[3].steps, "ERASE takes the point off")
-v.col = autoroll.LESS; autoroll.erase(T, v); check(3 in lanes() and v.sure == 3, "ERASE on the -: asks (once)")
-autoroll.erase(T, v); check(3 not in lanes(), "twice: the row goes")
-# undo
-n = seq.undo(); check(n is not None and 3 in lanes(), "undo brings the row back")
-# fader: rows
+v.col = 4; autoroll.erase(T, v); check(4 not in lanes()[3].steps, "ERASE takes a point off")
+v.col = 6; autoroll.erase(T, v); check(3 in lanes() and v.sure == 3, "ERASE on a step with no point: asks (once)")
+autoroll.erase(T, v); check(3 not in lanes(), "twice: the setting goes")
+n = seq.undo(); check(n is not None and 3 in lanes(), "undo brings it back")
+# Shift + wheel: the next setting, the + page after the last
 for p in (1, 2): autoroll.new_lane(T, p)
 st = autoroll.state(T); v.row = 0
-autoroll.fader(T, v, False, 50); autoroll.fader(T, v, False, 50 + 3 * 8)
-check(v.row == 0, "the fader up from the top: stays")
-v.row = 2; v.fader = None; autoroll.fader(T, v, False, 20); autoroll.fader(T, v, False, 36)
-check(v.row == 0, "the fader up goes up two rows")
+autoroll.turn(T, v, True, 1); check(v.row == 1, "Shift + wheel: the next setting")
+autoroll.turn(T, v, True, 1); autoroll.turn(T, v, True, 1); check(v.row == 3, "...and the + page after the last")
+autoroll.turn(T, v, True, 1); check(v.row == 0, "...then round to the first")
 # the picture
 import native
 from PIL import Image
