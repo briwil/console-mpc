@@ -654,6 +654,13 @@ def install(MoveBoard, pad_velocity=None):
         if (getattr(T, "arp_pop", 0) or getattr(T, "pads_pop", 0)) and num in (REDO, LOOPMARK, ARMSEL, TRIPLETS, METRO, INSTHOME, SETTINGSKEY, PROJECT,
                                                 SONGPAGE, GRIDNEXT, ERASE, WHEEL, K1_ABS, PUSH):
             return                                                              # (the pop-up: only the ARP's own controls work)
+        try:
+            import pickerx
+            if pickerx.handle(self, num, val):                                  # the sample list: Shift + wheel = by letter, ERASE = delete a file
+                return
+        except Exception:                                                       # noqa: BLE001
+            import traceback
+            print("picker:", traceback.format_exc(), flush=True)
         if num in (56, REDO) and self.shift:
             try:
                 import rollpage
