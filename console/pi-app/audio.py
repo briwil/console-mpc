@@ -424,6 +424,32 @@ def flush_denormals():
         pass                                    # an older effects library, or none: just slower
 
 
+def inherit_patterns(old, new):
+    """Swapping the instrument in a slot keeps the slot's notes: if the new instrument has none of its own yet, and it is the same kind
+    (both drum machines, or both synths), it takes the old one's patterns (the steps, their velocities, chances and ratchets). The old
+    instrument keeps its own, so putting it back finds them. What is specific to the old sound (parameter locks, LFOs, automation,
+    punch FX) is not copied. True if it did."""
+    try:
+        if type(old) is not type(new) or not all(p.empty() for p in new.patterns) or all(p.empty() for p in old.patterns):
+            return False
+        data = old.to_json()
+        data.pop("punchfx", None)
+        for pd in data.get("patterns", []):
+            pd.pop("lfos", None)
+            pd.pop("auto", None)
+            for ln in pd.get("lanes", []) if isinstance(pd.get("lanes"), list) else []:
+                for st in ln.get("steps", {}).values():
+                    st[4] = {}                                  # (a step's parameter locks)
+            for by_pitch in (pd.get("notes") or {}).values():
+                for n in by_pitch.values():
+                    n[4] = {}
+        new.from_json(data)
+        return True
+    except Exception as ex:                                     # noqa: BLE001
+        print("keeping the slot's notes failed:", ex, flush=True)
+        return False
+
+
 class OutPort(threading.Thread):
     """Plays the tape on a device other than the one recording: the screen's headphone jack, or another
     USB device. That device runs on its own clock, which never quite matches, so the engine pushes blocks
@@ -779,8 +805,10 @@ class Engine:
             if machine is not None:
                 new = self._seq_for(machine)
                 old = self.slots[i]
-                if old and old in self.seqs:
-                    new.anchor = self.seqs[old].anchor      # playing on: keep the same bar lines
+                if old and old != machine and old in self.seqs:
+                    anchor = self.seqs[old].anchor
+                    inherit_patterns(self.seqs[old], new)   # the slot keeps its notes when you swap the instrument (an empty one takes them)
+                    new.anchor = anchor                     # playing on: keep the same bar lines
             self.slots[i] = machine
             if machine is None:
                 self.slot_mutes.discard(i)
