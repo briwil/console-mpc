@@ -4,6 +4,7 @@ it, until the grid reaches an end."""
 import sys
 import os
 import json
+import time
 import socket
 
 import pygame
@@ -332,16 +333,21 @@ class Roll:
 
 
 class Auto:
-    """The automation page: the piano roll's look, a row per automated setting, a step filled as high as its value.
-    The row under the last one adds a setting from a list."""
-    ROWS, COLS, LEFT = 8, 9, 210
+    """The automation page: one setting at a time as a tall graph (steps across, value up), points on steps joined by a line.
+    The steps between two points are on the line (automation plays it, see autom.py). Left of step 1 are the - and +: the setting's length.
+    After the last setting comes a + page: A opens the list of settings that can be added."""
+    GX0, GY0, GW, GH = 40, 130, 944, 470
+    SHOWN = 16
 
     def __init__(self, roll):
         self.sock, self.s, self.text, self.fonts = roll.sock, None, "", None
         self.row, self.pos, self.key = 0, 1, None
-        self.hold = None                 # the step a held A is working on
+        self.hold = None                 # (not used now: kept so viewer.py's resets stay)
         self.pick = None                 # the list's cursor while it is up
-        self.sure = None                 # the row Select + X was pressed on once
+        self.sure = None                 # the setting Y was pressed on once
+        self.level = 0.5                 # the crosshair's height (0 low .. 1 high), kept where there is no point
+        self.turned = 0.0                # when a point was last moved (one undo step for a run)
+        self.want = None                 # a setting just added: the cursor goes to it
 
     def read(self):
         try:
@@ -356,8 +362,13 @@ class Auto:
             return False
         if (self.s["kind"], self.s["slot"]) != self.key:
             self.key = (self.s["kind"], self.s["slot"])
-            self.row, self.pos, self.pick, self.hold, self.sure = 0, 1, None, None, None
+            self.row, self.pos, self.pick, self.sure = 0, 1, None, None
+        if self.want is not None:
+            at = next((i for i, x in enumerate(self.s["rows"]) if x["id"] == self.want), None)
+            if at is not None:
+                self.row, self.want = at, None
         self.row = max(0, min(len(self.s["rows"]), self.row))
+        self.sync()
         return True
 
     def lane(self):
@@ -367,6 +378,17 @@ class Auto:
         if not self.lane() or self.pos >= LESS:
             return self.pos
         return max(1, min(self.pos, self.lane()["len"]))
+
+    def sync(self):
+        """The crosshair goes to a point's height, or to the line where the step is on it."""
+        r = self.lane()
+        if not r or self.pos >= LESS:
+            return
+        step = str(self.at() - 1)
+        if step in r["steps"]:
+            self.level = r["steps"][step][0]
+        elif step in r.get("between", {}):
+            self.level = r["between"][step][0]
 
     def send(self, op, id_, **more):
         msg = dict(more, op=op, id=id_, kind=self.s["kind"], page="auto")
@@ -383,36 +405,33 @@ class Auto:
             elif x and self.s["kind"] == "drum":
                 self.drum(x)
             return
-        h = self.hold
-        if h:                                        # A held: up / down the value, left / right carries it on
-            if y:
-                self.send("turn", h["id"], step=h["step"], d=y, undo=not h["used"])
-                h["used"] = True
-            elif x:
-                to = max(0, min(self.lane()["len"] - 1, h["step"] + x))
-                if to != h["step"]:
-                    self.send("paint", h["id"], step=h["step"], to=to, undo=not h["used"])
-                    h["step"], h["used"], self.pos = to, True, to + 1
+        r = self.lane()
+        if r is None:
             return
-        if x and self.lane():
-            self.pos = step_right(self.at(), x, self.lane()["len"])
-        if y:
-            self.row = max(0, min(len(self.s["rows"]), self.row - y))
+        if x:
+            self.pos = step_right(self.at(), x, r["len"])
+            self.sync()
+        if y and self.pos < LESS:
+            step = self.at() - 1
+            if str(step) in r["steps"]:              # on a point: up / down move it
+                now = time.time()
+                self.send("turn", r["id"], step=step, d=y, undo=now - self.turned > 1.0)
+                self.turned = now
+            else:                                    # no point: the crosshair goes up / down (A puts one there)
+                self.level = max(0.0, min(1.0, self.level + y / 16.0))
 
     def a(self, down, every):
         if not down:
-            h, self.hold = self.hold, None
-            if h and h["take_off"] and not h["used"]:
-                self.send("off", h["id"], step=h["step"])
             return
         self.sure = None
         if self.pick is not None:
             if self.pick < len(self.s["choices"]):
                 self.send("new", self.s["choices"][self.pick][0])
+                self.want = self.s["choices"][self.pick][0]          # (the next read puts the cursor on it)
                 self.pick, self.pos = None, 1
             return
         r = self.lane()
-        if r is None:                                # the + SETTING row: the list
+        if r is None:                                # the + page: the list
             if self.s["choices"]:
                 self.pick = 0
             return
@@ -421,10 +440,24 @@ class Auto:
             self.send("len", r["id"], d=1 if pos == MORE else -1, all=every)
             return
         step = pos - 1
-        have = str(step) in r["steps"]
-        if not have:
-            self.send("on", r["id"], step=step)
-        self.hold = {"id": r["id"], "step": step, "take_off": have, "used": False}
+        if str(step) in r["steps"]:
+            self.send("off", r["id"], step=step)
+        else:
+            self.send("on", r["id"], step=step, frac=round(self.level, 4))
+
+    def next(self, way):
+        """X / Select + X: the next / previous setting, the + page after the last one."""
+        if self.pick is not None:
+            return
+        self.sure = None
+        n = len(self.s["rows"])
+        self.row = self.row + way
+        if self.row > n:
+            self.row = 0
+        elif self.row < 0:
+            self.row = n
+        self.pos = 1
+        self.sync()
 
     def back(self):
         """B: out of the list. False when there is no list up."""
@@ -432,7 +465,7 @@ class Auto:
         return was
 
     def drop(self):
-        """Select + X, twice: the row goes."""
+        """Y, twice: the setting goes."""
         r = self.lane()
         if r is None or self.pick is not None:
             return
@@ -467,75 +500,91 @@ class Auto:
                 pygame.draw.rect(screen, ON if here else OFF, box, border_radius=12)
                 text(mid, words, (0, 0, 0) if here else WHITE, centre=box.center)
             return
-        rows_, cols, left, top_, pitch, cell = self.ROWS, self.COLS, self.LEFT, 34, 90, 84
-        pos = self.at()
-        long = max([r["len"] for r in rows] or [16])
-        cols -= 1                               # (the first place is for - and +)
-        pitch, cell, mark = fit(left, cols, pitch, cell)
-        first_x = left + pitch                  # where the steps begin
-        here_step = self.lane()["len"] if pos >= LESS and self.lane() else min(pos, long)
-        off = max(0, min(here_step - cols // 2, long - cols))
-        top = max(0, min(self.row - (rows_ // 2 - 1), len(rows) + 1 - rows_))
         head = "P%d" % (s["pattern"] + 1)
         if s["queued"] is not None and s["queued"] != s["pattern"]:
             head += " > %d" % (s["queued"] + 1)
+        _words(screen, 40, 8, head, PILL, 3)
         r = self.lane()
-        if r and self.sure == r["id"]:
-            head = "REMOVE? AGAIN"
-        elif r and str(pos - 1) in r["steps"]:
-            head += "   " + r["steps"][str(pos - 1)][1]
-        text(name, head, PILL, left=(8, 16), most=left - 14)
-        for c in range(cols):
-            p = off + c + 1
-            if rows and p <= long:
-                text(small, str(p), WHITE if p % 4 == 1 else DIM, (first_x + c * pitch + cell // 2, 16))
-        for n_row in range(min(rows_, len(rows) + 1 - top)):
-            y = top_ + n_row * pitch
-            here = top + n_row == self.row
-            if top + n_row == len(rows):
-                box = pygame.Rect(8, y, left - 20, cell)
-                pygame.draw.rect(screen, PILL, box, border_radius=20)
-                text(big, "+", (0, 0, 0), box.center)
-                if here:
-                    pygame.draw.rect(screen, WHITE, box.inflate(10, 10), 6, border_radius=24)
-                continue
-            r = rows[top + n_row]
-            text(name, r["name"], WHITE if here else DIM, left=(8, y + cell // 2), most=left - 14)
-            ends(screen, big, left, y, cell, pos if here else None)
-            if 0 <= r["len"] - off <= cols:
-                end_mark(screen, first_x + (r["len"] - off) * pitch, y, mark, cell)
-            for c in range(cols):
-                p = off + c + 1
-                box = pygame.Rect(first_x + c * pitch, y, cell, cell)
-                if p <= r["len"]:
-                    step = p - 1
-                    back = PLAY if step == r["at"] else BEAT if step // 4 % 2 == 0 else OFF
-                    pygame.draw.rect(screen, back, box, border_radius=12)
-                    v = r["steps"].get(str(step))
-                    line = r.get("between", {}).get(str(step))
-                    if line and not v:               # a step on the line between two points: a dim bar, no number
-                        fill = pygame.Rect(box.x, box.bottom - max(6, round(cell * line[0])), cell, max(6, round(cell * line[0])))
-                        screen.set_clip(fill)
-                        pygame.draw.rect(screen, TAIL, box, border_radius=12)
-                        screen.set_clip(None)
-                    if v:                            # filled from the bottom as far as the value, which is written on it
-                        high = max(8, round(cell * v[0]))
-                        fill = pygame.Rect(box.x, box.bottom - high, cell, high)
-                        screen.set_clip(fill)
-                        pygame.draw.rect(screen, ON, box, border_radius=12)
-                        screen.set_clip(None)
-                        pygame.draw.rect(screen, ON, box, 4, border_radius=12)
-                        img = small.render(v[1], True, ON)
-                        if img.get_width() > cell - 8:
-                            img = pygame.transform.smoothscale(img, (cell - 8, img.get_height()))
-                        tag = img.get_rect(center=box.center)
-                        screen.blit(img, tag)
-                        screen.set_clip(fill)
-                        dark = small.render(v[1], True, (0, 0, 0))
-                        screen.blit(pygame.transform.smoothscale(dark, img.get_size()), tag)
-                        screen.set_clip(None)
-                if here and p == pos:
-                    pygame.draw.rect(screen, WHITE, box.inflate(12, 12), 6, border_radius=18)
+        gx, gy, gw, gh = self.GX0, self.GY0, self.GW, self.GH
+        if r is None:                                # the + page
+            box = pygame.Rect(40, 36, 120, 70)
+            pygame.draw.rect(screen, PILL, box, border_radius=16)
+            _words(screen, box.centerx - 12, box.centery - 14, "+", (0, 0, 0), 4)
+            pygame.draw.rect(screen, MENU_WHITE, box.inflate(10, 10), 4, border_radius=20)
+            for k, line in enumerate(("A: ADD A SETTING   X: FIRST SETTING   SELECT + X: LAST SETTING",
+                                      "SELECT + LEFT / RIGHT: PATTERN")):
+                _words(screen, 12, 692 + k * 24, line, MENU_WHITE if k < 1 else (150, 150, 150), 2)
+            return
+        label = str(r["name"]).upper()
+        armed = self.sure == r["id"]
+        box = pygame.Rect(40, 36, max(300, len(label) * 24 + 40), 62)
+        pygame.draw.rect(screen, PILL if armed else MENU_WHITE, box, 3)
+        _words(screen, box.x + 20, box.y + 17, label, PILL if armed else MENU_WHITE, 4)
+        for n, (which, sign) in enumerate(((LESS, "-"), (MORE, "+"))):        # the length: the - and +, left of step 1
+            pill = pygame.Rect(box.right + 24 + n * 60, 40, 48, 54)
+            pygame.draw.rect(screen, PILL, pill, border_radius=14)
+            _words(screen, pill.centerx - 9, pill.centery - 10, sign, (0, 0, 0), 3)
+            if self.pos == which:
+                pygame.draw.rect(screen, MENU_WHITE, pill.inflate(10, 10), 4, border_radius=18)
+        step = self.at() - 1 if self.pos < LESS else None
+        if step is not None and str(step) in r["steps"]:
+            words = str(r["steps"][str(step)][1]).upper()
+            _words(screen, 984 - len(words) * 24, 48, words, MENU_WHITE, 4)
+        n = r["len"]
+        cols = min(self.SHOWN, n)
+        off = 0 if n <= cols else max(0, min((step if step is not None else 0) - cols // 2, n - cols))
+        pitch = gw / cols
+        pygame.draw.rect(screen, (0, 0, 0), (gx, gy, gw, gh))
+        for i in range(cols + 1):                    # the grid: a line at each step and eight levels
+            x = gx + round(i * pitch)
+            pygame.draw.line(screen, (70, 70, 70), (x, gy), (x, gy + gh), 2)
+        for k in range(1, 8):
+            y = gy + round(k * gh / 8)
+            pygame.draw.line(screen, (70, 70, 70), (gx, y), (gx + gw, y), 2)
+        pad = 16
+
+        def level_y(f):
+            return gy + gh - pad - round(f * (gh - 2 * pad))
+
+        def centre(i):
+            return gx + round((i + 0.5) * pitch)
+
+        dots, line = [], []
+        for i in range(cols):
+            st = str(off + i)
+            if st in r["steps"]:
+                line.append((centre(i), level_y(r["steps"][st][0])))
+                dots.append(line[-1])
+            elif st in r.get("between", {}):
+                line.append((centre(i), level_y(r["between"][st][0])))
+            else:
+                line.append(None)
+        run = []
+        for p_ in line + [None]:                     # the line, in pieces where there is none
+            if p_ is None:
+                if len(run) > 1:
+                    pygame.draw.lines(screen, MENU_WHITE, False, run, 5)
+                run = []
+            else:
+                run.append(p_)
+        for d_ in dots:
+            pygame.draw.circle(screen, MENU_WHITE, d_, 11)
+        pygame.draw.rect(screen, MENU_WHITE, (gx - 2, gy - 2, gw + 4, gh + 4), 4)
+        if step is not None and off <= step < off + cols:                      # the crosshair
+            cx, cy = centre(step - off), level_y(self.level)
+            pygame.draw.line(screen, PILL, (cx, gy), (cx, gy + gh), 3)
+            pygame.draw.line(screen, PILL, (gx, cy), (gx + gw, cy), 3)
+            pygame.draw.circle(screen, PILL, (cx, cy), 12)
+        for i in range(cols):                        # the step numbers
+            lab = str(off + i + 1)
+            size = 3 if pitch >= 40 else 2
+            here = step is not None and off + i == step
+            _words(screen, centre(i) - len(lab) * 3 * size, gy + gh + 18, lab,
+                   PILL if here else MENU_WHITE if (off + i) % 4 == 0 else (150, 150, 150), size)
+        for k, line_ in enumerate(("LEFT / RIGHT: STEP   UP / DOWN: HEIGHT   A: POINT ON / OFF",
+                                   "X: NEXT SETTING   SELECT + X: PREVIOUS   Y TWICE: REMOVE IT",
+                                   "LEFT OF STEP 1: - / + LENGTH   SELECT + A: ALL   SELECT + LEFT / RIGHT: PATTERN")):
+            _words(screen, 12, 692 + k * 24, line_, MENU_WHITE if k < 2 else (150, 150, 150), 2)
 
 
 class Env:

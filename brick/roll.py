@@ -185,6 +185,10 @@ def auto_command(T, c):
             i = int(c["step"])
             if op == "off":
                 ln.steps.pop(i, None)
+            elif op == "on" and "frac" in c:            # at the height of the crosshair
+                top = max(1, int(d.stepped(p, 0, 100000)))
+                if i < ln.length:
+                    ln.steps[i] = max(0, min(top, int(round(float(c["frac"]) * top))))
             elif op == "on":                            # on the line between the points (nothing changes), else the step before it, else the setting
                 line = autom.ramp({k: v for k, v in ln.steps.items() if k < ln.length}, ln.length)
                 before = [k for k in ln.steps if k < i]

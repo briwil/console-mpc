@@ -34,3 +34,23 @@ assert ns.pattern.length == b0 + 16 and ns.pattern.lane_length(62) == b0 + 8
 roll.command(t2, dict(kind="synth", op="len", id=62, d=1))
 assert ns.pattern.lane_length(62) == b0 + 9
 print("synth ok")
+
+# ---- the automation page: a point at the crosshair's height
+import autom
+class Drums:
+    lanes = 4; lane_short = ["K", "S", "H", "C"]; lane_voice = [0, 1, 2, 3]
+    def pages(self, v): return [("A", [1, 2])]
+    def lockable(self, p): return True
+    def label(self, p): return "P%d" % p
+    def fraction(self, p, v): return v / 127.0
+    def value_text(self, p, v): return str(v)
+    def get_param(self, p): return 50
+    def stepped(self, p, v, way): return 127
+sq = sequencer.Sequencer(); ea = Eng(sq); ea.drums = Drums(); ta = T(); ta.engine = ea; ta.synth_shown = lambda: False
+ta.seqp = types.SimpleNamespace(lane=0)
+roll.command(ta, dict(kind="drum", page="auto", op="new", id=1))
+roll.command(ta, dict(kind="drum", page="auto", op="on", id=1, step=3, frac=0.5))
+assert autom.lanes(sq.pattern)[1].steps == {3: 64}, autom.lanes(sq.pattern)[1].steps
+roll.command(ta, dict(kind="drum", page="auto", op="on", id=1, step=9, frac=1.0))
+assert autom.lanes(sq.pattern)[1].steps[9] == 127
+print("auto frac ok")

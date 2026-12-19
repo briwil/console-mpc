@@ -273,7 +273,8 @@ def button(b, down):
         roll.zoom = not roll.zoom             # Y in the sequencer: the rows half as high (R3 is the menu there)
         return
     if down and b == Y and auto.read():
-        return                                # (not in the automation: R3 is the menu there)
+        auto.drop()                           # Y, twice: the setting goes (R3 is the menu here)
+        return
     if down and b == Y:                       # elsewhere Y is the project menu, with or without Select
         plain(PROJECT)
         return
@@ -294,8 +295,7 @@ def button(b, down):
         else:
             auto.hold = None
     elif b == X and down and auto.read():
-        if shift:
-            auto.drop()                       # Select + X, twice: the row goes
+        auto.next(-1 if shift else 1)         # X: the next setting; Select + X: the one before
     elif b == B and down and auto.read() and auto.back():
         pass                                  # (the list of settings closes)
     elif b == X and (roll.hold_x or (down and roll.read())):
@@ -608,7 +608,7 @@ def changed():
     if roll.read():
         return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"], roll.zoom)
     if auto.read():
-        return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure)
+        return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure, round(auto.level, 3))
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
     if env.read():
