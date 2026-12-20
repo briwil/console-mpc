@@ -635,6 +635,73 @@ class Env:
             self.sock.sendto(json.dumps(msg).encode(), ("127.0.0.1", 17902))
 
 
+_pxf = {}
+_cwcache = {}
+
+
+def _font(px):
+    """Console's own pixel font (Silkscreen), at px pixels: found next to Console's files; None if it can't be."""
+    if px in _pxf:
+        return _pxf[px]
+    f = None
+    try:
+        from PIL import ImageFont
+        here = os.path.dirname(os.path.abspath(__file__))
+        home = os.environ.get("CONSOLE_HOME", "")
+        found = [os.environ.get("CONSOLE_FONT", ""), os.path.join(here, "..", "mpcui", "fonts", "Silkscreen-Regular.ttf")]
+        for root in (home, os.path.join(here, "..")):
+            for d, _dirs, files in os.walk(root) if root else ():
+                if "Silkscreen-Regular.ttf" in files:
+                    found.append(os.path.join(d, "Silkscreen-Regular.ttf"))
+                    break
+        for path in found:
+            if path and os.path.exists(path):
+                f = ImageFont.truetype(path, px)
+                box = f.getbbox("H")
+                f.cap_pad, f.cap_h = box[1], box[3] - box[1]
+                break
+    except Exception:                                  # noqa: BLE001
+        f = None
+    _pxf[px] = f
+    return f
+
+
+def cw(screen, x, top, text, colour, px=8, k=2.0, track=0, draw=True):
+    """Text in Console's own font (what its pages use), px pixels high before it is scaled k times; the top of its capitals at `top`.
+    Returns how wide it is. (draw=False: only the width.)"""
+    text = str(text).upper()
+    f = _font(px)
+    if f is None:                                      # (no font to be found: the plain letters)
+        size = max(1, round(px * k / 16))
+        if draw:
+            _words(screen, x, top, text, colour, size)
+        return len(text) * 6 * size
+    w = int(sum(f.getlength(c) + track for c in text) - track + 0.5) if text else 0
+    if not draw or not text:
+        return int(w * k)
+    key = (text, colour, px, k, track)
+    img = _cwcache.get(key)
+    if img is None:
+        if len(_cwcache) > 600:
+            _cwcache.clear()
+        import numpy as np
+        from PIL import Image, ImageDraw
+        im = Image.new("L", (w + 4, f.size + 6), 0)
+        dr = ImageDraw.Draw(im)
+        dr.fontmode = "1"
+        xx = 0.0
+        for ch in text:
+            dr.text((int(round(xx)), 0), ch, font=f, fill=255)
+            xx += f.getlength(ch) + track
+        a = np.asarray(im, np.uint8)[f.cap_pad:f.cap_pad + f.cap_h + 2]
+        small = pygame.Surface((a.shape[1], a.shape[0]), pygame.SRCALPHA)
+        small.fill(colour + (0,))
+        pygame.surfarray.pixels_alpha(small)[:] = a.T
+        img = _cwcache[key] = pygame.transform.scale(small, (int(a.shape[1] * k), int(a.shape[0] * k)))
+    screen.blit(img, (x, top))
+    return int(w * k)
+
+
 _cached = {}
 
 
@@ -776,19 +843,23 @@ class Settings:
             if y < top - 2 or y + self.RH - 8 > self.BOTTOM:                  # (only the rows that fit whole)
                 continue
             if r["from"] == 0:
-                words(screen, self.X0, y - 21, self.s["groups"][r["g"]]["name"][:40], (110, 110, 110), 2)
+                cw(screen, self.X0, y - 20, self.s["groups"][r["g"]]["name"][:40], (110, 110, 110), 8, 2)
             for c in range(r["n"]):
                 _p, name, value = self.s["groups"][r["g"]]["items"][r["from"] + c]
                 x = self.X0 + c * self.CW
                 pygame.draw.rect(screen, (0, 0, 0), (x, y, self.CW - 8, self.RH - 8), border_radius=8)
                 pygame.draw.rect(screen, (120, 120, 120), (x, y, self.CW - 8, self.RH - 8), 2, border_radius=8)
-                words(screen, x + 10, y + 9, name[:10], (150, 150, 150), 2)
-                words(screen, x + 10, y + 32, value[:7], (255, 255, 255), 3)
+                while len(name) > 1 and cw(screen, 0, 0, name, 0, 8, 2, draw=False) > self.CW - 28:
+                    name = name[:-1]
+                cw(screen, x + 10, y + 9, name, (150, 150, 150), 8, 2)
+                vp, vk = next(((p_, k_) for p_, k_ in ((16, 2), (8, 3), (8, 2)) if cw(screen, 0, 0, value, 0, p_, k_, draw=False) <= self.CW - 28), (8, 2))
+                cw(screen, x + 10, y + 32 + (6 if vp == 8 else 0), value, (255, 255, 255), vp, vk)
             if n == self.row:
                 shown = (r, y)
         title = self.s["title"][:30]
-        size = next((z for z in (9, 8, 7, 6, 5, 4) if len(title) * 6 * z <= 980), 4)
-        words(screen, self.X0, (29 + 150) // 2 - 7 * size // 2, title, (255, 255, 255), size)
+        px, tr = next(((p_, t_) for p_, t_ in ((48, -6), (32, -4), (24, -3), (16, -2)) if cw(screen, 0, 0, title, 0, p_, 3.2, t_, draw=False) <= 980), (16, -2))
+        cap = (_font(px).cap_h if _font(px) else 7) * 3.2
+        cw(screen, self.X0, int((29 + 150) // 2 - cap / 2), title, (255, 255, 255), px, 3.2, tr)
         if self.drums:                                                         # the drums along the top: the picked one filled
             for i in range(self.drums):
                 box = pygame.Rect(self.X0 + i * 60, 150, 54, 40)
@@ -796,7 +867,8 @@ class Settings:
                 pygame.draw.rect(screen, MENU_WHITE if here else (0, 0, 0), box, border_radius=6)
                 pygame.draw.rect(screen, (120, 120, 120), box, 2, border_radius=6)
                 label = str(i + 1)
-                words(screen, box.centerx - len(label) * 6, box.centery - 7, label, (0, 0, 0) if here else (150, 150, 150), 2)
+                lw = cw(screen, 0, 0, label, 0, 8, 2.4, draw=False)
+                cw(screen, box.centerx - lw // 2, box.centery - 9, label, (0, 0, 0) if here else (150, 150, 150), 8, 2.4)
                 if here and self.row < 0:
                     pygame.draw.rect(screen, (255, 255, 255), box.inflate(10, 10), 4, border_radius=9)
         for k, line in enumerate(("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT",
@@ -809,11 +881,11 @@ class Settings:
             x = max(8, min(1016 - width, self.X0 + min(self.col, r["n"] - 1) * self.CW + (self.CW - 8) // 2 - width // 2))
             y0 = y + (self.RH - 8) // 2 - height // 2
             pygame.draw.rect(screen, MENU_WHITE, (x, y0, width, height), border_radius=14)
-            words(screen, x + 14, y0 + 14, name[:15], (0, 0, 0), 3)
-            for size in (6, 5, 4, 3):
-                if len(value) * 6 * size <= width - 28:
+            cw(screen, x + 14, y0 + 14, name[:15], (0, 0, 0), 8, 3)
+            for k in (5, 4, 3, 2):
+                if cw(screen, 0, 0, value, 0, 16, k, draw=False) <= width - 28:
                     break
-            words(screen, x + 14, y0 + 62 - (size - 3) * 2, value, (0, 0, 0), size)
+            cw(screen, x + 14, y0 + 52, value, (0, 0, 0), 16, k)
         if self.total > view:                                                  # where the window is, a thin bar at the edge
             bar = top + int(view * self.scroll / self.total)
             screen.fill((90, 90, 90), (1018, bar, 4, max(12, int(view * view / self.total))))
