@@ -248,11 +248,12 @@ class Roll:
 
     def draw(self, screen):
         if self.fonts is None:
-            self.fonts = [Silk(s) for s in (28, 30, 72, 22, 48, 34)]
+            self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48, 34)]
         synth = self.s["kind"] == "synth"
         ROWS_, COLS_, TOP_, PITCH_, CELL_ = SMALL if synth else (ROWS, COLS, TOP, PITCH, CELL)
         TOP_ += BARH                                  # (Console's strip of words, INSTR SONG MIX TAPE ..., is along the top)
         small, name, big, tiny, mid, flat = self.fonts
+        drum = Silk(30)                         # (only the drum names are in Console's own font)
         if synth:
             big = mid
         rows = self.s["rows"]
@@ -292,7 +293,7 @@ class Roll:
         for n_row, r in enumerate(rows[top:top + ROWS_]):
             y = TOP_ + n_row * VP + (GAP if top + n_row > self.row else 0)       # (the rows under the cursor's row move down)
             here = top + n_row == self.row
-            text(name, r["name"], WHITE if here else (150, 150, 150), left=(8, y + CH // 2))
+            text(drum, r["name"], WHITE if here else (150, 150, 150), left=(8, y + CH // 2))
             on = {int(s): v for s, v in r["notes"].items()}
             h = self.hold_a
             if h:
@@ -334,7 +335,7 @@ class Roll:
                         if step in on and n[2]:                      # the chance, small and black, only when it isn't 100%
                             if low:                                  # (zoomed out: a smaller font, to fit the half-height box)
                                 if getattr(self, "micro", None) is None:
-                                    self.micro = Silk(19)
+                                    self.micro = pygame.font.Font(None, 19)
                                 font = self.micro
                             else:
                                 font = tiny if synth else small
@@ -353,7 +354,7 @@ class Roll:
         if found and top <= self.row < top + ROWS_:
             n = found[1]
             line = "VELOCITY: %d   CHANCE: %s   RATCHET: %d" % (n[1] or 127, n[3] if len(n) > 3 else "100%", n[4] if len(n) > 4 else 1)
-            _words(screen, LEFT, TOP_ + (self.row - top + 1) * VP + (GAP - 14) // 2 - 2, line, (150, 150, 150), 2)
+            _bitmap(screen, LEFT, TOP_ + (self.row - top + 1) * VP + (GAP - 14) // 2 - 2, line, (150, 150, 150), 2)
         for p in range(long):
             pygame.draw.rect(screen, (150, 150, 150) if p < rows[self.row]["len"] else (45, 45, 45),
                              (LEFT + int(p * each), bar + 6, max(1, int(each) - 6), 6))
@@ -362,7 +363,7 @@ class Roll:
         for k, line in enumerate(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X + " + ("L / R: LENGTH, U / D: RATCHET" if synth else "UP / DOWN: RATCHET"),
                                   "HOLD B + UP / DOWN: VELOCITY   HOLD B + LEFT / RIGHT: CHANCE   SELECT + B: UNDO",
                                   "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY")):
-            _words(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
+            _bitmap(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
 
 
 class Auto:
