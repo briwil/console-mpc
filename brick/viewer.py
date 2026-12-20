@@ -648,13 +648,13 @@ def changed():
     if wave.read():
         return ("wave", wave.text, wave.zone, shift)
     if roll.read():
-        return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"], roll.zoom)
+        return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"], roll.zoom, rollview.top_bar())
     if auto.read():
-        return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure, round(auto.level, 3))
+        return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure, round(auto.level, 3), rollview.top_bar())
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
     if slist.read():
-        return ("slist", slist.text, slist.row, slist.col)
+        return ("slist", slist.text, slist.row, slist.col, rollview.top_bar())
     if env.read():
         stamp = os.stat(NATIVE).st_mtime_ns if os.path.exists(NATIVE) else None
         return ("env", env.text, env.pick, stamp, instrument().get("voice"), cursor["box"])

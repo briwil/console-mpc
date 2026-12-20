@@ -22,6 +22,9 @@ def top_bar():
     return d[8:] if d[:4] == b"CNAT" and len(d) == 8 + 320 * 9 * 3 else b""
 
 
+BARH = 28                              # the room the strip of words takes at the top of a page
+
+
 def draw_top_bar(screen):
     bar = top_bar()
     if bar:
@@ -242,6 +245,7 @@ class Roll:
             self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48, 34)]
         synth = self.s["kind"] == "synth"
         ROWS_, COLS_, TOP_, PITCH_, CELL_ = SMALL if synth else (ROWS, COLS, TOP, PITCH, CELL)
+        TOP_ += BARH                                  # (Console's strip of words, INSTR SONG MIX TAPE ..., is along the top)
         small, name, big, tiny, mid, flat = self.fonts
         if synth:
             big = mid
@@ -263,6 +267,7 @@ class Roll:
         off = max(0, min(here_step - cols // 2, long - cols))
         top = max(0, min(self.row - (ROWS_ // 2 - 1), len(rows) - ROWS_))
         screen.fill((0, 0, 0))
+        draw_top_bar(screen)
 
         def text(font, words, colour, centre=None, left=None):
             img = font.render(words, True, colour)
@@ -273,11 +278,11 @@ class Roll:
         which, queued = "P%d" % (self.s["pattern"] + 1), self.s["queued"]
         if queued is not None and queued != self.s["pattern"]:       # (playing: the next one starts when this ends)
             which += " > %d" % (queued + 1)
-        text(name, which, PILL, left=(8, 16))
+        text(name, which, PILL, left=(8, 16 + BARH))
         for c in range(cols):
             p = off + c + 1
             if p <= long:
-                text(small, str(p), WHITE if p % 4 == 1 else (150, 150, 150), (first_x + c * PITCH_ + CELL_ // 2, 16))
+                text(small, str(p), WHITE if p % 4 == 1 else (150, 150, 150), (first_x + c * PITCH_ + CELL_ // 2, 16 + BARH))
         for n_row, r in enumerate(rows[top:top + ROWS_]):
             y = TOP_ + n_row * VP + (GAP if top + n_row > self.row else 0)       # (the rows under the cursor's row move down)
             here = top + n_row == self.row
@@ -359,7 +364,7 @@ class Auto:
     The steps between two points are on the line (automation plays it, see autom.py). Left of step 1 is the - and + (the
     setting's own length) and, before them, the name box: A on it opens the list of every setting; picking one shows its graph (and makes it,
     if it was not there yet)."""
-    GX0, GY0, GW, GH = 40, 130, 944, 470
+    GX0, GY0, GW, GH = 40, 130 + BARH, 944, 470 - BARH
     SHOWN = 16
 
     def __init__(self, roll):
@@ -492,6 +497,7 @@ class Auto:
         small, name, big, mid = self.fonts
         s, rows = self.s, self.s["rows"]
         screen.fill((0, 0, 0))
+        draw_top_bar(screen)
 
         def text(font, words, colour, centre=None, left=None, most=None):
             img = font.render(words, True, colour)
@@ -506,7 +512,7 @@ class Auto:
                 text(mid, "<  %s  >" % s["drum"], PILL, centre=(512, 34))
             first = max(0, min(pick - 5, len(choices) - 11))
             for n, (_p, words, has) in enumerate(choices[first:first + 11]):
-                box = pygame.Rect(152, 70 + n * 62, 720, 56)
+                box = pygame.Rect(152, 70 + BARH + n * 62, 720, 56)
                 here = first + n == pick
                 pygame.draw.rect(screen, ON if here else OFF, box, border_radius=12)
                 text(mid, words, (0, 0, 0) if here else ON if has else DIM, centre=box.center)
@@ -514,12 +520,12 @@ class Auto:
         head = "P%d" % (s["pattern"] + 1)
         if s["queued"] is not None and s["queued"] != s["pattern"]:
             head += " > %d" % (s["queued"] + 1)
-        _words(screen, 40, 8, head, PILL, 3)
+        _words(screen, 40, 8 + BARH, head, PILL, 3)
         r = self.lane()
         gx, gy, gw, gh = self.GX0, self.GY0, self.GW, self.GH
         label = str(r["name"]).upper() if r else ""
         armed = bool(r) and self.sure == r["id"]
-        box = pygame.Rect(40, 36, max(300, len(label) * 24 + 40), 62)
+        box = pygame.Rect(40, 36 + BARH, max(300, len(label) * 24 + 40), 62)
         if self.pos == BOX:                          # the cursor is on the box: filled
             pygame.draw.rect(screen, PILL if armed else MENU_WHITE, box)
             _words(screen, box.x + 20, box.y + 17, label, (0, 0, 0), 4)
@@ -529,7 +535,7 @@ class Auto:
         step = self.at() - 1 if r and self.pos not in (BOX, LESS, MORE) else None
         if r:
             for n_, (which, sign) in enumerate(((LESS, "-"), (MORE, "+"))):       # the length: the - and +, by the box
-                pill = pygame.Rect(box.right + 24 + n_ * 60, 40, 48, 54)
+                pill = pygame.Rect(box.right + 24 + n_ * 60, 40 + BARH, 48, 54)
                 pygame.draw.rect(screen, PILL, pill, border_radius=14)
                 _words(screen, pill.centerx - 9, pill.centery - 10, sign, (0, 0, 0), 3)
                 if self.pos == which:
@@ -625,8 +631,8 @@ class Env:
 
 class Settings:
     """The sound page as one list (soundlist.py writes it): every setting of the instrument, small, six to a row, in groups. The one
-    picked is drawn big. Left / right picks along the row, X and Y jump to the next / the row before, up / down change it."""
-    PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 160, 72, 58, 704, 26
+    picked is drawn big. Left / right picks along the row and on into the next one, X and Y jump to the next / the row before, up / down change it."""
+    PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 160, 72, 58 + BARH, 704, 26
 
     def __init__(self, roll):
         self.sock, self.s, self.text, self.rows = roll.sock, None, "", []
@@ -669,8 +675,13 @@ class Settings:
         if not self.rows:
             return False
         r = self.rows[self.row]
-        if x:
-            self.col = (min(self.col, r["n"] - 1) + x) % r["n"]
+        if x:                                                 # along the row, on into the next one at its end (and round)
+            at = min(self.col, r["n"] - 1) + x
+            if 0 <= at < r["n"]:
+                self.col = at
+            else:
+                self.row = (self.row + x) % len(self.rows)
+                self.col = 0 if x > 0 else self.rows[self.row]["n"] - 1
         if y:
             for _ in range(times):
                 self.sock.sendto(json.dumps({"op": "setting", "param": self.at()[0], "d": y}).encode(), ("127.0.0.1", 17902))
@@ -685,6 +696,7 @@ class Settings:
 
     def draw(self, screen):
         screen.fill((0, 0, 0))
+        draw_top_bar(screen)
         rows, view = self.rows, self.BOTTOM - self.TOP
         if not rows:
             return
@@ -710,8 +722,9 @@ class Settings:
             if n == self.row:
                 shown = (r, y)
         screen.fill((0, 0, 0), (0, 0, 1024, self.TOP - 2))                   # (the title band and the hint lines cover what scrolls under them)
+        draw_top_bar(screen)
         screen.fill((0, 0, 0), (0, self.BOTTOM + 2, 1024, 768 - self.BOTTOM))
-        _words(screen, self.X0, 12, self.s["title"][:30], (255, 255, 255), 4)
+        _words(screen, self.X0, 12 + BARH, self.s["title"][:30], (255, 255, 255), 4)
         for k, line in enumerate(("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT",
                                   "X: NEXT ROW   Y: ROW BEFORE   L1 / R1: PAGES")):
             _words(screen, 12, 718 + k * 24, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
