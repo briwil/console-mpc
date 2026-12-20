@@ -53,6 +53,7 @@ auto = rollview.Auto(roll)                    # ... and the automation page
 env = rollview.Env(roll)                      # ... and the envelope page
 slist = rollview.Settings(roll)               # ... and the sound pages, all the settings in one list
 slist.inst = lambda: instrument()
+params = rollview.Params(roll, lambda: cursor["knob"])     # the LFO, mixer and effect pages
 keys = rollview.Keyboard(roll)                # typing a name
 files = rollview.Browser(roll)                # picking a sample
 wave = rollview.Wave(roll)                    # the Sampler's SAMPLE page
@@ -657,6 +658,8 @@ def changed():
         return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure, round(auto.level, 3), rollview.top_bar())
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
+    if params.read():
+        return ("params", params.text, params.row, params.col, rollview.top_bar())
     if slist.read():
         return ("slist", slist.text, slist.row, slist.col, slist.voice, slist.drums, rollview.top_bar())
     if env.read():
@@ -761,6 +764,9 @@ def main():
                 pygame.display.flip()
             elif slist.read():
                 slist.draw(screen)
+                pygame.display.flip()
+            elif params.read():
+                params.draw(screen)
                 pygame.display.flip()
             elif auto.read():
                 auto.draw(screen)

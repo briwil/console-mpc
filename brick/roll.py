@@ -22,6 +22,8 @@ AUTO = "/tmp/console-auto.json"       # written while the automation page is up
 DECK = songs.STATE
 WAVE = wavepage.STATE
 ENV = "/tmp/console-env.json"         # written while the envelope page is up
+PARAMS = "/tmp/console-params.json"    # the LFO / mixer / effect pages: what Console's sound-page routine was asked to draw (the viewer draws it)
+GRID = {}
 STRIP = "/tmp/console-strip.json"      # the words along the top: which stage is lit, the page, the tape position
 SOUND = "/tmp/console-sound.json"     # written while the sound page (all the settings in one list) is up
 ARP = "/tmp/console-arp.json"         # written while an arpeggiator page is up
@@ -250,6 +252,14 @@ def change_pattern(T, way=0, copy_it=False):
             n = max(0, min(len(seq.patterns) - 1, now + way))
         seq.choose_pattern(n, e.playing)
     e.seq_changed()
+
+
+def params_state():
+    """The page up is one of Console's plain 8-setting pages (LFO, mixer, sends, inserts): its title and the eight places."""
+    nat = sys.modules.get("native")
+    if not GRID or not GRID.get("plain") or nat is None or GRID.get("wide") != getattr(nat, "WIDE", None):
+        return None
+    return {"title": GRID["title"], "items": GRID["items"]}
 
 
 def strip(T):
@@ -486,10 +496,19 @@ def _sound_page():
     def turned_over(draw):
         def brick_draw(T, nat):
             sp.by_pad_rows = in_order
+            real = sp.grid
+
+            def grid(nat_, key, top, title, items, active, now, message=None, head=None, band_dy=0, under=None, plain=False):
+                GRID.update(wide=getattr(nat, "WIDE", None), title=str(title or "").upper(), plain=head is None and under is None and not plain,
+                            items=[[str(a).upper(), str(b).upper()] for a, b, _i in list(items)[:8]])
+                return real(nat_, key, top, title, items, active, now, message, head, band_dy, under, plain)
+
+            sp.grid = grid
             try:
                 draw(T, nat)
             finally:
                 sp.by_pad_rows = rows
+                sp.grid = real
         return brick_draw
 
     sp.draw = turned_over(sp.draw)
@@ -554,7 +573,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None, WAVE: None, SOUND: None, STRIP: None}
+    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None, WAVE: None, SOUND: None, STRIP: None, PARAMS: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -613,6 +632,7 @@ def run():
             shown[ENV] = write(ENV, envpage.state(T), shown[ENV])
             shown[SOUND] = write(SOUND, soundlist.state(T), shown[SOUND])
             shown[STRIP] = write(STRIP, strip(T), shown[STRIP])
+            shown[PARAMS] = write(PARAMS, params_state(), shown[PARAMS])
             shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)

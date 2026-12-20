@@ -744,6 +744,7 @@ class Settings:
     """The sound page as one list (soundlist.py writes it): every setting of the instrument, small, six to a row, in groups. The one
     picked is drawn big. Left / right picks along the row and on into the next one, X and Y jump to the next / the row before, up / down change it."""
     PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 146, 72, 318, 704, 26     # (below the green bands, and left of their upright part)
+    HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "X: NEXT ROW   Y: ROW BEFORE   L1 / R1: PAGES")
 
     def __init__(self, roll):
         self.sock, self.s, self.text, self.rows = roll.sock, None, "", []
@@ -846,6 +847,8 @@ class Settings:
                 cw(screen, self.X0, y - 20, self.s["groups"][r["g"]]["name"][:40], (110, 110, 110), 8, 2)
             for c in range(r["n"]):
                 _p, name, value = self.s["groups"][r["g"]]["items"][r["from"] + c]
+                if not (name or value) or value == "-":                          # (an empty place: nothing drawn)
+                    continue
                 x = self.X0 + c * self.CW
                 pygame.draw.rect(screen, (0, 0, 0), (x, y, self.CW - 8, self.RH - 8), border_radius=8)
                 pygame.draw.rect(screen, (120, 120, 120), (x, y, self.CW - 8, self.RH - 8), 2, border_radius=8)
@@ -871,12 +874,14 @@ class Settings:
                 cw(screen, box.centerx - lw // 2, box.centery - 9, label, (0, 0, 0) if here else (150, 150, 150), 8, 2.4)
                 if here and self.row < 0:
                     pygame.draw.rect(screen, (255, 255, 255), box.inflate(10, 10), 4, border_radius=9)
-        for k, line in enumerate(("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT",
-                                  "X: NEXT ROW   Y: ROW BEFORE   L1 / R1: PAGES")):
+        for k, line in enumerate(self.HINTS):
             words(screen, 12, 718 + k * 24, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
         if shown:                                                              # the picked one: big, over its neighbours
             r, y = shown
             _p, name, value = self.at()
+            if not (name or value) or value == "-":
+                shown = None
+        if shown:
             width, height = 300, 124
             x = max(8, min(1016 - width, self.X0 + min(self.col, r["n"] - 1) * self.CW + (self.CW - 8) // 2 - width // 2))
             y0 = y + (self.RH - 8) // 2 - height // 2
@@ -889,6 +894,42 @@ class Settings:
         if self.total > view:                                                  # where the window is, a thin bar at the edge
             bar = top + int(view * self.scroll / self.total)
             screen.fill((90, 90, 90), (1018, bar, 4, max(12, int(view * view / self.total))))
+
+
+class Params(Settings):
+    """The LFO, mixer, send and insert pages (Console draws them with its sound-page routine; roll.py writes what it was given):
+    the eight places in two rows of four, as Console has them, drawn like the sound list. The picked place is the viewer's."""
+    PER = 4
+    HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "L1 / R1: PAGES")
+
+    def __init__(self, roll, pick):
+        Settings.__init__(self, roll)
+        self.pick = pick                                   # (which of the 8 places is picked)
+
+    def read(self):
+        try:
+            with open("/tmp/console-wide") as fh:
+                if fh.read() not in ("lfo", "mixer", "fx"):
+                    raise ValueError
+            with open("/tmp/console-params.json") as fh:
+                text = fh.read()
+            data = json.loads(text)
+            if not data:
+                raise ValueError
+        except (OSError, ValueError):
+            self.s, self.text, self.rows = None, "", []
+            return False
+        if text != self.text:
+            self.text = text
+            self.s = {"title": data["title"], "groups": [{"name": "", "items": [[i, a, b] for i, (a, b) in enumerate(data["items"])]}]}
+            self._layout()
+        at = max(0, min(7, int(self.pick())))
+        self.row, self.col = at // 4, at % 4
+        self.drums = 0
+        return bool(self.rows)
+
+    def move(self, x, y, times=1):
+        return False                                       # (the viewer's own d-pad code does it)
 
 
 class Keyboard:
