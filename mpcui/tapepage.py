@@ -176,8 +176,8 @@ def _grid_lines(c, t, x0, x1, mid, ppb, y0, y1):
     bar = tape.BEATS_PER_BAR
     lines = {}                                                   # beat -> colour: a bar wins over a beat over a grid step
     for size, col in ((t.step, GRID_STEP), (tape.BEAT_UNIT, GRID_BEAT), (bar, GRID_BAR)):
-        if col is not GRID_BAR and size * ppb < 5:
-            continue                                             # (too close together at this zoom)
+        if col is not GRID_BAR and size * ppb < (2 if col is GRID_STEP else 5):
+            continue                                             # (too close together at this zoom: a grid step may be as close as 2 dots)
         k = int((t.pos - (mid - x0) / ppb) / size) - 1
         while True:
             beat = k * size
