@@ -254,6 +254,31 @@ def change_pattern(T, way=0, copy_it=False):
     e.seq_changed()
 
 
+PRESETS = "/tmp/console-presets.json"    # the presets page: the one you are on, and the list when it is open (the viewer draws it)
+
+
+def preset_state(T):
+    nat = sys.modules.get("native")
+    if getattr(nat, "WIDE", None) != "presets":
+        return None
+    try:
+        import fxpages
+        import presetpop
+        pr = T.presets
+        n = pr.total()
+        name, mine = fxpages._preset_name(pr, pr.pos) if n else ("NONE", False)
+        bank = pr.bank_label()
+        out = {"top": ("BANK " + str(bank).upper()) if bank else "", "name": name, "mine": mine, "pos": pr.pos, "n": n,
+               "open": bool(presetpop.is_open() and n)}
+        if out["open"]:
+            first = max(0, min(pr.pos - 3, n - 7))
+            out["first"] = first
+            out["list"] = [list(fxpages._preset_name(pr, i)) for i in range(first, min(n, first + 7))]
+        return out
+    except Exception:                                  # noqa: BLE001
+        return None
+
+
 def params_state(T):
     """The page up is one of Console's plain 8-setting pages (LFO, mixer, sends, inserts, pads, arpeggiator): its title and the eight
     places (and the arpeggiator's 16 steps)."""
@@ -267,6 +292,22 @@ def params_state(T):
             cfg = ml.cfg()
             out["title"] = ("ARP 2" if ml.arp_second() else "ARP") + ("  ON" if cfg["on"] else "  OFF")
             out["rhythm"] = list(cfg["rhythm"][:16])
+        if getattr(nat, "WIDE", None) == "punch":                     # the punch effects' page: the steps along the top, nothing picked
+            import punch
+            import sequencer
+            pu = T.punch
+            ln = pu.ln()
+            first = pu.page * 16
+            trip = pu.trip()
+            now_fx = pu.now() or pu.held_mask()
+            head = "FX%d" % (pu.st().current + 1)
+            right = head if not now_fx else str(punch.label(now_fx, short=True))[:8]
+            out["title"] = (str(punch.NAMES[pu.lane]).upper()[:14] + "  " + right).strip()
+            out["rhythm"] = [0 if first + i >= ln.length or sequencer.dark(first + i, trip) else 1 if first + i in ln.steps else 0
+                             for i in range(16)]
+            at = pu.playing_step()
+            out["ring"] = (at - first) if at is not None and 0 <= at - first < 16 else -1
+            out["nopick"] = True
     except Exception:                                  # noqa: BLE001
         pass
     return out
@@ -583,7 +624,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None, WAVE: None, SOUND: None, STRIP: None, PARAMS: None}
+    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None, WAVE: None, SOUND: None, STRIP: None, PARAMS: None, PRESETS: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -643,6 +684,7 @@ def run():
             shown[SOUND] = write(SOUND, soundlist.state(T), shown[SOUND])
             shown[STRIP] = write(STRIP, strip(T), shown[STRIP])
             shown[PARAMS] = write(PARAMS, params_state(T), shown[PARAMS])
+            shown[PRESETS] = write(PRESETS, preset_state(T), shown[PRESETS])
             shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)

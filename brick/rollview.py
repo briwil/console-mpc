@@ -957,6 +957,68 @@ class EnvView(Settings):
             pygame.draw.circle(screen, ON, (int(pt[0]), int(pt[1])), 4)
 
 
+class Presets:
+    """The presets page: the one you are on in a box, and the list over it when it is open (roll.py writes it)."""
+    X0 = 60
+
+    def __init__(self, roll):
+        self.s, self.text = None, ""
+
+    def read(self):
+        try:
+            with open("/tmp/console-wide") as fh:
+                if fh.read() != "presets":
+                    raise ValueError
+            with open("/tmp/console-presets.json") as fh:
+                self.text = fh.read()
+            self.s = json.loads(self.text)
+            if not self.s:
+                raise ValueError
+        except (OSError, ValueError):
+            self.s, self.text = None, ""
+            return False
+        return True
+
+    def draw(self, screen):
+        s = self.s
+        screen.blit(bands(), (0, 0))
+        draw_top_bar(screen)
+        cap = 30 * 3.2
+        cw(screen, 32, int((29 + 150) // 2 - cap / 2), "PRESETS", (255, 255, 255), 48, 3.2, -6)
+        if s.get("top"):
+            cw(screen, 32, 160, s["top"], (150, 150, 150), 8, 3)
+        cw(screen, self.X0, 318, "PRESET", (150, 150, 150), 8, 2)
+        count = "%d/%d" % (s["pos"] + 1, s["n"]) if s["n"] else ""
+        cw(screen, 880 - cw(screen, 0, 0, count, 0, 8, 2, draw=False), 318, count, (150, 150, 150), 8, 2)
+        box = pygame.Rect(self.X0, 350, 820, 120)
+        pygame.draw.rect(screen, (0, 0, 0), box, border_radius=12)
+        pygame.draw.rect(screen, (120, 120, 120), box, 2, border_radius=12)
+        name = s["name"]
+        px = next((p_ for p_ in (24, 16) if cw(screen, 0, 0, name, 0, p_, 3.2, -(p_ // 8), draw=False) <= 790), 16)
+        cw(screen, box.x + 20, box.y + 36, name, (255, 255, 255), px, 3.2, -(px // 8))
+        if s.get("mine"):
+            cw(screen, 880 - cw(screen, 0, 0, "MINE", 0, 8, 2, draw=False), 484, "MINE", (150, 150, 150), 8, 2)
+        if s.get("open"):
+            panel = pygame.Rect(40, 230, 880, 460)
+            pygame.draw.rect(screen, (0, 0, 0), panel, border_radius=14)
+            pygame.draw.rect(screen, (255, 255, 255), panel, 3, border_radius=14)
+            cw(screen, 64, 250, "PRESETS", (255, 255, 255), 16, 2.4, -2)
+            cw(screen, 900 - cw(screen, 0, 0, count, 0, 16, 2.4, -2, draw=False), 250, count, (150, 150, 150), 16, 2.4, -2)
+            pygame.draw.rect(screen, (255, 255, 255), (40, 300, 880, 3))
+            for k, (nm, mine) in enumerate(s["list"]):
+                y = 312 + k * 52
+                on = s["first"] + k == s["pos"]
+                row = pygame.Rect(56, y, 848, 46)
+                if on:
+                    pygame.draw.rect(screen, MENU_WHITE, row, border_radius=8)
+                ink = (0, 0, 0) if on else (200, 200, 200)
+                cw(screen, 72, y + 12, nm[:30], ink, 16, 2, -2)
+                if mine:
+                    cw(screen, 890 - cw(screen, 0, 0, "MINE", 0, 8, 2, draw=False), y + 14, "MINE", ink, 8, 2)
+        for k, line in enumerate(("LEFT / RIGHT: PICK A PRESET", "L1 / R1: PAGES")):
+            words(screen, 12, 718 + k * 24, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
+
+
 class Params(Settings):
     """The LFO, mixer, send and insert pages (Console draws them with its sound-page routine; roll.py writes what it was given):
     the eight places in two rows of four, as Console has them, drawn like the sound list. The picked place is the viewer's."""
@@ -967,12 +1029,13 @@ class Params(Settings):
         Settings.__init__(self, roll)
         self.pick = pick                                   # (which of the 8 places is picked)
         self.step = step                                   # (the arpeggiator: which of its 16 steps)
-        self.rhythm = None
+        self.rhythm = self.ring = None
+        self.nopick = False
 
     def under(self, screen):
         if not self.rhythm:
             return
-        at = int(self.step())
+        at = int(self.ring if self.ring is not None else self.step())
         for i, r in enumerate(self.rhythm[:16]):          # the 16 steps: a rest empty, a note half filled, an accent filled
             box = pygame.Rect(self.X0 + i * 60, 150, 54, 40)
             pygame.draw.rect(screen, (0, 0, 0), box, border_radius=6)
@@ -991,7 +1054,7 @@ class Params(Settings):
     def read(self):
         try:
             with open("/tmp/console-wide") as fh:
-                if fh.read() not in ("lfo", "mixer", "fx"):
+                if fh.read() not in ("lfo", "mixer", "fx", "punch"):
                     raise ValueError
             with open("/tmp/console-params.json") as fh:
                 text = fh.read()
@@ -1005,11 +1068,15 @@ class Params(Settings):
             self.text = text
             self.s = {"title": data["title"], "groups": [{"name": "", "items": [[i, a, b] for i, (a, b) in enumerate(data["items"])]}]}
             self.rhythm = data.get("rhythm")
+            self.ring = data.get("ring")
+            self.nopick = bool(data.get("nopick"))
             self.HINTS = (("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "SELECT + LEFT / RIGHT: PICK A STEP   SELECT + UP / DOWN: CHANGE IT")
-                          if self.rhythm else Params.HINTS)
+                          if self.rhythm and not data.get("nopick") else ("L1 / R1: PAGES",) if data.get("nopick") else Params.HINTS)
             self._layout()
         at = max(0, min(7, int(self.pick())))
         self.row, self.col = at // 4, at % 4
+        if self.nopick:
+            self.row = -1
         self.drums = 0
         return bool(self.rows)
 
