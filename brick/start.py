@@ -66,6 +66,17 @@ def _tell_page():
     _box_pictures()
     _mixer_knobs()
     _quick_undo()
+    _no_old_automation()
+
+
+def _no_old_automation():
+    """Console's own (old) automation page is never drawn: the Brick's viewer draws the graph. Between two pages the viewer
+    could still show Console's own picture for a moment, so that picture is left blank."""
+    while not (hasattr(sys.modules.get("fxpages"), "draw_auto") and hasattr(sys.modules.get("pages"), "auto_page")):
+        time.sleep(0.01)
+    native = sys.modules.get("native")
+    sys.modules["fxpages"].draw_auto = lambda T, nat: nat.canvas.clear((0, 0, 0))
+    sys.modules["pages"].auto_page = lambda f, T: None
 
 
 def _mixer_knobs():
