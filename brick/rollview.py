@@ -847,8 +847,6 @@ class Settings:
             for c in range(r["n"]):
                 _p, name, value = self.s["groups"][r["g"]]["items"][r["from"] + c]
                 x = self.X0 + c * self.CW
-                pygame.draw.rect(screen, (0, 0, 0), (x, y, self.CW - 8, self.RH - 8), border_radius=8)
-                pygame.draw.rect(screen, (120, 120, 120), (x, y, self.CW - 8, self.RH - 8), 2, border_radius=8)
                 while len(name) > 1 and cw(screen, 0, 0, name, 0, 8, 2, draw=False) > self.CW - 28:
                     name = name[:-1]
                 cw(screen, x + 10, y + 9, name, (150, 150, 150), 8, 2)
