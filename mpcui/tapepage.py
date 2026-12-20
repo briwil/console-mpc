@@ -116,6 +116,9 @@ def draw(T, nat):
             if spliced_after and x0 <= xb < x1:
                 c.rect(xb, top - 1, 1, rows_n + 2, nat.WHITE)
 
+    # the grid: thin dark lines down through the tracks, like the playhead but darker (bars, then beats, then the grid's own steps)
+    _grid_lines(c, t, x0, x1, mid, ppb, BOX_Y[0], BOX_Y[-1] + BOX_H)
+
     # the scroll bar (right edge): which 4 of the 8 tracks are showing
     if SHOWN < 8:
         c.rect(318, BOX_Y[0], 2, BOX_Y[-1] + BOX_H - BOX_Y[0], G[1])
@@ -163,6 +166,29 @@ def _wave(c, T, lv, a, b, mid, ppb, top, rows_n, ink):
     cy = top + rows_n // 2
     ys = np.arange(top, top + rows_n)[:, None]
     c.px[top:top + rows_n, a:b][np.abs(ys - cy) <= h[None, :]] = ink
+
+
+GRID_BAR, GRID_BEAT, GRID_STEP = (120, 126, 132), (78, 84, 90), (50, 55, 60)     # the playhead is white; these are darker, the bar's the brightest
+
+
+def _grid_lines(c, t, x0, x1, mid, ppb, y0, y1):
+    """A line at every bar, beat and grid step that is wide enough apart to read (the bar's the brightest), from y0 to y1."""
+    bar = tape.BEATS_PER_BAR
+    lines = {}                                                   # beat -> colour: a bar wins over a beat over a grid step
+    for size, col in ((t.step, GRID_STEP), (tape.BEAT_UNIT, GRID_BEAT), (bar, GRID_BAR)):
+        if col is not GRID_BAR and size * ppb < 5:
+            continue                                             # (too close together at this zoom)
+        k = int((t.pos - (mid - x0) / ppb) / size) - 1
+        while True:
+            beat = k * size
+            x = int(round(mid + (beat - t.pos) * ppb))
+            if x >= x1:
+                break
+            if x >= x0 and beat >= 0:
+                lines[round(beat, 6)] = (x, col)
+            k += 1
+    for x, col in lines.values():
+        c.rect(x, y0, 1, y1 - y0, col)
 
 
 def _ruler(c, nat, e, t, x0, x1, mid, ppb, fpb, y, loop):
