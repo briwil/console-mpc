@@ -136,22 +136,6 @@ def by_pad_rows(items, active):
     return out, active
 
 
-BOX_W, BOX_UP, BOX_DOWN = 44, 9.0, 11.0      # a setting's box: its width, and how far it reaches above the label's baseline / below the value's middle
-BOX_DIM, BOX_LIT = (30, 30, 30), (120, 120, 120)
-
-
-def _box(c, s, col_of):
-    """A thin grey outline with rounded corners round a setting (c: the canvas; s: its eased place; col_of: 0 dark .. 1 lit)."""
-    x = int(round(s["cx"] - BOX_W / 2.0))
-    y = int(round(s["lb"] - BOX_UP))
-    h = int(round(s["vm"] + BOX_DOWN)) - y
-    col = colour.mix(BOX_DIM, BOX_LIT, col_of)
-    c.rect(x + 1, y, BOX_W - 2, 1, col)
-    c.rect(x + 1, y + h - 1, BOX_W - 2, 1, col)
-    c.rect(x, y + 1, 1, h - 2, col)
-    c.rect(x + BOX_W - 1, y + 1, 1, h - 2, col)
-
-
 def grid(nat, key, top, title, items, active, now, message=None, head=None, band_dy=0, under=None, plain=False):
     """One page in this style. items = [(label, value, idle)] for up to 8 settings (two rows of four); idle = how bright (0..1) a
     setting is while none is being turned. active = the index being turned / touched, or None. key: a change of it (another page,
@@ -185,9 +169,7 @@ def grid(nat, key, top, title, items, active, now, message=None, head=None, band
     for i in order:
         s, (label, value) = LAST["state"][i], texts[i]
         col = colour.mix(DARK, WHITE, max(0.0, min(1.0, s["t"])))
-        room = 90 if active == i else BOX_W - 2
-        if active != i and label.strip():
-            _box(c, s, col_of=max(0.0, min(1.0, s["t"])))      # (a thin grey box round each setting, fading with it)
+        room = 90 if active == i else 46
         ls = fit_size(c.pxfont, label, [px for px in (24, 16, 8) if px <= max(8, int(round(s["ls"] / 8.0)) * 8)], room, lambda px: 0)
         if text_width(c.pxfont(ls), label, 0) > room:
             label = label[:max(2, room // 6)]
