@@ -211,6 +211,21 @@ def _top_bar():
 
     stagebar.STAGES, stagebar.stage = ("INSTR", "SONG", "MIX", "TAPE"), brick_stage
 
+    def stages_only(canvas, T, W, OX, accent):       # just INSTR SONG MIX TAPE, the one you are in lit: no page name, no tape position, no messages
+        import soundpage as sp
+        if T is None:
+            return
+        canvas.ox = 0
+        x0 = 6
+        canvas.rect(x0 - 4, 0, W - 2 * x0 + 8, stagebar.H, stagebar.BG)
+        now = stagebar.stage(T)
+        x, font = x0, canvas.pxfont(8)
+        for name in stagebar.STAGES:
+            canvas.text_px(x, 7, name, stagebar.ON if name == now else stagebar.OFF, 8, 0)
+            x += sp.text_width(font, name, 0) + 10
+
+    stagebar.draw = stages_only
+
     import transition                                # the little map shown on the way between places: the same four
 
     def brick_where(T):
