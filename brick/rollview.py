@@ -886,15 +886,15 @@ class Settings:
             if not (name or value) or value == "-":
                 shown = None
         if shown:
-            width, height = 300, 124
+            width, height = 200, 92
             x = max(8, min(1016 - width, self.X0 + min(self.col, r["n"] - 1) * self.CW + (self.CW - 8) // 2 - width // 2))
             y0 = y + (self.RH - 8) // 2 - height // 2
-            pygame.draw.rect(screen, MENU_WHITE, (x, y0, width, height), border_radius=14)
-            cw(screen, x + 14, y0 + 14, name[:15], (0, 0, 0), 8, 3)
-            for k in (5, 4, 3, 2):
-                if cw(screen, 0, 0, value, 0, 16, k, draw=False) <= width - 28:
+            pygame.draw.rect(screen, MENU_WHITE, (x, y0, width, height), border_radius=12)
+            cw(screen, x + 12, y0 + 13, name[:15], (0, 0, 0), 8, 2)
+            for k in (4, 3, 2):
+                if cw(screen, 0, 0, value, 0, 16, k, draw=False) <= width - 24:
                     break
-            cw(screen, x + 14, y0 + 52, value, (0, 0, 0), 16, k)
+            cw(screen, x + 12, y0 + 40, value, (0, 0, 0), 16, k)
         if self.total > view:                                                  # where the window is, a thin bar at the edge
             bar = top + int(view * self.scroll / self.total)
             screen.fill((90, 90, 90), (1018, bar, 4, max(12, int(view * view / self.total))))
