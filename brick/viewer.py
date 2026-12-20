@@ -428,10 +428,10 @@ def wheel(forward, times=1):
 def dpad(x, y, repeat=False):
     if quit_ask[0]:
         return
-    if y_hold[0] and on_tape() and not files.read():        # the tape, Y held: up zooms in, down zooms out (Console's knob 9)
+    if y_hold[0] and on_tape() and not files.read():        # the tape, Y held: up zooms in, down zooms out
         if y and not repeat:
             y_hold[1] = True
-            turn(KNOB1 + 8, y > 0)
+            ask("zoom", d=y)
         return
     if not repeat:
         speed[1] = time.time() if (x or y) else 0.0         # (a new press starts slow again)

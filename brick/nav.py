@@ -225,6 +225,9 @@ def pressed(T, c):
         loop_point(T, c["to"])
     elif op == "grid":
         set_grid(T, int(c["d"]))
+    elif op == "zoom":                                   # Y held + up / down on the tape: in (up) or out (down), as Console's own keys do
+        t = T.tape
+        t.zoom_in() if int(c["d"]) > 0 else t.zoom_out()
     elif op == "input":
         step_input(T, int(c["t"]), int(c["c"]), int(c["d"]))
     elif op == "mode":
