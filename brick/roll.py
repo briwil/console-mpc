@@ -254,12 +254,22 @@ def change_pattern(T, way=0, copy_it=False):
     e.seq_changed()
 
 
-def params_state():
-    """The page up is one of Console's plain 8-setting pages (LFO, mixer, sends, inserts): its title and the eight places."""
+def params_state(T):
+    """The page up is one of Console's plain 8-setting pages (LFO, mixer, sends, inserts, pads, arpeggiator): its title and the eight
+    places (and the arpeggiator's 16 steps)."""
     nat = sys.modules.get("native")
     if not GRID or not GRID.get("plain") or nat is None or GRID.get("wide") != getattr(nat, "WIDE", None):
         return None
-    return {"title": GRID["title"], "items": GRID["items"]}
+    out = {"title": GRID["title"], "items": GRID["items"]}
+    try:
+        ml = T.mlfo
+        if getattr(nat, "WIDE", None) == "lfo" and not T.seq_page and T.drum_page and ml.arp_on_page():
+            cfg = ml.cfg()
+            out["title"] = ("ARP 2" if ml.arp_second() else "ARP") + ("  ON" if cfg["on"] else "  OFF")
+            out["rhythm"] = list(cfg["rhythm"][:16])
+    except Exception:                                  # noqa: BLE001
+        pass
+    return out
 
 
 def strip(T):
@@ -499,7 +509,7 @@ def _sound_page():
             real = sp.grid
 
             def grid(nat_, key, top, title, items, active, now, message=None, head=None, band_dy=0, under=None, plain=False):
-                GRID.update(wide=getattr(nat, "WIDE", None), title=str(title or "").upper(), plain=head is None and under is None and not plain,
+                GRID.update(wide=getattr(nat, "WIDE", None), title=str(title or "").upper(), plain=under is None and not plain,
                             items=[[str(a).upper(), str(b).upper()] for a, b, _i in list(items)[:8]])
                 return real(nat_, key, top, title, items, active, now, message, head, band_dy, under, plain)
 
@@ -632,7 +642,7 @@ def run():
             shown[ENV] = write(ENV, envpage.state(T), shown[ENV])
             shown[SOUND] = write(SOUND, soundlist.state(T), shown[SOUND])
             shown[STRIP] = write(STRIP, strip(T), shown[STRIP])
-            shown[PARAMS] = write(PARAMS, params_state(), shown[PARAMS])
+            shown[PARAMS] = write(PARAMS, params_state(T), shown[PARAMS])
             shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)

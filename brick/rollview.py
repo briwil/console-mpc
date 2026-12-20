@@ -963,9 +963,30 @@ class Params(Settings):
     PER = 4
     HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "L1 / R1: PAGES")
 
-    def __init__(self, roll, pick):
+    def __init__(self, roll, pick, step=lambda: 0):
         Settings.__init__(self, roll)
         self.pick = pick                                   # (which of the 8 places is picked)
+        self.step = step                                   # (the arpeggiator: which of its 16 steps)
+        self.rhythm = None
+
+    def under(self, screen):
+        if not self.rhythm:
+            return
+        at = int(self.step())
+        for i, r in enumerate(self.rhythm[:16]):          # the 16 steps: a rest empty, a note half filled, an accent filled
+            box = pygame.Rect(self.X0 + i * 60, 150, 54, 40)
+            pygame.draw.rect(screen, (0, 0, 0), box, border_radius=6)
+            if r == 2:
+                pygame.draw.rect(screen, MENU_WHITE, box, border_radius=6)
+            elif r == 1:
+                pygame.draw.rect(screen, (150, 150, 150), (box.x, box.centery, box.w, box.h // 2), border_bottom_left_radius=6, border_bottom_right_radius=6)
+            pygame.draw.rect(screen, (120, 120, 120), box, 2, border_radius=6)
+            label = str(i + 1)
+            lw = cw(screen, 0, 0, label, 0, 8, 2.4, draw=False)
+            ink = (0, 0, 0) if r == 2 else (255, 255, 255) if i % 4 == 0 else (150, 150, 150)
+            cw(screen, box.centerx - lw // 2, box.y + (6 if r == 1 else 11), label, ink, 8, 2.4)
+            if i == at:
+                pygame.draw.rect(screen, (255, 255, 255), box.inflate(10, 10), 4, border_radius=9)
 
     def read(self):
         try:
@@ -983,6 +1004,9 @@ class Params(Settings):
         if text != self.text:
             self.text = text
             self.s = {"title": data["title"], "groups": [{"name": "", "items": [[i, a, b] for i, (a, b) in enumerate(data["items"])]}]}
+            self.rhythm = data.get("rhythm")
+            self.HINTS = (("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "SELECT + LEFT / RIGHT: PICK A STEP   SELECT + UP / DOWN: CHANGE IT")
+                          if self.rhythm else Params.HINTS)
             self._layout()
         at = max(0, min(7, int(self.pick())))
         self.row, self.col = at // 4, at % 4

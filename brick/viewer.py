@@ -55,7 +55,7 @@ slist = rollview.Settings(roll)               # ... and the sound pages, all the
 slist.inst = lambda: instrument()
 envview = rollview.EnvView(roll, lambda: env.pick)       # the envelope page
 envview.inst = lambda: instrument()
-params = rollview.Params(roll, lambda: cursor["knob"])     # the LFO, mixer and effect pages
+params = rollview.Params(roll, lambda: cursor["knob"], lambda: cursor["step"])     # the LFO, mixer and effect pages
 keys = rollview.Keyboard(roll)                # typing a name
 files = rollview.Browser(roll)                # picking a sample
 wave = rollview.Wave(roll)                    # the Sampler's SAMPLE page
@@ -661,7 +661,7 @@ def changed():
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
     if params.read():
-        return ("params", params.text, params.row, params.col, rollview.top_bar())
+        return ("params", params.text, params.row, params.col, cursor["step"], rollview.top_bar())
     if slist.read():
         return ("slist", slist.text, slist.row, slist.col, slist.voice, slist.drums, rollview.top_bar())
     if not sampler_page() and envview.read():
