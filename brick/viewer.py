@@ -233,6 +233,12 @@ def button(b, down):
     if down and b == X and not shift and env.read() and instrument().get("id") == "sampler" and instrument().get("filled"):
         cursor["box"] = not cursor["box"]     # X on the Sampler's envelope page: between the boxes and ATTACK / DECAY
         return
+    if b in FACE and not shift and page() == "sound" and not sampler_page() and envview.read() and envview.drums:
+        if down and b == A:
+            note(pad_note(envview.voice))     # the drum envelope page: A plays the picked drum
+        elif down and b in (X, Y):
+            envview.row = 0 if envview.row < 0 else -1      # X / Y: between the drum boxes and the settings
+        return                                # (B plays nothing here; the face buttons play no other pad)
     if down and b == A and not shift and page() == "sound" and slist.read() and slist.row < 0:
         note(pad_note(slist.voice))           # the sound page's drum boxes: A plays the picked drum
         return
@@ -458,6 +464,9 @@ def dpad(x, y, repeat=False):
             ask("drum", d=x)
         elif sampler_page():
             env_move(x, y, repeat)
+        elif envview.read() and envview.row < 0:      # on the drum boxes: left / right pick the drum
+            if x:
+                ask("drum", d=x)
         else:
             for _ in range(faster() if repeat and y else 1):
                 env.move(x, y)
@@ -672,7 +681,7 @@ def changed():
     if presets.read():
         return ("presets", presets.text, rollview.top_bar())
     if not sampler_page() and envview.read():
-        return ("envview", envview.text, envview.col, envview.voice, rollview.top_bar())
+        return ("envview", envview.text, envview.col, envview.voice, envview.row, rollview.top_bar())
     if env.read():
         stamp = os.stat(NATIVE).st_mtime_ns if os.path.exists(NATIVE) else None
         return ("env", env.text, env.pick, stamp, instrument().get("voice"), cursor["box"])

@@ -751,6 +751,7 @@ class Settings:
         self.row = self.col = self.scroll = 0
         self.inst = lambda: {}                                         # (viewer.py: the instrument's boxes)
         self.drums = self.voice = 0
+        self.fresh = True
 
     def read(self):
         try:
@@ -765,10 +766,15 @@ class Settings:
                 self._layout()
         except (OSError, ValueError):
             self.s, self.text = None, ""
+            self.fresh = True
             return False
         inst = self.inst()
         self.drums = 0 if inst.get("synth") else min(16, int(inst.get("lanes") or 0))        # a drum instrument: its boxes along the top
         self.voice = int(inst.get("lane") or 0)
+        if self.fresh:                                                 # the page has just come up: the drum boxes are picked
+            self.fresh = False
+            if self.drums:
+                self.row = -1
         if not self.drums and self.row < 0:
             self.row = 0
         return bool(self.rows)
@@ -869,7 +875,7 @@ class Settings:
         cw(screen, self.X0, int((29 + 150) // 2 - cap / 2), title, (255, 255, 255), px, 3.2, tr)
         if self.drums:                                                         # the drums along the top: the picked one filled
             for i in range(self.drums):
-                box = pygame.Rect(self.X0 + i * 60, 150, 54, 40)
+                box = pygame.Rect(self.X0 + i * 60, 156, 54, 40)
                 here = i == self.voice
                 pygame.draw.rect(screen, MENU_WHITE if here else (0, 0, 0), box, border_radius=6)
                 pygame.draw.rect(screen, (120, 120, 120), box, 2, border_radius=6)
@@ -924,6 +930,7 @@ class EnvView(Settings):
                 raise ValueError
         except (OSError, ValueError):
             self.s, self.text, self.rows = None, "", []
+            self.fresh = True
             return False
         if text != self.text:
             self.text = text
@@ -933,7 +940,11 @@ class EnvView(Settings):
         inst = self.inst()
         self.drums = 0 if inst.get("synth") else min(16, int(inst.get("lanes") or 0))
         self.voice = int(inst.get("lane") or 0)
-        self.row, self.col = 0, max(0, min(len(data["items"]) - 1, int(self.pick())))
+        if self.fresh:                                                 # the page has just come up: the drum boxes are picked
+            self.fresh = False
+            self.row = -1 if self.drums else 0
+        self.row = self.row if self.drums and self.row < 0 else 0
+        self.col = max(0, min(len(data["items"]) - 1, int(self.pick())))
         return bool(self.rows)
 
     def move(self, x, y, times=1):
