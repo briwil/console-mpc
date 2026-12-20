@@ -14,6 +14,10 @@ echo "getting autom.py"
 curl -fsSL --retry 2 --max-time 120 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/console/pi-app/autom.py -o $T/autom.py.new
 cp $T/*.py $T/*.sh $B/brick/
 cp $T/autom.py.new $B/pi-app/autom.py
+# (the sound-page style, with the thin box round each setting: wherever the Brick keeps Console's soundpage.py)
+echo "getting soundpage.py"
+curl -fsSL --retry 2 --max-time 120 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/mpcui/soundpage.py -o $T/soundpage.py.new
+for f in $(find $B -name soundpage.py -not -path "*/brick/*" 2>/dev/null); do cp $T/soundpage.py.new $f; done
 cp $T/jack_brick.so $B/brick/libjack_brick.so
 cp $T/libflacslice.so $B/brick/libflacslice.so
 if [ -d /userdata/roms/ports ]; then
