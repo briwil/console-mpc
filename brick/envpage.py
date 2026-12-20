@@ -59,7 +59,22 @@ def state(T):
     """For viewer.py: the settings, so that its d-pad can pick one and change it."""
     if not up(T):
         return None
-    return {"params": [p for _l, _n, p in items(T)]}
+    d, voice = _machine(T)
+    rows = items(T)
+    letters = {"A": "ATTACK", "D": "DECAY", "S": "SUSTAIN", "R": "RELEASE"}
+    out = []
+    for letter, name, p in rows:                                  # (the same words on every instrument)
+        label = name if name.startswith(("DECAY C", "DECAY O")) else letters[letter]
+        try:
+            fr = max(0.0, min(1.0, float(d.fraction(p))))
+        except Exception:                                         # noqa: BLE001
+            fr = 0.0
+        out.append([letter, label, str(d.value_text(p)).upper(), round(fr, 4)])
+    names = getattr(d, "names", None) or []
+    title = (names[voice] if voice < len(names) else "") or str(getattr(d, "title", ""))
+    if T.engine.is_synth(key(T)[1]):
+        title = str(getattr(d, "title", "") or title)
+    return {"params": [p for _l, _n, p in rows], "title": title.upper(), "items": out}
 
 
 def _stroke(px, points, colour):

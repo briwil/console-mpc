@@ -776,6 +776,9 @@ class Settings:
     def top(self):
         return self.TOP
 
+    def under(self, screen):
+        pass
+
     def _layout(self):
         self.rows, y = [], 0
         for g, group in enumerate(self.s["groups"]):
@@ -826,6 +829,7 @@ class Settings:
     def draw(self, screen):
         screen.blit(bands(), (0, 0))
         draw_top_bar(screen)
+        self.under(screen)
         top = self.top()
         rows, view = self.rows, self.BOTTOM - top
         if not rows:
@@ -894,6 +898,63 @@ class Settings:
         if self.total > view:                                                  # where the window is, a thin bar at the edge
             bar = top + int(view * self.scroll / self.total)
             screen.fill((90, 90, 90), (1018, bar, 4, max(12, int(view * view / self.total))))
+
+
+class EnvView(Settings):
+    """The envelope page: the instrument's name, the shape (attack, decay, sustain, release) drawn big, and its four settings in
+    boxes like the sound list's. Console writes the settings (envpage.py); left / right and up / down are Env's."""
+    PER = 4
+    TOP, BOTTOM = 596, 704
+    HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "SELECT + LEFT / RIGHT: NEXT DRUM   L1 / R1: PAGES")
+
+    def __init__(self, roll, pick):
+        Settings.__init__(self, roll)
+        self.pick = pick
+        self.fr = {}
+
+    def read(self):
+        try:
+            with open("/tmp/console-wide") as fh:
+                if fh.read() not in ("sound", "presets"):
+                    raise ValueError
+            with open("/tmp/console-env.json") as fh:
+                text = fh.read()
+            data = json.loads(text)
+            if not data or not data.get("items"):
+                raise ValueError
+        except (OSError, ValueError):
+            self.s, self.text, self.rows = None, "", []
+            return False
+        if text != self.text:
+            self.text = text
+            self.fr = {l: f for l, _n, _v, f in data["items"]}
+            self.s = {"title": data["title"], "groups": [{"name": "", "items": [[l, n, v] for l, n, v, _f in data["items"]]}]}
+            self._layout()
+        inst = self.inst()
+        self.drums = 0 if inst.get("synth") else min(16, int(inst.get("lanes") or 0))
+        self.voice = int(inst.get("lane") or 0)
+        self.row, self.col = 0, max(0, min(len(data["items"]) - 1, int(self.pick())))
+        return bool(self.rows)
+
+    def move(self, x, y, times=1):
+        return False
+
+    def under(self, screen):
+        a, dec, s, r = (self.fr.get(k) for k in "ADSR")
+        level = s if s is not None else 0.0 if dec is not None else 1.0
+        peak = 1.0 if dec is not None or a is not None else level
+        x0 = 10.0
+        x1 = x0 + 3 + 70 * (a or 0.0)
+        x2 = x1 + (3 + 70 * dec if dec is not None else 0)
+        x3 = x2 + (45 if level > 0 else 0)
+        x4 = x3 + 3 + 65 * (r or 0.0)
+        left, right, floor, high = 40, 925, 565, 230
+        sx = (right - left) / (280.0 - x0)
+        pts = [(left + (x - x0) * sx, floor - v * high) for x, v in ((x0, 0), (x1, peak), (x2, level), (x3, level), (x4, 0))]
+        pts.append((right, floor))
+        pygame.draw.lines(screen, ON, False, pts, 8)
+        for pt in pts[:-1]:
+            pygame.draw.circle(screen, ON, (int(pt[0]), int(pt[1])), 4)
 
 
 class Params(Settings):
