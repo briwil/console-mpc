@@ -29,7 +29,7 @@ def note(num):
     send(0x9F, num, 0)
 
 cursor = {"knob": 0, "step": 0, "box": True}           # the setting picked, and the arpeggiator step
-preview = {"until": 0.0, "next": 0.0}         # the sound page: the drum repeats while you change a setting
+preview = {"until": 0.0, "next": 0.0}         # the sound page: the drum repeats while you change a setting (and stops 0.3 s after the last change)
 
 def ask(op, **more):
     sock.sendto(json.dumps(dict(more, op=op)).encode(), ("127.0.0.1", 17902))
@@ -411,7 +411,7 @@ def dpad(x, y, repeat=False):
         else:
             env.move(x, y)
             if y:
-                preview["until"] = time.time() + 2.5
+                preview["until"] = time.time() + 0.3
         return
     if shift and x and page() == "sound":     # Select + left / right: the next drum
         ask("drum", d=x)
@@ -450,7 +450,7 @@ def dpad(x, y, repeat=False):
             cursor["knob"] = full[(full.index(cursor["knob"]) + x) % len(full)]
         if y:
             turn(KNOB1 + cursor["knob"], y > 0)
-            preview["until"] = time.time() + 1.2
+            preview["until"] = time.time() + 0.3
     elif where == "other":                    # the instrument picker (pictures side by side) and other menus
         if x or y:
             wheel(x > 0 if x else y < 0)
@@ -514,7 +514,7 @@ def env_move(x, y, repeat):
         env.move(x, 0)
     elif y:
         env.move(0, y)
-        preview["until"] = time.time() + 2.5
+        preview["until"] = time.time() + 0.3
 
 
 def sampler_move(x, y, repeat):
@@ -531,7 +531,7 @@ def sampler_move(x, y, repeat):
         cursor["knob"] = full[(full.index(k) + x) % len(full)]
     elif y:                               # up / down changes the setting (X goes back to the boxes)
         turn(KNOB1 + k, y > 0)
-        preview["until"] = time.time() + 1.2
+        preview["until"] = time.time() + 0.3
 
 
 def drum_boxes(screen):
