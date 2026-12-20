@@ -298,10 +298,15 @@ class Roll:
                 box = pygame.Rect(first_x + c * PITCH_, y, CELL_, CH)
                 if p <= r["len"]:
                     step = p - 1
-                    pygame.draw.rect(screen, WHITE if step == r["at"] else (150, 150, 150), box, 2, border_radius=rad)
+                    if low:                         # zoomed out: the empty boxes are dark grey fills (all those white outlines were jarring);
+                        pygame.draw.rect(screen, (38, 38, 38), box, border_radius=rad)       # only the step playing keeps a white outline
+                        if step == r["at"]:
+                            pygame.draw.rect(screen, WHITE, box, 2, border_radius=rad)
+                    else:
+                        pygame.draw.rect(screen, WHITE if step == r["at"] else (150, 150, 150), box, 2, border_radius=rad)
                     n = on.get(step) or tails.get(step)
                     if n:                           # an outline, filled from the bottom as far as the velocity
-                        colour = ((125, 125, 125) if step in on else (85, 85, 85)) if low else WHITE if step in on else (190, 190, 190)   # (zoomed out: darker grey, so it is not all white)
+                        colour = WHITE if step in on else (190, 190, 190)
                         high = max(4 if low else 8, round(CH * (n[1] or 127) / 127))
                         screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
                         pygame.draw.rect(screen, colour, box, border_radius=rad)
