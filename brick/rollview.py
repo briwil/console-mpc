@@ -664,6 +664,29 @@ _pxf = {}
 _cwcache = {}
 
 
+_fontpath = []
+
+
+def _where():
+    """Where Console's font file is: beside the Brick's files first (the update puts it there), then the usual places; only if it is in
+    none of them, a search through Console's whole folder (slow: tens of thousands of files, once)."""
+    if _fontpath:
+        return _fontpath[0]
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.environ.get("CONSOLE_FONT", ""), os.path.join(here, "Silkscreen-Regular.ttf"),
+                 os.path.join(here, "..", "mpcui", "fonts", "Silkscreen-Regular.ttf")):
+        if path and os.path.exists(path):
+            _fontpath.append(path)
+            return path
+    for root in (os.environ.get("CONSOLE_HOME", ""), os.path.join(here, "..")):
+        for d, _dirs, files in os.walk(root) if root else ():
+            if "Silkscreen-Regular.ttf" in files:
+                _fontpath.append(os.path.join(d, "Silkscreen-Regular.ttf"))
+                return _fontpath[0]
+    _fontpath.append(None)
+    return None
+
+
 def _font(px):
     """Console's own pixel font (Silkscreen), at px pixels: found next to Console's files; None if it can't be."""
     if px in _pxf:
@@ -671,20 +694,11 @@ def _font(px):
     f = None
     try:
         from PIL import ImageFont
-        here = os.path.dirname(os.path.abspath(__file__))
-        home = os.environ.get("CONSOLE_HOME", "")
-        found = [os.environ.get("CONSOLE_FONT", ""), os.path.join(here, "Silkscreen-Regular.ttf"), os.path.join(here, "..", "mpcui", "fonts", "Silkscreen-Regular.ttf")]
-        for root in (home, os.path.join(here, "..")):
-            for d, _dirs, files in os.walk(root) if root else ():
-                if "Silkscreen-Regular.ttf" in files:
-                    found.append(os.path.join(d, "Silkscreen-Regular.ttf"))
-                    break
-        for path in found:
-            if path and os.path.exists(path):
-                f = ImageFont.truetype(path, px)
-                box = f.getbbox("H")
-                f.cap_pad, f.cap_h = box[1], box[3] - box[1]
-                break
+        path = _where()
+        if path:
+            f = ImageFont.truetype(path, px)
+            box = f.getbbox("H")
+            f.cap_pad, f.cap_h = box[1], box[3] - box[1]
     except Exception:                                  # noqa: BLE001
         f = None
     _pxf[px] = f
