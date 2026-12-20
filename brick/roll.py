@@ -68,7 +68,7 @@ def state(T):
             used = {pitch for ns in p.notes.values() for pitch in ns}
             scale = {seq.row_note(r) for r in range(seq.note_row_floor(127) + 1)}
             for pitch in sorted(x for x in used | scale if 0 <= x <= 127)[::-1]:
-                on = {s: [int(ns[pitch].length), int(ns[pitch].vel), int(ns[pitch].chance), CHANCES[ns[pitch].chance]]
+                on = {s: [int(ns[pitch].length), int(ns[pitch].vel), int(ns[pitch].chance), CHANCES[ns[pitch].chance], int(ns[pitch].ratchet)]
                       for s, ns in p.notes.items() if pitch in ns}
                 rows.append({"name": notes.note_name(pitch), "id": pitch, "len": p.lane_length(pitch), "notes": on})
             home = seq.row_note(seq.low)
@@ -77,7 +77,7 @@ def state(T):
             names = getattr(d, "lane_names", None) or d.lane_short
             for i in range(d.lanes):
                 ln = seq.lane(i)
-                on = {s: [1, int(st.vel), int(st.chance), CHANCES[st.chance]]
+                on = {s: [1, int(st.vel), int(st.chance), CHANCES[st.chance], int(st.ratchet)]
                       for s, st in enumerate(ln.steps[:ln.length]) if st.on}
                 rows.append({"name": str(names[i]) if i < len(names) else "L%d" % (i + 1), "id": i,
                              "len": ln.length, "notes": on})
@@ -394,7 +394,7 @@ def command(T, c):
             st.vel, st.chance = NEW_VEL, 0
             sequencer.forget_chance(st.comp)
             hear(T, synth, rid)
-    elif op in ("length", "vel", "chance"):                  # one note, set to the value the viewer shows
+    elif op in ("length", "vel", "chance", "ratchet"):                  # one note, set to the value the viewer shows
         import sequencer
         step, value = int(c["step"]), int(c["to"])
         with seq.lock:
@@ -408,6 +408,8 @@ def command(T, c):
                 n.length = max(1, min(64, value))
             elif op == "vel":
                 n.vel = max(1, min(127, value))
+            elif op == "ratchet":
+                n.ratchet = max(1, min(sequencer.MAX_RATCHET, value))
             else:
                 n.chance = max(0, min(len(sequencer.CHANCES) - 1, value))
                 sequencer.tidy_chance(n.chance, n.comp)

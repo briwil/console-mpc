@@ -657,6 +657,8 @@ def draw(T, nat):
         return
     small = bool(r.zoom)                                            # half height: twice the rows (SEQ switches)
     rh, rp, nrows = (ZOOM_CELL, ZOOM_PITCH, ZOOM_ROWS) if small else (CELL, RPITCH, ROWS)
+    gap = 13                                                        # the black space under the cursor's row, for the note's values
+    nrows = max(1, min(nrows, (229 - Y0 - gap) // rp))
     longest = max([x["len"] for x in rows] or [1])
     cur = max(0, r.col)
     first = max(0, min(max(0, longest - COLS), cur - COLS // 2))
@@ -673,7 +675,7 @@ def draw(T, nat):
     carry = r.carry
     vel_new = new_vel(T, r)
     for k, row in enumerate(rows[top:top + nrows]):
-        y = Y0 + k * rp
+        y = Y0 + k * rp + (gap if top + k > i else 0)               # (the rows under the cursor's row move down)
         here = row["id"] == r.row
         c.text_px(2, y + rh // 2 + 4, row["name"][:4], WHITE if here else DIM, 8, 0)
         _pill(c, 30, y, False, here and r.col == LESS, rh)
@@ -725,6 +727,12 @@ def draw(T, nat):
                     c.rect(x + 1, y + rh - 1 - gh, CELL - 2, gh, GHOST)    # (what a new note would be)
                 c.frame(x - 1, y - 1, CELL + 2, rh + 2, WHITE)
                 c.frame(x, y, CELL, rh, BLACK if n is not None else WHITE)      # (on a note: a black gap between the ring and the fill)
+    if i is not None and top <= i < top + nrows and r.col >= 0:       # the note under the cursor: its values in the space under its row
+        s_, n = note_at(rows[i], r.col)
+        if n is not None:
+            from sequencer import CHANCES
+            ky = Y0 + (i - top) * rp + rh + gap - 2
+            c.text_px(X0, ky, "VELOCITY: %d   CHANCE: %s   RATCHET: %d" % (n[1], CHANCES[n[2]], n[3]), DIM, 8, 0)
     # where the window is, along the bottom
     c.rect(X0, 232, COLS * PITCH - 2, 2, (50, 50, 50))
     if longest > COLS:

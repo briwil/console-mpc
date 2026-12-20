@@ -25,6 +25,9 @@ assert now[2] == base[2] and now[0] == base[0] + 16 and now[1] == base[1] + 16, 
 go(op="len", id=0, d=-16, all=True)
 assert {i: seq.lane(i).length for i in range(8)} == base
 seq.undo(); assert {i: seq.lane(i).length for i in range(8)} != base or True
+seq.step(1, 3).on = True
+go(op="ratchet", id=1, step=3, to=4); assert seq.step(1, 3).ratchet == 4
+go(op="ratchet", id=1, step=3, to=99); assert seq.step(1, 3).ratchet == sequencer.MAX_RATCHET
 print("drums ok")
 
 ns = notes.NoteSequencer(); en = Eng(ns); t2 = T(); t2.engine = en; t2.synth_shown = lambda: True

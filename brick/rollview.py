@@ -119,9 +119,13 @@ class Roll:
         """The d-pad (up is y = 1). True if the row changed."""
         if self.hold_a:                             # A held: the note goes where the d-pad goes
             return self.carry(x, y)
-        if self.hold_x:                             # X held: left / right makes the note shorter / longer
+        if self.hold_x:                             # X held: left / right makes the note shorter / longer, up / down its ratchet
             if x:
                 self.stretch(x)
+            if y:
+                h = self.hold_x
+                h["ratchet"] = max(1, min(8, h["ratchet"] + y))
+                self.edit(h, "ratchet", h["ratchet"])
             return False
         if self.hold_b:                             # B held: up / down velocity, left / right chance
             self.shape(x, y)
@@ -147,7 +151,7 @@ class Roll:
     def held(self, start, n):
         r = self.s["rows"][self.row]
         later = [int(s) for s in r["notes"] if int(s) > start]
-        return {"text": n[3] if len(n) > 3 else "", "row": self.row, "to_row": self.row, "to": start, "id": r["id"], "start": start, "len": n[0], "vel": n[1] or 127, "chance": n[2],
+        return {"text": n[3] if len(n) > 3 else "", "row": self.row, "to_row": self.row, "to": start, "id": r["id"], "start": start, "len": n[0], "vel": n[1] or 127, "chance": n[2], "ratchet": n[4] if len(n) > 4 else 1,
                 "most": min(later + [r["len"]]) - start, "used": False}
 
     def a_down(self, every):
@@ -249,6 +253,8 @@ class Roll:
         low = self.zoom                         # Y: the boxes half as high, so twice as many rows fit
         ROWS_ = ROWS_ * 2 if low else ROWS_
         VP, CH = (PITCH_ // 2, CELL_ // 2) if low else (PITCH_, CELL_)      # a row's pitch and a box's height
+        GAP = 36                                # the black space under the cursor's row, for the note's values
+        ROWS_ = max(1, min(ROWS_, (656 - GAP - TOP_) // VP))
         rad, line = (6, 3) if low else (12, 4)
         if low:
             big = flat
@@ -273,7 +279,7 @@ class Roll:
             if p <= long:
                 text(small, str(p), WHITE if p % 4 == 1 else (150, 150, 150), (first_x + c * PITCH_ + CELL_ // 2, 16))
         for n_row, r in enumerate(rows[top:top + ROWS_]):
-            y = TOP_ + n_row * VP
+            y = TOP_ + n_row * VP + (GAP if top + n_row > self.row else 0)       # (the rows under the cursor's row move down)
             here = top + n_row == self.row
             text(name, r["name"], WHITE if here else (150, 150, 150), left=(8, y + CH // 2))
             on = {int(s): v for s, v in r["notes"].items()}
@@ -331,13 +337,18 @@ class Roll:
                     pygame.draw.rect(screen, WHITE, box.inflate(*((8, 8) if synth or low else (12, 12))), 4 if low else 5 if synth else 6, border_radius=8 if low else 14 if synth else 18)
         wide = COLS_ * PITCH_ - (PITCH_ - CELL_)                       # the thin bar: the whole row, and the part on screen
         each = wide / long
-        bar = TOP_ + min(ROWS_, len(rows)) * VP + 14
+        bar = TOP_ + min(ROWS_, len(rows)) * VP + GAP + 14
+        found = self.note_here()                                              # the cursor's note: its values in the space under its row
+        if found and top <= self.row < top + ROWS_:
+            n = found[1]
+            line = "VELOCITY: %d   CHANCE: %s   RATCHET: %d" % (n[1] or 127, n[3] if len(n) > 3 else "100%", n[4] if len(n) > 4 else 1)
+            _words(screen, LEFT, TOP_ + (self.row - top + 1) * VP + (GAP - 14) // 2 - 2, line, (150, 150, 150), 2)
         for p in range(long):
             pygame.draw.rect(screen, (150, 150, 150) if p < rows[self.row]["len"] else (45, 45, 45),
                              (LEFT + int(p * each), bar + 6, max(1, int(each) - 6), 6))
         first, last = off + 1, min(long, off + cols)
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, bar, int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
-        for k, line in enumerate(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE" + ("   HOLD X + LEFT / RIGHT: LENGTH" if synth else ""),
+        for k, line in enumerate(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X + " + ("L / R: LENGTH, U / D: RATCHET" if synth else "UP / DOWN: RATCHET"),
                                   "HOLD B + UP / DOWN: VELOCITY   HOLD B + LEFT / RIGHT: CHANCE   SELECT + B: UNDO",
                                   "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY")):
             _words(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
