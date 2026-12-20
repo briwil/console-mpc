@@ -1,7 +1,9 @@
 """Update Console, from the Brick's Ports menu: fetches the newest Brick files and says how it went on screen."""
 import os
+import signal
 import subprocess
 import sys
+import threading
 
 import pygame
 
@@ -22,7 +24,9 @@ def main():
             rollview._title_bar(screen, "UPDATE CONSOLE")
             for words, y, size in ((title, 320, 7), (line, 420, 4)):
                 words = words[:1024 // (6 * size)]
-                rollview._words(screen, 512 - len(words) * 3 * size, y, words, rollview.MENU_WHITE, size)
+                rollview._words(screen, 512 - rollview.cw(screen, 0, 0, words, 0, 8, size, draw=False) // 2, y, words, rollview.MENU_WHITE, size)
+            if title.startswith("Updating"):
+                rollview._words(screen, 12, 730, "B / MENU: CANCEL", (150, 150, 150), 2)
         rollview._words(screen, 0, 0, " ", (0, 0, 0))     # (its letters load now, before any update)
     except Exception as ex:               # noqa: BLE001 (updating is how a broken copy gets mended: never stop here)
         print("plain letters:", ex)
@@ -39,18 +43,44 @@ def main():
         draw(title, line)
         pygame.display.flip()
 
+    pygame.joystick.init()
+    pads = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
+    for pad in pads:
+        pad.init()
     show("Updating Console", "checking...")
     said = []
+    cancelled = []
     with open(os.path.join(B, "update.log"), "w") as log:
         def run(command):
-            p = subprocess.Popen(command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            for line in p.stdout:
-                log.write(line)
-                log.flush()
-                said.append(line.strip())
-                if line.startswith("getting "):
-                    show("Updating Console", line.strip())
-            return p.wait() == 0
+            p = subprocess.Popen(command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                 start_new_session=True)
+
+            def read():                   # (the lines come in on their own, so the screen can listen for B / MENU meanwhile)
+                for line in p.stdout:
+                    log.write(line)
+                    log.flush()
+                    said.append(line.strip())
+
+            reader = threading.Thread(target=read, daemon=True)
+            reader.start()
+            shown = None
+            while p.poll() is None:
+                for e in pygame.event.get():
+                    if (e.type == pygame.JOYBUTTONDOWN and e.button in (4, 12)) or \
+                            (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
+                        cancelled.append(1)
+                        try:
+                            os.killpg(p.pid, signal.SIGKILL)
+                        except OSError:
+                            pass
+                        return False
+                last = next((w for w in reversed(list(said)) if w.startswith("getting ")), None)
+                if last != shown and last:
+                    shown = last
+                    show("Updating Console", last)
+                pygame.time.wait(50)
+            reader.join(2)
+            return p.returncode == 0
 
         # the newest commit's own address: the "main" one can be a few minutes behind
         try:
@@ -59,8 +89,10 @@ def main():
         except (OSError, subprocess.CalledProcessError):
             sha = "main"
         get = "https://raw.githubusercontent.com/%s/%s/brick/update.sh" % (REPO, sha)
-        ok = run("curl -fsSL --retry 2 --max-time 120 %s -o /tmp/console-update.sh && sh /tmp/console-update.sh %s" % (get, sha))
-    if ok:
+        ok = run("curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 %s -o /tmp/console-update.sh && sh /tmp/console-update.sh %s" % (get, sha))
+    if cancelled:
+        show("Cancelled")
+    elif ok:
         show("Updated", "opening Console..." if os.environ.get("CONSOLE_REOPEN") else "open Console from the Ports menu")
     else:
         show("Update failed", said[-1] if said else "is the Wi-Fi on?")     # (reopens all the same)
