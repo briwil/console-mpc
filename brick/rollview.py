@@ -16,7 +16,7 @@ def top_bar():
     """The strip's state as Console wrote it (b"" when there is none); the viewer redraws when it changes."""
     try:
         with open("/tmp/console-strip.json", "rb") as fh:
-            return fh.read(600)
+            return fh.read(20000)
     except OSError:
         return b""
 
@@ -25,33 +25,14 @@ BARH = 28                              # the room the strip of words takes at th
 
 
 def draw_top_bar(screen):
-    """Console's stage bar along the top: INSTR SONG MIX TAPE (the one you are in lit, the others dim green), then the
-    page's name, then the tape's position (REC, LOOP): the same words and colours as its other pages."""
+    """Console's own stage bar, as it drew it (the 9 rows), three times the size across."""
     try:
         d = json.loads(top_bar() or b"null")
-    except ValueError:
-        d = None
-    if not d:
-        return
-    ON, OFF, NOTE, REC = (242, 235, 221), (70, 92, 60), (150, 190, 120), (230, 50, 40)
-    x, y, s = 19, 3, 3
-    for name in d.get("stages", ()):
-        words(screen, x, y, name, ON if name == d.get("stage") else OFF, s)
-        x += len(name) * 6 * s + 32
-    if d.get("page"):
-        words(screen, x, y, d["page"], ON, s)
-        x += len(d["page"]) * 6 * s + 32
-    x += 12
-    if d.get("rec"):
-        pygame.draw.rect(screen, REC, (x, y + 4, 16, 16))
-        x += 26
-        words(screen, x, y, "REC", REC, s)
-        x += 3 * 6 * s + 24
-    if d.get("pos"):
-        words(screen, x, y, d["pos"], ON if d.get("play") else NOTE, s)
-        x += len(d["pos"]) * 6 * s + 24
-    if d.get("loop"):
-        words(screen, x, y, "LOOP", NOTE, s)
+        bar = bytes.fromhex(d["rgb"]) if d else b""
+    except (ValueError, KeyError, TypeError):
+        bar = b""
+    if len(bar) == 320 * 9 * 3:
+        screen.blit(pygame.transform.scale(pygame.image.frombuffer(bar, (320, 9), "RGB"), (1024, 29)), (0, 0))
 
 
 ROWS, COLS = 8, 12                      # what fits on the screen (the - and + count as columns)

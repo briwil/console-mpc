@@ -253,17 +253,14 @@ def change_pattern(T, way=0, copy_it=False):
 
 
 def strip(T):
-    """What Console's stage bar says (mpcui/stagebar.py): the four stages with the one you are in lit, the page's name, the tape."""
+    """Console's own stage bar (mpcui/stagebar.py), drawn by its own code on a little canvas: the same font, size and colours as
+    its other pages. Only the 9 rows are kept (as hex)."""
     try:
+        import native
         import stagebar
-        import transition
-        st, row = transition.where(T)
-        page = transition.PAGES[st][row]
-        e = getattr(T, "engine", None)
-        return {"stages": list(stagebar.STAGES), "stage": stagebar.stage(T), "page": page if page != st else "",
-                "pos": stagebar.tape_text(e) if e is not None else "",
-                "play": bool(getattr(T, "playing", False) or getattr(e, "playing", False)),
-                "rec": bool(getattr(T, "recording", False)), "loop": bool(getattr(e, "loop_on", False))}
+        c = native.Canvas()
+        stagebar.draw(c, T, native.W, 0, native.ACC)
+        return {"rgb": c.px[:9].tobytes().hex()}
     except Exception:                                  # noqa: BLE001
         return None
 
