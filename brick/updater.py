@@ -5,6 +5,9 @@ import subprocess
 import sys
 import threading
 
+# numpy lives in console-libs, and pygame looks for it the moment it is imported (surfarray): the path has to be there first
+sys.path.append("/userdata/console-libs")
+
 import pygame
 
 B = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
