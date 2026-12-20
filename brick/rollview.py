@@ -253,7 +253,6 @@ class Roll:
         ROWS_, COLS_, TOP_, PITCH_, CELL_ = SMALL if synth else (ROWS, COLS, TOP, PITCH, CELL)
         TOP_ += BARH                                  # (Console's strip of words, INSTR SONG MIX TAPE ..., is along the top)
         small, name, big, tiny, mid, flat = self.fonts
-        drum = Silk(30)                         # (only the drum names are in Console's own font)
         if synth:
             big = mid
         rows = self.s["rows"]
@@ -282,6 +281,31 @@ class Roll:
                 img = pygame.transform.smoothscale(img, (LEFT - 14, img.get_height()))
             screen.blit(img, img.get_rect(center=centre) if centre else img.get_rect(midleft=left))
 
+        def drum_name(label, colour, mid):
+            """A drum's name in Console's font, as big as the strip's; a long one on two lines (the zoomed-out rows: one line, smaller)."""
+            avail, label = LEFT - 14, str(label).upper()
+            f = _font(8)
+            cap = lambda k: (f.cap_h if f else 7) * k
+            if low:
+                k = 2
+                while len(label) > 1 and cw(screen, 0, 0, label, 0, 8, k, draw=False) > avail:
+                    label = label[:-1]                                  # (too long for one line: cut short, not tiny)
+                cw(screen, 8, mid - cap(k) // 2, label, colour, 8, k)
+                return
+            lines = [label]
+            if cw(screen, 0, 0, label, 0, 8, 3, draw=False) > avail and " " in label:
+                gaps = [i for i, ch in enumerate(label) if ch == " "]
+                cut = min(gaps, key=lambda i: abs(i - len(label) / 2))
+                lines = [label[:cut], label[cut + 1:]]
+            k = 3
+            while k > 1 and max(cw(screen, 0, 0, t, 0, 8, k, draw=False) for t in lines) > avail:
+                k -= 1
+            gap = 4 * k // 3
+            top = mid - (len(lines) * cap(k) + (len(lines) - 1) * gap) // 2
+            for t in lines:
+                cw(screen, 8, top, t, colour, 8, k)
+                top += cap(k) + gap
+
         which, queued = "P%d" % (self.s["pattern"] + 1), self.s["queued"]
         if queued is not None and queued != self.s["pattern"]:       # (playing: the next one starts when this ends)
             which += " > %d" % (queued + 1)
@@ -293,7 +317,7 @@ class Roll:
         for n_row, r in enumerate(rows[top:top + ROWS_]):
             y = TOP_ + n_row * VP + (GAP if top + n_row > self.row else 0)       # (the rows under the cursor's row move down)
             here = top + n_row == self.row
-            text(drum, r["name"], WHITE if here else (150, 150, 150), left=(8, y + CH // 2))
+            drum_name(r["name"], WHITE if here else (150, 150, 150), y + CH // 2)
             on = {int(s): v for s, v in r["notes"].items()}
             h = self.hold_a
             if h:
