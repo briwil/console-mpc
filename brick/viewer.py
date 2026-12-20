@@ -320,9 +320,23 @@ def button(b, down):
         pass                                  # on a note: hold for velocity and chance
     elif b == B and not down and roll.hold_b:
         if roll.b_up():
-            press(BUTTONS[B])                 # a plain press still goes back
+            back_press()                      # a plain press still goes back (twice, in a row)
+    elif down and b == B and page() in BACK_TWICE:
+        back_press()
     elif down and b in BUTTONS:
         press(BUTTONS[b])
+
+BACK_TWICE = ("seq", "auto", "sound", "presets", "lfo", "punch", "mixer", "fx")      # the pages B leaves for the instruments: two presses
+back_last = [0.0]
+
+def back_press():
+    """B goes back only when it is pressed twice within 0.6 s (one press was too easy to do by accident)."""
+    now = time.time()
+    if now - back_last[0] < 0.6:
+        back_last[0] = 0.0
+        press(BUTTONS[B])
+    else:
+        back_last[0] = now
 
 def instrument():
     try:

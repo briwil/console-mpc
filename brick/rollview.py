@@ -432,7 +432,7 @@ class Auto:
                 self.send("turn", r["id"], step=step, d=y, undo=now - self.turned > 1.0)
                 self.turned = now
             else:                                    # no point: the crosshair goes up / down (A puts one there)
-                self.level = max(0.0, min(1.0, self.level + y / 16.0))
+                self.level = max(0, min(32, round(self.level * 32) + y)) / 32.0       # (32 heights, always on one)
 
     def a(self, down, every):
         if not down:
@@ -535,13 +535,14 @@ class Auto:
         for i in range(cols):                        # the grid: a line at each step and eight levels
             x = gx + round(i * pitch)
             pygame.draw.line(screen, (70, 70, 70), (x, gy), (x, gy + gh), 2)
-        for k in range(1, 8):
-            y = gy + round(k * gh / 8)
-            pygame.draw.line(screen, (70, 70, 70), (gx, y), (gx + gw, y), 2)
         pad = 16
 
         def level_y(f):
             return gy + gh - pad - round(f * (gh - 2 * pad))
+
+        for k in range(33):                          # the heights: a line for each of the 32 (and the bottom), a brighter one every 4th
+            y = level_y(k / 32.0)
+            pygame.draw.line(screen, (70, 70, 70) if k % 4 == 0 else (34, 34, 34), (gx, y), (gx + gw, y), 2 if k % 4 == 0 else 1)
 
         def centre(i):
             return gx + round(i * pitch)

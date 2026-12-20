@@ -200,7 +200,12 @@ def auto_command(T, c):
                     ln.steps[i] = ln.steps[max(before)] if before else int(d.get_param(p))
             elif op == "turn" and i in ln.steps:
                 way = 1 if int(c["d"]) > 0 else -1
-                ln.steps[i] = int(d.stepped(p, ln.steps[i], way if knobgate.is_choice(d, p) else way * 8))
+                if knobgate.is_choice(d, p):
+                    ln.steps[i] = int(d.stepped(p, ln.steps[i], way))
+                else:                                   # one height of 32 (about 3%) a press, and always on a height
+                    top = max(1, int(d.stepped(p, 0, 100000)))
+                    k = max(0, min(32, round(max(0.0, min(1.0, float(d.fraction(p, ln.steps[i])))) * 32) + way))
+                    ln.steps[i] = int(round(k / 32.0 * top))
             elif op == "paint" and i in ln.steps and 0 <= int(c["to"]) < ln.length:
                 ln.steps[int(c["to"])] = ln.steps[i]
     e.seq_changed()

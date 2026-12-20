@@ -324,9 +324,10 @@ def pot(T, v, val):
     if v.pick is not None or not st["rows"]:
         return
     row = st["rows"][i]
+    level = round(max(0.0, min(1.0, val / 127.0)) * 32) / 32.0       # (32 heights: K1 goes from one to the next, so the circle is always on a line)
     if v.col >= 0 and v.col in row["steps"]:
-        set_value(T, row["id"], v.col, val / 127.0)
-    v.level = max(0.0, min(1.0, val / 127.0))
+        set_value(T, row["id"], v.col, level)
+    v.level = level
 
 
 def handle(board, num, val):
@@ -433,12 +434,13 @@ def draw(T, nat):
     pitch = GW / float(max(1, cols - 1))                           # (a step is a line of the grid: the first on the left edge, the last on the right)
     for i in range(cols):                                          # the grid
         c.rect(GX0 + int(round(i * pitch)), GY0, 1, GH, (60, 60, 60))
-    for k in range(1, 8):
-        c.rect(GX0, GY0 + int(round(k * GH / 8.0)), GW, 1, (60, 60, 60))
     pad = 6
 
     def level_y(f):
         return GY0 + GH - pad - int(round(f * (GH - 2 * pad)))
+
+    for k in range(33):                                            # the heights: a line for each of the 32 (and the bottom), brighter every 4th
+        c.rect(GX0, level_y(k / 32.0), GW, 1, (60, 60, 60) if k % 4 == 0 else (28, 28, 28))
 
     def centre(i):
         return GX0 + int(round(i * pitch))

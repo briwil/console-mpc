@@ -44,7 +44,7 @@ v.col = 0; autoroll.click(T, v, False); check(lanes()[3].steps == {0: 64}, "a po
 v.col = 4; autoroll.pot(T, v, 127); check(4 not in lanes()[3].steps and v.level == 1.0, "K1 with no point: only the crosshair's height")
 autoroll.click(T, v, False); check(lanes()[3].steps[4] == 127, "push puts the point there")
 autoroll.pot(T, v, 0); check(lanes()[3].steps[4] == 0, "K1 on a point sets its value")
-v.col = 2; autoroll.pot(T, v, 100); autoroll.click(T, v, False); check(lanes()[3].steps[2] == 100, "a point at the height K1 showed")
+v.col = 2; autoroll.pot(T, v, 100); autoroll.click(T, v, False); check(lanes()[3].steps[2] == 99, "a point at the height K1 showed (snapped to one of 32)")
 autoroll.click(T, v, False); check(2 not in lanes()[3].steps, "push on a point takes it off")
 st = autoroll.state(T); b = st["rows"][0]["between"]
 check(set(b) >= {1, 2, 3, 5, 15} and 0 not in b and 4 not in b, "the steps between the points (and round the loop) are on the line")
