@@ -34,6 +34,7 @@ def note(num):
     send(0x9F, num, 100)
     send(0x9F, num, 0)
 
+own_at = [0.0]                                    # when one of the viewer's own pages was last up
 cursor = {"knob": 0, "step": 0, "box": True}           # the setting picked, and the arpeggiator step
 preview = {"until": 0.0, "next": 0.0}         # the sound page: the drum repeats while you change a setting (and stops 0.3 s after the last change)
 
@@ -747,6 +748,8 @@ def main():
             ask("instmenu")                   # a long hold on A: change or remove the instrument
         hear(time.time())
         now = (changed(), quit_ask[0])
+        if now[0] and now[0][0] != "page":
+            own_at[0] = time.time()                       # (one of the viewer's own pages is up)
         if now != shown or time.time() > redraw:          # (and twice a second whatever happens)
             shown, redraw = now, time.time() + 0.5
             if quit_ask[0]:
@@ -790,6 +793,8 @@ def main():
             elif inputs.read():
                 inputs.draw(screen)
                 pygame.display.flip()
+            elif time.time() - own_at[0] < 0.15:
+                shown = None                              # (the moment between two of the viewer's pages: Console's picture isn't shown, it is an old one)
             else:
                 p = picture()
                 if p and p[1] == (1024, 512) and rollview.marked(p[0]):

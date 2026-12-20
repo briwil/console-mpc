@@ -527,6 +527,11 @@ def _no_grow(sp):
     sp.TAU = sp.TAU_BACK = 0.001
 
 
+def _machine_of(T):
+    e = T.engine
+    return e.drums if e and e.drums else None
+
+
 def _sound_page():
     """The sound, LFO, mixer and effect pages on the Brick: the first setting is top left (the MPC starts bottom left, like its pads), and
     which of the 8 places hold a setting is written out so the selector can skip the blank ones."""
@@ -544,14 +549,22 @@ def _sound_page():
                 fh.write(json.dumps(full))
         return out, active
 
-    def turned_over(draw):
+    OWN = ("lfo", "mixer", "fx", "punch")                # the pages the viewer draws from what it is handed: Console draws nothing for them
+
+    def blank(nat):
+        nat.canvas.clear((0, 0, 0))
+
+    def turned_over(draw, keep_order=True):
         def brick_draw(T, nat):
-            sp.by_pad_rows = in_order
+            if keep_order:
+                sp.by_pad_rows = in_order
             real = sp.grid
 
             def grid(nat_, key, top, title, items, active, now, message=None, head=None, band_dy=0, under=None, plain=False):
                 GRID.update(wide=getattr(nat, "WIDE", None), title=str(title or "").upper(), plain=under is None and not plain,
                             items=[[str(a).upper(), str(b).upper()] for a, b, _i in list(items)[:8]])
+                if GRID["plain"] and GRID["wide"] in OWN:
+                    return blank(nat)                    # (the viewer draws this page: nothing is drawn here to show for a moment)
                 return real(nat_, key, top, title, items, active, now, message, head, band_dy, under, plain)
 
             sp.grid = grid
@@ -566,8 +579,14 @@ def _sound_page():
     sound = sp.draw
 
     def sound_or_envelope(T, nat):
+        d = _machine_of(T)
         if envpage.up(T):
-            envpage.draw(T, nat, sp)
+            if getattr(d, "id", "") == "sampler":
+                envpage.draw(T, nat, sp)                 # (the Sampler's own page, with its boxes)
+            else:
+                blank(nat)                               # (the viewer draws the envelope)
+        elif soundlist.up(T):
+            blank(nat)                                   # (... and the sound list)
         else:
             sound(T, nat)
 
@@ -575,6 +594,11 @@ def _sound_page():
     fx.draw_lfo = turned_over(fx.draw_lfo)
     sp.draw_mixer = turned_over(sp.draw_mixer)       # the mixer, reverb, delay and song inserts: the same way
     fx.draw_fx = turned_over(fx.draw_fx)
+    fx.draw_punch = turned_over(fx.draw_punch, keep_order=False)
+
+    def presets_page(T, nat):
+        blank(nat)                                       # (the viewer draws the presets)
+    fx.draw_presets = presets_page
     _no_grow(sp)
     sp._brick = True
 
