@@ -306,7 +306,7 @@ class Roll:
                         pygame.draw.rect(screen, WHITE if step == r["at"] else (150, 150, 150), box, 2, border_radius=rad)
                     n = on.get(step) or tails.get(step)
                     if n:                           # an outline, filled from the bottom as far as the velocity
-                        colour = WHITE if step in on else (190, 190, 190)
+                        colour = ((205, 205, 205) if step in on else (140, 140, 140)) if low else WHITE if step in on else (190, 190, 190)   # (zoomed out: a little dimmer, so the cursor's white box still shows)
                         high = max(4 if low else 8, round(CH * (n[1] or 127) / 127))
                         screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
                         pygame.draw.rect(screen, colour, box, border_radius=rad)
@@ -314,8 +314,13 @@ class Roll:
                         pygame.draw.rect(screen, colour, box, line, border_radius=rad)
                         if step == r["at"]:
                             pygame.draw.rect(screen, (0, 0, 0), box.inflate(-CELL_ // 4, -CH // 4), 3 if low else 5, border_radius=4 if low else 8)
-                        if step in on and n[2] and not low:          # the chance, small and black, only when it isn't 100%
-                            font = tiny if synth else small
+                        if step in on and n[2]:                      # the chance, small and black, only when it isn't 100%
+                            if low:                                  # (zoomed out: a smaller font, to fit the half-height box)
+                                if getattr(self, "micro", None) is None:
+                                    self.micro = pygame.font.Font(None, 19)
+                                font = self.micro
+                            else:
+                                font = tiny if synth else small
                             img = font.render(n[3], True, colour)         # in the note's colour where it isn't filled
                             tag = img.get_rect(center=box.center)
                             screen.blit(img, tag)
