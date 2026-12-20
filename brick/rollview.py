@@ -335,8 +335,9 @@ class Roll:
 
 class Auto:
     """The automation page: one setting at a time as a tall graph (steps across, value up), points on steps joined by a line.
-    The steps between two points are on the line (automation plays it, see autom.py). Left of step 1 is the name box: A on it opens the list
-    of every setting; picking one shows its graph (and makes it, if it was not there yet)."""
+    The steps between two points are on the line (automation plays it, see autom.py). Left of step 1 is the - and + (the
+    setting's own length) and, before them, the name box: A on it opens the list of every setting; picking one shows its graph (and makes it,
+    if it was not there yet)."""
     GX0, GY0, GW, GH = 40, 130, 944, 470
     SHOWN = 16
 
@@ -376,14 +377,14 @@ class Auto:
         return self.s["rows"][self.row] if self.row < len(self.s["rows"]) else None
 
     def at(self):
-        if not self.lane() or self.pos == BOX:
+        if not self.lane() or self.pos in (BOX, LESS, MORE):
             return self.pos
         return max(1, min(self.pos, self.lane()["len"]))
 
     def sync(self):
         """The crosshair goes to a point's height, or to the line where the step is on it."""
         r = self.lane()
-        if not r or self.pos == BOX:
+        if not r or self.pos in (BOX, LESS, MORE):
             return
         step = str(self.at() - 1)
         if step in r["steps"]:
@@ -410,11 +411,11 @@ class Auto:
         if r is None:
             return
         if x:
-            where = [BOX] + list(range(1, r["len"] + 1))
-            at = where.index(self.at()) if self.at() in where else 1
+            where = [BOX, LESS, MORE] + list(range(1, r["len"] + 1))
+            at = where.index(self.at()) if self.at() in where else 3
             self.pos = where[max(0, min(len(where) - 1, at + x))]
             self.sync()
-        if y and self.pos != BOX:
+        if y and self.pos not in (BOX, LESS, MORE):
             step = self.at() - 1
             if str(step) in r["steps"]:              # on a point: up / down move it
                 now = time.time()
@@ -438,6 +439,9 @@ class Auto:
             if self.s["choices"]:
                 at = next((i for i, ch in enumerate(self.s["choices"]) if r and ch[0] == r["id"]), 0)
                 self.pick = at
+            return
+        if self.pos in (LESS, MORE):                 # the setting's own length (Select: every setting to that length)
+            self.send("len", r["id"], d=1 if self.pos == MORE else -1, all=every)
             return
         step = self.at() - 1
         if str(step) in r["steps"]:
@@ -501,7 +505,14 @@ class Auto:
         else:
             pygame.draw.rect(screen, PILL if armed else MENU_WHITE, box, 3)
             _words(screen, box.x + 20, box.y + 17, label, PILL if armed else MENU_WHITE, 4)
-        step = self.at() - 1 if r and self.pos != BOX else None
+        step = self.at() - 1 if r and self.pos not in (BOX, LESS, MORE) else None
+        if r:
+            for n_, (which, sign) in enumerate(((LESS, "-"), (MORE, "+"))):       # the length: the - and +, by the box
+                pill = pygame.Rect(box.right + 24 + n_ * 60, 40, 48, 54)
+                pygame.draw.rect(screen, PILL, pill, border_radius=14)
+                _words(screen, pill.centerx - 9, pill.centery - 10, sign, (0, 0, 0), 3)
+                if self.pos == which:
+                    pygame.draw.rect(screen, MENU_WHITE, pill.inflate(10, 10), 4, border_radius=18)
         step = self.at() - 1 if self.pos < LESS else None
         if r and step is not None and str(step) in r["steps"]:
             words = str(r["steps"][str(step)][1]).upper()
@@ -558,8 +569,8 @@ class Auto:
             _words(screen, centre(i) - len(lab) * 3 * size, gy + gh + 18, lab,
                    PILL if here else MENU_WHITE if (off + i) % 4 == 0 else (150, 150, 150), size)
         for k, line_ in enumerate(("LEFT / RIGHT: STEP   UP / DOWN: HEIGHT   A: POINT ON / OFF",
-                                   "LEFT OF STEP 1: THE NAME BOX, A OPENS THE LIST OF SETTINGS   Y TWICE: REMOVE IT",
-                                   "SELECT + LEFT / RIGHT: PATTERN")):
+                                   "LEFT OF STEP 1: THE NAME BOX (A: LIST OF SETTINGS), THEN - / + FOR THE LENGTH",
+                                   "SELECT + A ON - / +: ALL SETTINGS   Y TWICE: REMOVE   SELECT + LEFT / RIGHT: PATTERN")):
             _words(screen, 12, 692 + k * 24, line_, MENU_WHITE if k < 2 else (150, 150, 150), 2)
 
 

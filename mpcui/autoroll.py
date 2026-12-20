@@ -2,17 +2,16 @@
 
 One setting at a time as a tall graph: the steps across the bottom, the value up the side. A step with a point is a white dot; the dots are
 joined by a line, and the steps between two points are on that line (automation plays it, see autom.py). An orange crosshair shows where the
-cursor is: its column is the step and its row the height. Left of step 1 are the - and + (the setting's length). After the last setting comes a
-+ page that adds one.
+cursor is: its column is the step and its row the height. A step is a line of the grid. Left of step 1: the - and + (its own length) and the name box.
 
 Controls (stepentry.py's cc calls handle() before the old page sees them):
-    the wheel               the cursor along the steps (the - and + first)
-    Shift + the wheel       the next / previous setting (after the last one: the + page)
+    the wheel               the cursor along the steps. Left of step 1: the - and + (the setting's own length), then the name box
     K1                      a pot: its position is the value of the point under the cursor, or the crosshair's height where there is none
     push the wheel          a step with no point: a point goes down at the crosshair's height. A point: it comes off.
-                            On the - / +: the setting one step shorter / longer (with Shift: every setting). On the + page: the list
+                            On the - / +: the setting one step shorter / longer (with Shift: every setting gets that length).
+                            On the name box: the list of every setting (picking one shows its graph, and makes it if it was new)
     ERASE                   a point: it comes off. Anywhere else, twice: the setting goes
-    the list                the wheel picks, Shift + wheel the drum, push adds it, BACK leaves
+    the list                the wheel picks, Shift + wheel the drum, push picks, BACK leaves
 """
 import time
 
@@ -22,7 +21,7 @@ W, H = 320, 240
 COLS, ROWS = 11, 8
 X0, PITCH, CELL = 60, 23, 21
 Y0, RPITCH = 22, 25
-LESS, MORE = -2, -1
+BOX, LESS, MORE = -3, -2, -1          # the cursor on the name box, or the - or +
 WHEEL, PUSH, BACK, ERASE = 14, 3, 51, 119
 K1_ABS, K2_ABS, K3_ABS = 115, 116, 117
 K_CLICKS = (71, 72, 73, 78)
@@ -93,7 +92,7 @@ def _owners(d, synth):
 
 
 def state(T):
-    """{rows: [{id, name, full, len, steps {i: [fraction, text]}, between {i: fraction}, at}], choices: [[id, words]], drum}."""
+    """{rows: [{id, name, full, len, steps {i: [fraction, text]}, between {i: fraction}, at}], choices: [[id, words, has]], drum}."""
     e = T.engine
     seq, d = e.seq, e.drums
     synth = bool(T.synth_shown())
@@ -129,18 +128,18 @@ def state(T):
             rows.append({"id": p, "name": str(d.label(p)).upper(), "full": label.upper(), "len": ln.length,
                          "steps": steps, "between": between, "at": at})
         drum = 0 if synth else max(0, min(len(mine) - 1, int(T.seqp.lane)))
-        choices = [[p, full(p, drum).upper()] for p in mine[drum] if p not in lanes]
+        choices = [[p, full(p, drum).upper(), p in lanes] for p in mine[drum]]       # (every setting of the drum; has: it is automated already)
     return {"rows": rows, "choices": choices, "drum": "" if synth else (names[drum] if drum < len(names) else "").upper()}
 
 
 def _fix(T, v, st):
-    """The cursor on a row that exists (or the + row), and a column that exists in it."""
+    """The cursor on a setting that exists, and a column that exists in it."""
     rows = st["rows"]
-    v.row = max(0, min(len(rows), v.row))
-    if v.row < len(rows):
-        n = rows[v.row]["len"]
-        if v.col >= n:
-            v.col = max(0, n - 1)
+    v.row = max(0, min(max(0, len(rows) - 1), v.row))
+    if not rows:
+        v.col = BOX
+    elif v.col >= rows[v.row]["len"]:
+        v.col = max(0, rows[v.row]["len"] - 1)
     return v.row
 
 
@@ -238,7 +237,7 @@ def lane_len(T, pid, d, every):
 # ------------------------------------------------------------------ the controls
 
 def _positions(n):
-    return [LESS, MORE] + list(range(n))
+    return [BOX, LESS, MORE] + list(range(n))
 
 
 def _sync(v, st):
@@ -252,7 +251,7 @@ def _sync(v, st):
 
 
 def turn(T, v, shift, way, st=None):
-    """The wheel by one notch (way: 1 right, -1 left). With Shift: the next / previous setting (the + page after the last one)."""
+    """The wheel by one notch (way: 1 right, -1 left)."""
     st = st or state(T)
     v.sure = None
     if v.pick is not None:                                      # the list: the wheel picks, Shift + wheel is the drum
@@ -263,20 +262,10 @@ def turn(T, v, shift, way, st=None):
             v.pick = max(0, min(len(st["choices"]) - 1, v.pick + way))
         return
     _fix(T, v, st)
-    n = len(st["rows"])
-    if shift:
-        v.row = v.row + way
-        if v.row > n:
-            v.row = 0
-        elif v.row < 0:
-            v.row = n
-        v.col = 0
-        _sync(v, st)
-        return
-    if v.row >= n:
+    if not st["rows"]:
         return
     pos = _positions(st["rows"][v.row]["len"])
-    at = pos.index(v.col) if v.col in pos else 2
+    at = pos.index(v.col) if v.col in pos else 3
     v.col = pos[max(0, min(len(pos) - 1, at + way))]
     _sync(v, st)
 
@@ -285,21 +274,23 @@ def click(T, v, shift):
     """The wheel pushed (and not turned)."""
     st = state(T)
     v.sure = None
-    if v.pick is not None:
+    if v.pick is not None:                                       # the list: that setting's graph (made if it is new)
         if 0 <= v.pick < len(st["choices"]):
             pid = st["choices"][v.pick][0]
             new_lane(T, pid)
             st = state(T)
             v.row = next((i for i, r in enumerate(st["rows"]) if r["id"] == pid), v.row)
             v.col = 0
+            _sync(v, st)
         v.pick = None
         return
     _fix(T, v, st)
-    if v.row >= len(st["rows"]):                                 # the + page: the list
-        if st["choices"]:
-            v.pick = 0
+    rows = st["rows"]
+    if not rows or v.col == BOX:                                 # the name box: the list, on the setting shown
+        here = rows[v.row]["id"] if rows else None
+        v.pick = next((i for i, ch in enumerate(st["choices"]) if ch[0] == here), 0)
         return
-    row = st["rows"][v.row]
+    row = rows[v.row]
     if v.col in (LESS, MORE):
         lane_len(T, row["id"], 1 if v.col == MORE else -1, shift)
     elif v.col in row["steps"]:
@@ -311,7 +302,7 @@ def click(T, v, shift):
 def erase(T, v):
     st = state(T)
     i = _fix(T, v, st)
-    if v.pick is not None or i >= len(st["rows"]):
+    if v.pick is not None or not st["rows"]:
         return
     row = st["rows"][i]
     if v.col in row["steps"]:                                    # a point: off
@@ -328,7 +319,7 @@ def pot(T, v, val):
     """K1: the value of the point under the cursor, or the crosshair's height where there is none."""
     st = state(T)
     i = _fix(T, v, st)
-    if v.pick is not None or i >= len(st["rows"]):
+    if v.pick is not None or not st["rows"]:
         return
     row = st["rows"][i]
     if v.col >= 0 and v.col in row["steps"]:
@@ -417,31 +408,28 @@ def draw(T, nat):
     if v.pick is not None:
         _draw_list(T, c, v, st)
         return
-    if v.row >= len(rows):                                         # the + page
-        c.rect(8, 22, 60, 24, YELLOW)
-        c.rect(34, 33, 8, 2, BLACK)
-        c.rect(37, 30, 2, 8, BLACK)
-        c.frame(6, 20, 64, 28, WHITE)
-        c.text_px(8, 222, "PUSH: ADD A SETTING", WHITE, 8, 0)
-        c.text_px(8, 233, "SHIFT + WHEEL: NEXT SETTING", DIM, 8, 0)
-        return
-    row = rows[v.row]
-    armed = v.sure == row["id"]
-    label = row["full"][:22]
+    row = rows[v.row] if rows else None
+    armed = bool(row) and v.sure == row["id"]
+    label = row["full"][:22] if row else ""
     bw = max(70, len(label) * 9 + 12)
-    c.frame(8, 20, bw, 20, YELLOW if armed else WHITE)
-    c.text_px(14, 35, label, YELLOW if armed else WHITE, 16, -1)
-    _pill(c, 8 + bw + 8, 20, False, v.col == LESS, 20)
-    _pill(c, 8 + bw + 26, 20, True, v.col == MORE, 20)
+    if v.col == BOX:                                               # the cursor is on the box: filled
+        c.rect(8, 20, bw, 20, YELLOW if armed else WHITE)
+        c.text_px(14, 35, label, BLACK, 16, -1)
+    else:
+        c.frame(8, 20, bw, 20, YELLOW if armed else WHITE)
+        c.text_px(14, 35, label, YELLOW if armed else WHITE, 16, -1)
+    if row:
+        _pill(c, 8 + bw + 8, 20, False, v.col == LESS, 20)
+        _pill(c, 8 + bw + 26, 20, True, v.col == MORE, 20)
     step = v.col if v.col >= 0 else None
-    if step is not None and step in row["steps"]:
+    if row and step is not None and step in row["steps"]:
         words = row["steps"][step][1].upper()[:8]
         c.text_px(312 - len(words) * 9, 35, words, WHITE, 16, -1)
-    n = row["len"]
+    n = row["len"] if row else SHOWN
     cols = min(SHOWN, n)
     off = 0 if n <= cols else max(0, min((step if step is not None else 0) - cols // 2, n - cols))
-    pitch = GW / float(cols)
-    for i in range(cols + 1):                                      # the grid
+    pitch = GW / float(max(1, cols - 1))                           # (a step is a line of the grid: the first on the left edge, the last on the right)
+    for i in range(cols):                                          # the grid
         c.rect(GX0 + int(round(i * pitch)), GY0, 1, GH, (60, 60, 60))
     for k in range(1, 8):
         c.rect(GX0, GY0 + int(round(k * GH / 8.0)), GW, 1, (60, 60, 60))
@@ -451,10 +439,10 @@ def draw(T, nat):
         return GY0 + GH - pad - int(round(f * (GH - 2 * pad)))
 
     def centre(i):
-        return GX0 + int(round((i + 0.5) * pitch))
+        return GX0 + int(round(i * pitch))
 
     line, dots = [], []
-    for i in range(cols):
+    for i in range(cols if row else 0):
         s_ = off + i
         if s_ in row["steps"]:
             line.append((centre(i), level_y(row["steps"][s_][0])))
@@ -479,7 +467,7 @@ def draw(T, nat):
         here = step is not None and off + i == step
         c.text_px(centre(i) - len(lab) * 3, 211, lab, ORANGE if here else WHITE if (off + i) % 4 == 0 else DIM, 8, 0)
     c.text_px(8, 223, "WHEEL: STEP   K1: HEIGHT   PUSH: POINT ON / OFF", WHITE, 8, 0)
-    c.text_px(8, 233, "SHIFT + WHEEL: NEXT SETTING   ERASE TWICE: REMOVE IT", DIM, 8, 0)
+    c.text_px(8, 233, "LEFT OF STEP 1: - / + AND NAME   ERASE TWICE: REMOVE", DIM, 8, 0)
 
 
 def _draw_list(T, c, v, st):
@@ -490,8 +478,8 @@ def _draw_list(T, c, v, st):
         c.text_px(160 - len(words) * 5, 30, words, YELLOW, 16, -1)
     n = 8
     first = max(0, min(v.pick - n // 2, len(choices) - n))
-    for k, (_p, words) in enumerate(choices[first:first + n]):
+    for k, (_p, words, has) in enumerate(choices[first:first + n]):
         y = 42 + k * 24
         here = first + k == v.pick
         c.rect(16, y, 288, 21, WHITE if here else (30, 30, 30))
-        c.text_px(24, y + 16, words[:30], BLACK if here else WHITE, 16, -1)
+        c.text_px(24, y + 16, words[:30], BLACK if here else WHITE if has else DIM, 16, -1)
