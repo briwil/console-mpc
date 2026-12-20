@@ -124,9 +124,11 @@ def state(T):
             line = autom.ramp({i: v for i, v in ln.steps.items() if i < ln.length}, ln.length)
             between = {i: max(0.0, min(1.0, float(d.fraction(p, int(round(v)))))) for i, v in enumerate(line)
                        if v is not None and i not in ln.steps}
+            curve = [[x, max(0.0, min(1.0, float(d.fraction(p, int(round(y))))))]
+                     for x, y in autom.samples({i: v for i, v in ln.steps.items() if i < ln.length}, ln.length)]
             label = full(p)
             rows.append({"id": p, "name": str(d.label(p)).upper(), "full": label.upper(), "len": ln.length,
-                         "steps": steps, "between": between, "at": at})
+                         "steps": steps, "between": between, "curve": curve, "at": at})
         drum = 0 if synth else max(0, min(len(mine) - 1, int(T.seqp.lane)))
         choices = [[p, full(p, drum).upper(), p in lanes] for p in mine[drum]]       # (every setting of the drum; has: it is automated already)
     return {"rows": rows, "choices": choices, "drum": "" if synth else (names[drum] if drum < len(names) else "").upper()}
@@ -451,9 +453,9 @@ def draw(T, nat):
             line.append((centre(i), level_y(row["between"][s_])))
         else:
             line.append(None)
-    for a_, b_ in zip(line, line[1:]):
-        if a_ is not None and b_ is not None:
-            _line(c, a_[0], a_[1], b_[0], b_[1], WHITE)
+    shown = [(GX0 + (x - off) * pitch, level_y(f)) for x, f in row.get("curve", ()) if off <= x <= off + cols - 1] if row else []
+    for a_, b_ in zip(shown, shown[1:]):                           # the curve (smooth: a short line every quarter step)
+        _line(c, int(round(a_[0])), a_[1], int(round(b_[0])), b_[1], WHITE)
     for d_ in dots:
         _dot(c, d_[0], d_[1], 3, WHITE)
     c.frame(GX0 - 1, GY0 - 1, GW + 2, GH + 2, WHITE)

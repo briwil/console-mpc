@@ -58,9 +58,55 @@ def record(seq, pattern, param, value, frame, fpb, length, rate):
 GLIDE_GAP = 128                        # frames between glide points at the closest (about 3 ms)
 
 
+def curve(points, n):
+    """The smooth curve through a lane's points (points {step: value}, n the lane's length; two points or more): a
+    function of the step (any real number, round the loop) giving the value. Cubic (bezier-like) between the points, with
+    the slope at each point chosen so it never overshoots: a point is the top or bottom of a bump, or the curve eases
+    through it. Two points make an S."""
+    idx = sorted(i for i in points if 0 <= i < n)
+    m = len(idx)
+    xs = idx + [idx[0] + n]
+    ys = [float(points[i]) for i in idx]
+    ys.append(ys[0])
+    h = [xs[k + 1] - xs[k] for k in range(m)]
+    dl = [(ys[k + 1] - ys[k]) / h[k] for k in range(m)]
+    sl = []
+    for k in range(m):
+        d0, d1 = dl[k - 1], dl[k]                      # (the segment before, the one after: round the loop)
+        h0, h1 = h[k - 1], h[k]
+        if d0 * d1 <= 0:
+            sl.append(0.0)
+        else:
+            w0, w1 = 2 * h1 + h0, h1 + 2 * h0
+            sl.append((w0 + w1) / (w0 / d0 + w1 / d1))
+
+    def f(x):
+        x = idx[0] + (x - idx[0]) % n
+        k = m - 1
+        for j in range(m):
+            if x < xs[j + 1]:
+                k = j
+                break
+        t = (x - xs[k]) / h[k]
+        t2, t3 = t * t, t * t * t
+        y1 = ys[k + 1]
+        s1 = sl[(k + 1) % m]
+        return ((2 * t3 - 3 * t2 + 1) * ys[k] + (t3 - 2 * t2 + t) * h[k] * sl[k]
+                + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * h[k] * s1)
+    return f
+
+
+def samples(points, n, per=4):
+    """The curve for drawing: [(step, value)] from step 0 to the last, `per` samples to a step (empty below two points)."""
+    if len([i for i in points if 0 <= i < n]) < 2:
+        return []
+    f = curve(points, n)
+    return [(j / float(per), f(j / float(per))) for j in range((n - 1) * per + 1)]
+
+
 def ramp(points, n):
-    """The line through a lane's points: points is {step: value}, n the lane's length. A list of n values: a point's own,
-    and each step between two points on the straight line between them (after the last point the line goes on to the
+    """The curve through a lane's points: points is {step: value}, n the lane's length. A list of n values: a point's own,
+    and each step between two points on the smooth curve between them (after the last point the curve goes on to the
     first one, round the loop). With fewer than two points the steps between are None."""
     idx = sorted(i for i in points if 0 <= i < n)
     out = [None] * n
@@ -68,10 +114,10 @@ def ramp(points, n):
         out[i] = float(points[i])
     if len(idx) < 2:
         return out
-    for a, b in zip(idx, idx[1:] + [idx[0] + n]):
-        va, vb = float(points[a]), float(points[b % n])
-        for j in range(a + 1, b):
-            out[j % n] = va + (vb - va) * (j - a) / (b - a)
+    f = curve(points, n)
+    for j in range(n):
+        if out[j] is None:
+            out[j] = f(j)
     return out
 
 
@@ -83,7 +129,7 @@ class Glide(int):
 def events(seq, start, n, fpb):
     """The automation in sequencer frames [start, start + n): [(offset, AUTO, 0, {setting: value or None})].
     Two steps in a row with values: the setting glides from one to the other over the step. With two points or more in
-    a lane, every step is on the straight line between the points (round the loop too), so it glides all the way."""
+    a lane, every step is on the smooth curve through the points (round the loop too), so it glides all the way."""
     a = getattr(seq.pattern, "auto", None)
     if not a:
         return []

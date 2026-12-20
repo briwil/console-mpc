@@ -17,7 +17,7 @@ T.synth_shown = lambda: False
 a = moveauto.Auto(T); key = ("rec", 7)
 ln = autom.Lane(16, 0); autom.lanes(T.engine.seq.pattern)[7] = ln
 ln.steps = {0: 10, 4: 50}
-b = a.between(key); assert set(b) == set(range(1, 16)) - {4} and abs(b[2] - 30 / 127.0) < 1e-6, b          # (and round the loop: 5-15 go down to step 1)
-a.add(2, key); assert ln.steps[2] == 30, ln.steps                  # on the line: nothing changes
-a.add(8, key); assert ln.steps[8] == 37, ln.steps                  # 4 (50) to step 1 round the loop (10): 50 - 40 * 4 / 12
+b = a.between(key); assert set(b) == set(range(1, 16)) - {4} and 10 / 127.0 < b[2] < 50 / 127.0, b          # (and round the loop: 5-15 go down to step 1)
+a.add(2, key); assert ln.steps[2] == round(autom.ramp({0: 10, 4: 50}, 16)[2]), ln.steps       # on the curve: nothing changes
+a.add(8, key); assert 10 < ln.steps[8] < 50, ln.steps               # between 4 (50) and step 1 round the loop (10)
 print("sample page ok")

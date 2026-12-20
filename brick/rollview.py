@@ -546,14 +546,10 @@ class Auto:
                 line.append((centre(i), level_y(r["between"][st][0])))
             else:
                 line.append(None)
-        run = []
-        for p_ in line + [None]:                     # the line, in pieces where there is none
-            if p_ is None:
-                if len(run) > 1:
-                    pygame.draw.lines(screen, MENU_WHITE, False, run, 5)
-                run = []
-            else:
-                run.append(p_)
+        if r:                                        # the curve through the points (a short line every quarter step)
+            shown = [(gx + (x - off) * pitch, level_y(f)) for x, f in r.get("curve", ()) if off <= x <= off + cols - 1]
+            if len(shown) > 1:
+                pygame.draw.lines(screen, MENU_WHITE, False, [(round(a), b) for a, b in shown], 5)
         for d_ in dots:
             pygame.draw.circle(screen, MENU_WHITE, d_, 11)
         pygame.draw.rect(screen, MENU_WHITE, (gx - 2, gy - 2, gw + 4, gh + 4), 4)
