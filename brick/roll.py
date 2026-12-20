@@ -279,6 +279,48 @@ def preset_state(T):
         return None
 
 
+MAKE = "/tmp/console-make.json"          # the instrument boxes (8, four across): names, pictures, which is picked (the viewer draws it)
+_pics = {}
+
+
+def _picture(mid):
+    """The instrument's picture for its box: 80 rows of 58 greys (0..255), as base64 (the middle 46 dots of its picture, each dot 1.25 across)."""
+    if mid not in _pics:
+        out = None
+        try:
+            import base64
+            import numpy as np
+            img = sys.modules["pages"].instrument_image(mid)
+            if img is not None:
+                part = img[:, 41:87].astype(np.float32)
+                big = part.repeat(5, 0).repeat(5, 1)[:320, :232]
+                big = np.pad(big, ((0, 320 - big.shape[0]), (0, 232 - big.shape[1])))
+                grey = big.reshape(80, 4, 58, 4).mean((1, 3))
+                out = base64.b64encode((grey * 255).clip(0, 255).astype(np.uint8).tobytes()).decode()
+        except Exception:                              # noqa: BLE001
+            out = None
+        _pics[mid] = out
+    return _pics[mid]
+
+
+def make_state(T):
+    nat = sys.modules.get("native")
+    if getattr(nat, "WIDE", None) != "make":
+        return None
+    try:
+        import instpage
+        names = {m: title for m, title in instpage.machines()}
+        e = T.engine
+        slots = []
+        for i, mid in enumerate(e.slots[:8]):
+            slots.append(None if not mid else {"name": str(names.get(mid, mid) or "-").upper(), "muted": i in e.slot_mutes,
+                                              "pic": _picture(mid)})
+        import colour
+        return {"slots": slots, "row": int(T.instp.row), "playing": bool(e.playing), "g1": list(colour.GREENS[1]), "g2": list(colour.GREENS[2])}
+    except Exception:                                  # noqa: BLE001
+        return None
+
+
 def params_state(T):
     """The page up is one of Console's plain 8-setting pages (LFO, mixer, sends, inserts, pads, arpeggiator): its title and the eight
     places (and the arpeggiator's 16 steps)."""
@@ -648,7 +690,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None, WAVE: None, SOUND: None, STRIP: None, PARAMS: None, PRESETS: None}
+    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None, WAVE: None, SOUND: None, STRIP: None, PARAMS: None, PRESETS: None, MAKE: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -709,6 +751,7 @@ def run():
             shown[STRIP] = write(STRIP, strip(T), shown[STRIP])
             shown[PARAMS] = write(PARAMS, params_state(T), shown[PARAMS])
             shown[PRESETS] = write(PRESETS, preset_state(T), shown[PRESETS])
+            shown[MAKE] = write(MAKE, make_state(T), shown[MAKE])
             shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)

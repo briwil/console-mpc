@@ -957,6 +957,82 @@ class EnvView(Settings):
             pygame.draw.circle(screen, ON, (int(pt[0]), int(pt[1])), 4)
 
 
+class Make:
+    """The instrument boxes: eight, four across and two down, each with its number and name, its picture and MUTE; the picked one in a
+    double frame. The brown and yellow bars down the sides are Console's for its colour pages."""
+    OX, BW, GAP, H = 24, 60, 8, 100                       # (Console's own sizes, 320 x 240)
+
+    def __init__(self, roll):
+        self.s, self.text = None, ""
+        self.pics = {}
+
+    def read(self):
+        try:
+            with open("/tmp/console-wide") as fh:
+                if fh.read() != "make":
+                    raise ValueError
+            with open("/tmp/console-make.json") as fh:
+                self.text = fh.read()
+            self.s = json.loads(self.text)
+            if not self.s:
+                raise ValueError
+        except (OSError, ValueError):
+            self.s, self.text = None, ""
+            return False
+        return True
+
+    def _pic(self, b64):
+        if b64 not in self.pics:
+            import base64
+            raw = base64.b64decode(b64)
+            small = pygame.image.frombuffer(bytes(v for g in raw for v in (g, g, g)), (58, 80), "RGB")
+            self.pics[b64] = small
+        return self.pics[b64]
+
+    def draw(self, screen):
+        k = 3.2
+        s = self.s
+        screen.fill((0, 0, 0))
+        screen.fill((105, 63, 24), (0, 0, int(self.OX * k), 768))
+        screen.fill((240, 193, 44), (1024 - int(self.OX * k), 0, int(self.OX * k), 768))
+        x0 = self.OX + (320 - 2 * self.OX - (4 * self.BW + 3 * self.GAP)) // 2
+        g1, g2 = tuple(s["g1"]), tuple(s["g2"])
+        sel = None
+        for i, slot in enumerate(s["slots"]):
+            col, row = i % 4, i // 4
+            x, y = int((x0 + col * (self.BW + self.GAP)) * k), int((16 if row == 0 else 126) * k)
+            w, h = int(self.BW * k), int(self.H * k)
+            box = pygame.Rect(x, y, w, h)
+            if i == s["row"]:
+                sel = box
+            if slot is None:
+                pygame.draw.rect(screen, g1, box, 3)
+                cw(screen, x + 14, y + 22, str(i + 1), g2, 8, 2.4)
+                cw(screen, x + 14, y + 140, "EMPTY", g2, 8, 2.4)
+                continue
+            muted = slot["muted"]
+            if slot["pic"]:
+                pic = pygame.transform.scale(self._pic(slot["pic"]), (int(58 * k), int(80 * k)))
+                if muted:
+                    pic.fill((90, 90, 90), special_flags=pygame.BLEND_MULT)
+                screen.blit(pic, (x + 3, y + int(19 * k)))
+            label = "%d %s" % (i + 1, slot["name"])
+            while len(label) > 3 and cw(screen, 0, 0, label, 0, 8, 2.4, draw=False) > w - 24:
+                label = label[:-1]
+            pygame.draw.rect(screen, (0, 0, 0), (x, y, w, int(19 * k)))
+            cw(screen, x + 14, y + 14, label, (255, 255, 255), 8, 2.4)
+            pygame.draw.rect(screen, (255, 255, 255), box, 3)
+            if muted:
+                pygame.draw.rect(screen, (0, 0, 0), (x + 3, y + int(50 * k), w - 6, int(12 * k)))
+                cw(screen, x + 14, y + int(52 * k), "MUTE", (255, 255, 255), 8, 2.4)
+            elif s.get("playing"):
+                pygame.draw.rect(screen, (255, 255, 255), (x + w - int(9 * k), y + int(3 * k), int(5 * k), int(5 * k)))
+        if sel:
+            pygame.draw.rect(screen, (255, 255, 255), sel.inflate(14, 14), 3)
+            pygame.draw.rect(screen, (255, 255, 255), sel.inflate(20, 20), 3)
+        draw_top_bar(screen)
+
+
 class Presets:
     """The presets page: the one you are on in a box, and the list over it when it is open (roll.py writes it)."""
     X0 = 60

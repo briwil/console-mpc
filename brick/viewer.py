@@ -56,6 +56,7 @@ slist = rollview.Settings(roll)               # ... and the sound pages, all the
 slist.inst = lambda: instrument()
 envview = rollview.EnvView(roll, lambda: env.pick)       # the envelope page
 envview.inst = lambda: instrument()
+make = rollview.Make(roll)
 presets = rollview.Presets(roll)
 params = rollview.Params(roll, lambda: cursor["knob"], lambda: cursor["step"])     # the LFO, mixer and effect pages
 keys = rollview.Keyboard(roll)                # typing a name
@@ -666,6 +667,8 @@ def changed():
         return ("params", params.text, params.row, params.col, cursor["step"], rollview.top_bar())
     if slist.read():
         return ("slist", slist.text, slist.row, slist.col, slist.voice, slist.drums, rollview.top_bar())
+    if make.read():
+        return ("make", make.text, rollview.top_bar())
     if presets.read():
         return ("presets", presets.text, rollview.top_bar())
     if not sampler_page() and envview.read():
@@ -777,6 +780,9 @@ def main():
                 pygame.display.flip()
             elif params.read():
                 params.draw(screen)
+                pygame.display.flip()
+            elif make.read():
+                make.draw(screen)
                 pygame.display.flip()
             elif presets.read():
                 presets.draw(screen)

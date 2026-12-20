@@ -103,62 +103,10 @@ def _quick_undo():
 
 
 def _box_pictures():
-    """The instrument boxes: black, a white outline, the name, and the middle of the instrument's picture (the one
-    you choose it by) down the rest of the box."""
-    while not hasattr(sys.modules.get("pages"), "instrument_image"):
+    """The instrument boxes are drawn by the viewer (roll.py hands over the names, pictures and which is picked): Console draws nothing."""
+    while not hasattr(sys.modules.get("homeview"), "draw"):
         time.sleep(0.01)
-    import numpy as np
-    import homeview
-    pages = sys.modules["pages"]
-    plain_draw = homeview.draw
-    bw, gap, h = 60, 8, 100                              # (homeview's own boxes)
-    made = {}
-
-    def cut(mid):
-        """64 rows of the picture made 80 high (each dot 1.25 across and down), as greys 0..1."""
-        if mid not in made:
-            img = pages.instrument_image(mid)
-            if img is not None:
-                wide = 46                                # 46 of its dots fill the 58 inside the outline
-                part = img[:, (128 - wide) // 2:(128 + wide) // 2].astype(np.float32)
-                big = part.repeat(5, 0).repeat(5, 1)[:80 * 4, :(bw - 2) * 4]
-                big = np.pad(big, ((0, 0), (0, (bw - 2) * 4 - big.shape[1])))
-                img = big.reshape(80, 4, bw - 2, 4).mean((1, 3))
-            made[mid] = img
-        return made[mid]
-
-    def draw(T, nat):
-        plain_draw(T, nat)
-        c, e = nat.canvas, T.engine
-        names = {}
-        try:
-            import instpage
-            names = dict(instpage.machines())
-        except Exception:                                # noqa: BLE001
-            pass
-        x0 = nat.OX + (nat.W - 2 * nat.OX - (4 * bw + 3 * gap)) // 2
-        for i, mid in enumerate(e.slots[:8]):
-            if not mid:
-                continue
-            x, y = x0 + (i % 4) * (bw + gap), 16 if i < 4 else 126
-            muted = i in e.slot_mutes
-            c.rect(x, y, bw, h, (0, 0, 0))
-            label = "%d %s" % (i + 1, str(names.get(mid, mid)).upper())
-            while len(label) > 3 and nat.sp_width(c, label) > bw - 8:
-                label = label[:-1]
-            c.text_px(x + 5, y + 13, label, homeview.WHITE, 8, 0)
-            img = cut(mid)
-            if img is not None:
-                shade = img * (0.35 if muted else 1.0) * 255
-                c.px[y + 19:y + 99, x + 1:x + bw - 1] = shade[:, :, None]
-            c.frame(x, y, bw, h, homeview.WHITE)
-            if muted:
-                c.rect(x + 1, y + 50, bw - 2, 12, (0, 0, 0))
-                c.text_px(x + 5, y + 59, "MUTE", homeview.WHITE, 8, 0)
-            elif e.playing:
-                c.rect(x + bw - 9, y + 3, 5, 5, homeview.WHITE)
-
-    homeview.draw = draw
+    sys.modules["homeview"].draw = lambda T, nat: nat.canvas.clear((0, 0, 0))
 
 
 def _update_item():
