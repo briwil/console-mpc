@@ -545,6 +545,7 @@ def run():
         except OSError:
             pass
     while True:
+        sock.settimeout(0.02 if time.monotonic() - soundlist._edited[1] < 1.0 else 0.05)      # (a setting being changed: the new value is written sooner)
         try:
             data = sock.recv(2000)
         except socket.timeout:

@@ -629,6 +629,44 @@ class Env:
             self.sock.sendto(json.dumps(msg).encode(), ("127.0.0.1", 17902))
 
 
+_cached = {}
+
+
+def words(screen, x, y, text, colour, s=4):
+    """_words, drawn once into a little picture and then only copied (drawing the letters dot by dot each time was slow)."""
+    key = (str(text), colour, s)
+    img = _cached.get(key)
+    if img is None:
+        if len(_cached) > 800:
+            _cached.clear()
+        img = pygame.Surface((max(1, len(key[0]) * 6 * s), 7 * s), pygame.SRCALPHA)
+        _words(img, 0, 0, key[0], colour, s)
+        _cached[key] = img
+    screen.blit(img, (x, y))
+
+
+_bands = [None]
+
+
+def bands():
+    """Console's two green bands (the lighter outside, the darker inside), where they sit on its other pages: 320 x 240
+    as soundpage.bands() draws them, three and a bit times as big."""
+    if _bands[0] is None:
+        import numpy as np
+        yy, xx = np.mgrid[0:240, 0:320]
+        yy, xx = yy + 0.5, xx + 0.5
+        img = np.zeros((240, 320, 3), np.uint8)
+        for y, xend, r, colour in ((72.4, 248.6, 59.5, (0x4C, 0x66, 0x2F)), (85.4, 248.7, 46.4, (0x3B, 0x4D, 0x22))):
+            cy = y + r
+            d = np.sqrt((xx - xend) ** 2 + (yy - cy) ** 2)
+            m = (abs(yy - y) <= 5.25) & (xx <= xend)
+            m |= (abs(d - r) <= 5.25) & (xx >= xend) & (yy <= cy)
+            m |= (abs(xx - (xend + r)) <= 5.25) & (yy >= cy)
+            img[m] = colour
+        _bands[0] = pygame.transform.scale(pygame.image.frombuffer(img.tobytes(), (320, 240), "RGB"), (1024, 768))
+    return _bands[0]
+
+
 class Settings:
     """The sound page as one list (soundlist.py writes it): every setting of the instrument, small, six to a row, in groups. The one
     picked is drawn big. Left / right picks along the row and on into the next one, X and Y jump to the next / the row before, up / down change it."""
@@ -637,6 +675,8 @@ class Settings:
     def __init__(self, roll):
         self.sock, self.s, self.text, self.rows = roll.sock, None, "", []
         self.row = self.col = self.scroll = 0
+        self.inst = lambda: {}                                         # (viewer.py: the instrument's boxes)
+        self.drums = self.voice = 0
 
     def read(self):
         try:
@@ -652,7 +692,15 @@ class Settings:
         except (OSError, ValueError):
             self.s, self.text = None, ""
             return False
+        inst = self.inst()
+        self.drums = 0 if inst.get("synth") or (inst.get("count") or 1) <= 1 else int(inst["count"])   # a drum instrument: its boxes along the top
+        self.voice = int(inst.get("voice") or 0)
+        if not self.drums and self.row < 0:
+            self.row = 0
         return bool(self.rows)
+
+    def top(self):
+        return self.TOP + (46 if self.drums else 0)
 
     def _layout(self):
         self.rows, y = [], 0
@@ -663,7 +711,7 @@ class Settings:
                 self.rows.append({"g": g, "from": k, "n": min(self.PER, n - k), "y": y})
                 y += self.RH
         self.total = y
-        self.row = max(0, min(len(self.rows) - 1, self.row))
+        self.row = max(-1 if self.drums else 0, min(len(self.rows) - 1, self.row))
 
     def at(self):
         """The setting under the cursor: [setting, name, value]."""
@@ -673,6 +721,11 @@ class Settings:
     def move(self, x, y, times=1):
         """The d-pad: left / right along the row, up / down changes the setting (times: how many clicks)."""
         if not self.rows:
+            return False
+        if self.row < 0:                                               # on the drum boxes: left / right pick the drum
+            if x:
+                self.sock.sendto(json.dumps({"op": "drum", "d": x if 0 <= self.voice + x < self.drums else -(self.drums - 1) * x}).encode(),
+                                 ("127.0.0.1", 17902))
             return False
         r = self.rows[self.row]
         if x:                                                 # along the row, on into the next one at its end (and round)
@@ -689,45 +742,58 @@ class Settings:
         return False
 
     def jump(self, way):
-        """X: the next row (round to the first), Y: the row before."""
+        """X: the next row, Y: the row before (round to the drum boxes, when the instrument has them, and the first row)."""
         if self.rows:
-            self.row = (self.row + way) % len(self.rows)
-            self.col = min(self.col, self.rows[self.row]["n"] - 1)
+            low = -1 if self.drums else 0
+            self.row = low + (self.row - low + way) % (len(self.rows) - low)
+            if self.row >= 0:
+                self.col = min(self.col, self.rows[self.row]["n"] - 1)
 
     def draw(self, screen):
-        screen.fill((0, 0, 0))
+        screen.blit(bands(), (0, 0))
         draw_top_bar(screen)
-        rows, view = self.rows, self.BOTTOM - self.TOP
+        top = self.top()
+        rows, view = self.rows, self.BOTTOM - top
         if not rows:
             return
-        sel = rows[self.row]["y"]
-        if sel - 30 < self.scroll:                                    # (the picked row stays on screen, with its group's heading and room for the big one)
+        sel = rows[max(0, self.row)]["y"]
+        if self.row < 0:
+            self.scroll = 0
+        elif sel - 30 < self.scroll:                                    # (the picked row stays on screen, with its group's heading and room for the big one)
             self.scroll = max(0, sel - 30 - self.HEAD)
         elif sel + self.RH + 30 > self.scroll + view:
             self.scroll = sel + self.RH + 30 - view
         self.scroll = max(0, min(max(0, self.total - view), self.scroll))
         shown = None
         for n, r in enumerate(rows):
-            y = self.TOP + r["y"] - self.scroll
-            if y + self.RH < self.TOP - 30 or y > self.BOTTOM:
+            y = top + r["y"] - self.scroll
+            if y < top - 2 or y + self.RH - 8 > self.BOTTOM:                  # (only the rows that fit whole)
                 continue
             if r["from"] == 0:
-                _words(screen, self.X0, y - 21, self.s["groups"][r["g"]]["name"][:40], (110, 110, 110), 2)
+                words(screen, self.X0, y - 21, self.s["groups"][r["g"]]["name"][:40], (110, 110, 110), 2)
             for c in range(r["n"]):
                 _p, name, value = self.s["groups"][r["g"]]["items"][r["from"] + c]
                 x = self.X0 + c * self.CW
+                pygame.draw.rect(screen, (0, 0, 0), (x, y, self.CW - 8, self.RH - 8), border_radius=8)
                 pygame.draw.rect(screen, (120, 120, 120), (x, y, self.CW - 8, self.RH - 8), 2, border_radius=8)
-                _words(screen, x + 10, y + 9, name[:11], (150, 150, 150), 2)
-                _words(screen, x + 10, y + 32, value[:7], (255, 255, 255), 3)
+                words(screen, x + 10, y + 9, name[:11], (150, 150, 150), 2)
+                words(screen, x + 10, y + 32, value[:7], (255, 255, 255), 3)
             if n == self.row:
                 shown = (r, y)
-        screen.fill((0, 0, 0), (0, 0, 1024, self.TOP - 2))                   # (the title band and the hint lines cover what scrolls under them)
-        draw_top_bar(screen)
-        screen.fill((0, 0, 0), (0, self.BOTTOM + 2, 1024, 768 - self.BOTTOM))
-        _words(screen, self.X0, 12 + BARH, self.s["title"][:30], (255, 255, 255), 4)
+        words(screen, self.X0, 12 + BARH, self.s["title"][:30], (255, 255, 255), 4)
+        if self.drums:                                                         # the drums along the top: the picked one filled
+            for i in range(self.drums):
+                box = pygame.Rect(self.X0 + i * 60, 12 + BARH + 38, 54, 34)
+                here = i == self.voice
+                pygame.draw.rect(screen, MENU_WHITE if here else (0, 0, 0), box, border_radius=6)
+                pygame.draw.rect(screen, (120, 120, 120), box, 2, border_radius=6)
+                label = str(i + 1)
+                words(screen, box.centerx - len(label) * 6, box.centery - 7, label, (0, 0, 0) if here else (150, 150, 150), 2)
+                if here and self.row < 0:
+                    pygame.draw.rect(screen, (255, 255, 255), box.inflate(10, 10), 4, border_radius=9)
         for k, line in enumerate(("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT",
                                   "X: NEXT ROW   Y: ROW BEFORE   L1 / R1: PAGES")):
-            _words(screen, 12, 718 + k * 24, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
+            words(screen, 12, 718 + k * 24, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
         if shown:                                                              # the picked one: big, over its neighbours
             r, y = shown
             _p, name, value = self.at()
@@ -735,14 +801,14 @@ class Settings:
             x = max(8, min(1016 - width, self.X0 + min(self.col, r["n"] - 1) * self.CW + (self.CW - 8) // 2 - width // 2))
             y0 = y + (self.RH - 8) // 2 - height // 2
             pygame.draw.rect(screen, MENU_WHITE, (x, y0, width, height), border_radius=14)
-            _words(screen, x + 14, y0 + 14, name[:15], (0, 0, 0), 3)
+            words(screen, x + 14, y0 + 14, name[:15], (0, 0, 0), 3)
             for size in (6, 5, 4, 3):
                 if len(value) * 6 * size <= width - 28:
                     break
-            _words(screen, x + 14, y0 + 62 - (size - 3) * 2, value, (0, 0, 0), size)
+            words(screen, x + 14, y0 + 62 - (size - 3) * 2, value, (0, 0, 0), size)
         if self.total > view:                                                  # where the window is, a thin bar at the edge
-            top = self.TOP + int(view * self.scroll / self.total)
-            screen.fill((90, 90, 90), (1018, top, 4, max(12, int(view * view / self.total))))
+            bar = top + int(view * self.scroll / self.total)
+            screen.fill((90, 90, 90), (1018, bar, 4, max(12, int(view * view / self.total))))
 
 
 class Keyboard:

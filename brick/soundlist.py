@@ -35,8 +35,8 @@ def applies(T):
 
 
 def up(T):
-    return bool(applies(T) and T.drum_page and not T.seq_page and not T.fx_page and T.mlfo.tab is None
-                and not envpage.up(T) and T.drum_tab >= first_tab(T.drum_pages()))
+    return bool(T.drum_page and not T.seq_page and not T.fx_page and T.mlfo.tab is None and not envpage.up(T)
+                and applies(T) and T.drum_tab >= first_tab(T.drum_pages()))
 
 
 def title(T):
@@ -48,19 +48,27 @@ def title(T):
     return vname.upper()
 
 
+_names = {"key": None, "groups": None}                  # the groups and their settings' names (they stay as they are while the page is up)
+
+
 def state(T):
     """For viewer.py: {title, groups: [{name, items: [[setting, name, value]]}]}, or None when the page is not up."""
     if not up(T):
         return None
     d, _voice = _machine(T)
     pages = T.drum_pages()
-    groups = []
-    for name, params in pages[first_tab(pages):]:
-        items = [[p, str(d.label(p)).upper(), str(d.value_text(p)).upper()] for p in params if p is not None]
-        items = [it for it in items if it[1] not in ("", "-", "?") or it[2] not in ("", "-")]
-        if items:
-            groups.append({"name": str(name).upper(), "items": items})
-    return {"title": title(T), "groups": groups}
+    key = (id(d), tuple((str(n), tuple(p)) for n, p in pages))
+    if _names["key"] != key:                               # (the names are looked up once, the values each time)
+        groups = []
+        for name, params in pages[first_tab(pages):]:
+            items = [(p, str(d.label(p)).upper()) for p in params if p is not None]
+            if items:
+                groups.append((str(name).upper(), items))
+        _names["key"], _names["groups"] = key, groups
+    out = []
+    for name, items in _names["groups"]:
+        out.append({"name": name, "items": [[p, label, str(d.value_text(p)).upper()] for p, label in items]})
+    return {"title": title(T), "groups": out}
 
 
 def turn(T, param, way):
