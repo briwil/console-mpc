@@ -51,6 +51,7 @@ inputs = rollview.Inputs(roll)               # ... and so is the tape's inputs p
 song = rollview.Song(roll)                    # ... and the song page
 auto = rollview.Auto(roll)                    # ... and the automation page
 env = rollview.Env(roll)                      # ... and the envelope page
+slist = rollview.Settings(roll)               # ... and the sound pages, all the settings in one list
 keys = rollview.Keyboard(roll)                # typing a name
 files = rollview.Browser(roll)                # picking a sample
 wave = rollview.Wave(roll)                    # the Sampler's SAMPLE page
@@ -225,6 +226,9 @@ def button(b, down):
     if down and b == X and not shift and env.read() and instrument().get("id") == "sampler" and instrument().get("filled"):
         cursor["box"] = not cursor["box"]     # X on the Sampler's envelope page: between the boxes and ATTACK / DECAY
         return
+    if down and b in (X, Y) and not shift and page() == "sound" and slist.read():
+        slist.jump(1 if b == X else -1)       # the sound page's list: X goes down a row, Y up (they play no pad there)
+        return
     if down and b in FACE and page() in ("sound", "presets"):        # (a synth's first page is its presets)
         if b == X and shift:
             plain(RECORD)                     # Select + X: record what you play into the pattern
@@ -388,6 +392,10 @@ def dpad(x, y, repeat=False):
         return
     if not repeat:
         speed[1] = time.time() if (x or y) else 0.0         # (a new press starts slow again)
+    if page() == "sound" and not shift and slist.read():       # the sound page's list: left / right picks, up / down changes
+        if slist.move(x, y, faster() if repeat else 1):
+            preview["until"] = time.time() + 0.3
+        return
     if x or y:
         log("dpad", x, y)
     if playing:                               # holding a face button: left / right gives it the next drum or note,
@@ -645,6 +653,8 @@ def changed():
         return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure, round(auto.level, 3))
     if song.read():
         return ("song", song.text, song.row, song.col, rollview.top_bar())
+    if slist.read():
+        return ("slist", slist.text, slist.row, slist.col)
     if env.read():
         stamp = os.stat(NATIVE).st_mtime_ns if os.path.exists(NATIVE) else None
         return ("env", env.text, env.pick, stamp, instrument().get("voice"), cursor["box"])
@@ -744,6 +754,9 @@ def main():
                 pygame.display.flip()
             elif roll.read():
                 roll.draw(screen)
+                pygame.display.flip()
+            elif slist.read():
+                slist.draw(screen)
                 pygame.display.flip()
             elif auto.read():
                 auto.draw(screen)

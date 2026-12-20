@@ -10,6 +10,7 @@ import traceback
 import envpage
 import popups
 import relink
+import soundlist
 import songs
 import wavepage
 
@@ -62,7 +63,12 @@ def _here(T):
         return ("wave", 0)
     if envpage.up(T):
         return ("env", 0)
-    return ("sound", T.drum_tab) if T.mlfo.tab is None else ("lfo", T.mlfo.tab)
+    if T.mlfo.tab is not None:
+        return ("lfo", T.mlfo.tab)
+    if soundlist.applies(T):                          # (the sound pages are one list: the one place, whichever tab it was left on)
+        first = soundlist.first_tab(T.drum_pages())
+        return ("sound", max(first, T.drum_tab) if T.drum_tab >= first else T.drum_tab)
+    return ("sound", T.drum_tab)
 
 
 def _show(T, kind, i):
@@ -92,12 +98,20 @@ def _instrument_page(T, way):
     """Round an instrument's pages: the sound pages, the sequencer, automation, the LFO and effect pages, then
     (synths) the two arpeggiator pages, and the pads' settings. (No punch FX: it is all pads.)"""
     last = len(T.drum_pages()) - 1
-    ring = [("sound", i) for i in range(last + 1)] + ([("wave", 0)] if wavepage.available(T) else []) + ([("env", 0)] if envpage.items(T) else []) + ([] if T.guitar_shown() else [("seq", 0), ("auto", 0)])
+    pages = T.drum_pages()
+    if soundlist.applies(T):                          # the sound pages are one list: (a synth's presets) and the list
+        first = soundlist.first_tab(pages)
+        sounds = [("sound", i) for i in range(first)] + [("sound", first)]
+    else:
+        sounds = [("sound", i) for i in range(last + 1)]
+    ring = sounds + ([("wave", 0)] if wavepage.available(T) else []) + ([("env", 0)] if envpage.items(T) else []) + ([] if T.guitar_shown() else [("seq", 0), ("auto", 0)])
     # (ARP comes after the last "LFO" page. PADS, the very last, is left out: it sets up pads the Brick hasn't got,
     # and KEY and SCALE are in the project menu's SETTINGS)
     end = T.mlfo.last() + 1 if T.guitar_shown() else T.mlfo.pads_tab()
     ring += [("lfo", i) for i in range(end)]
     here = _here(T)
+    if here[0] == "sound" and here not in ring and soundlist.applies(T):
+        here = ("sound", soundlist.first_tab(pages))
     _show(T, *ring[(ring.index(here if here in ring else ("sound", 0)) + way) % len(ring)])
 
 
@@ -180,6 +194,8 @@ def pressed(T, c):
             T.message, T.message_until = "", 0.0     # (the box names it: no need to say it along the top too)
     elif op == "env":
         envpage.turn(T, int(c["param"]), int(c["d"]))
+    elif op == "setting":                            # the sound page's list (soundlist.py)
+        soundlist.turn(T, int(c["param"]), int(c["d"]))
     elif op == "arm":
         arm(T)
     elif op == "track":

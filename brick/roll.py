@@ -11,6 +11,7 @@ import threading
 import time
 
 import envpage
+import soundlist
 import nav
 import popups
 import songs
@@ -21,6 +22,7 @@ AUTO = "/tmp/console-auto.json"       # written while the automation page is up
 DECK = songs.STATE
 WAVE = wavepage.STATE
 ENV = "/tmp/console-env.json"         # written while the envelope page is up
+SOUND = "/tmp/console-sound.json"     # written while the sound page (all the settings in one list) is up
 ARP = "/tmp/console-arp.json"         # written while an arpeggiator page is up
 SONG = "/tmp/console-song.json"       # written while the song page is up
 NEW_VEL = 127                   # a note put on here starts at full velocity
@@ -330,7 +332,7 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
-    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "name", "browse", "start", "grid", "bar", "loop", "instmenu", "picker", "deck", "wave"):    # done by Console's own thread, which plays the tape
+    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "setting", "name", "browse", "start", "grid", "bar", "loop", "instmenu", "picker", "deck", "wave"):    # done by Console's own thread, which plays the tape
         nav.ask(c)
         return
     if c["op"] == "undo":
@@ -536,7 +538,7 @@ def run():
     sock.bind(("127.0.0.1", PORT))
     sock.settimeout(0.05)
     T, hooked = None, False
-    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None, WAVE: None}
+    shown = {STATE: None, AUTO: None, ARP: None, nav.INPUTS: None, SONG: None, ENV: None, popups.NAME: None, popups.BROWSE: None, DECK: None, WAVE: None, SOUND: None}
     for path in shown:
         try:
             os.remove(path)                          # (left from the last run)
@@ -592,6 +594,7 @@ def run():
             shown[DECK] = write(DECK, songs.DECK.state(), shown[DECK])
             shown[WAVE] = write(WAVE, wavepage.state(T), shown[WAVE])
             shown[ENV] = write(ENV, envpage.state(T), shown[ENV])
+            shown[SOUND] = write(SOUND, soundlist.state(T), shown[SOUND])
             shown[ARP] = write(ARP, arp_state(T), shown[ARP])
             shown[STATE] = write(STATE, state(T) if _shown(T) else None, shown[STATE])
         except Exception as ex:                                  # noqa: BLE001 (a fault here mustn't stop Console)

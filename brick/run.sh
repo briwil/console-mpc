@@ -5,7 +5,7 @@ export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run}
 export CONSOLE_HOME=$B CONSOLE_DATA=$B/data CONSOLE_PIDFILE=/tmp/console.pid CONSOLE_PLATFORM=move
 export CONSOLE_LIBJACK=$B/brick/libjack_brick.so PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1
 find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +        # (newer than the code, so nothing tries to rebuild them)
-rm -f /tmp/console-native.rgb /tmp/console-move.bin /tmp/console-pagemode /tmp/console-wide /tmp/console.pid /tmp/console-arp.json /tmp/console-auto.json /tmp/console-seq.json /tmp/console-knobs /tmp/console-inputs.json /tmp/console-song.json /tmp/console-update-wanted /tmp/console-list.json /tmp/console-inst /tmp/console-env.json /tmp/console-name.json /tmp/console-browse.json
+rm -f /tmp/console-native.rgb /tmp/console-move.bin /tmp/console-pagemode /tmp/console-wide /tmp/console.pid /tmp/console-arp.json /tmp/console-auto.json /tmp/console-seq.json /tmp/console-knobs /tmp/console-inputs.json /tmp/console-song.json /tmp/console-update-wanted /tmp/console-list.json /tmp/console-inst /tmp/console-env.json /tmp/console-sound.json /tmp/console-name.json /tmp/console-browse.json
 # from the Brick's own menu (Ports), the menu is already out of the way; over ssh it has to be paused
 [ -n "$BRICK_FROM_MENU" ] || killall -STOP emulationstation
 # the speaker's switch has been found off (no sound anywhere on the Brick): keep it on while Console runs
