@@ -397,7 +397,7 @@ def _pill(c, x, y, plus, cursor, rh):
 
 
 def draw(T, nat):
-    """The page on the canvas. Raises if something is wrong (native.py then draws the old page)."""
+    """The page on the canvas. Raises if something is wrong (native.py then leaves the screen blank)."""
     c = nat.canvas
     c.clear(BLACK)
     v = view(T)

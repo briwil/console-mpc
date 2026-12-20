@@ -536,21 +536,14 @@ def draw_roll(T):
 
 
 def draw_autoroll(T):
-    """The automation page as a roll (autoroll.py). False if it could not be drawn: the old page is used from then on."""
+    """The automation page as a roll (autoroll.py). False if it could not be drawn (the screen is blank then)."""
     try:
         import autoroll
-        if autoroll.DISABLED:
-            return False
         autoroll.draw(T, sys.modules[__name__])
         return True
     except Exception:
         import traceback
-        print("automation roll error (the old automation page is used now):\n" + traceback.format_exc(), flush=True)
-        try:
-            import autoroll
-            autoroll.DISABLED = True
-        except Exception:
-            pass
+        print("automation roll error:\n" + traceback.format_exc(), flush=True)
         return False
 
 
@@ -967,11 +960,10 @@ def install(pages):
                 return
             if card is None and T.engine and fxpages.on_auto_page(T, menu):
                 WIDE = "auto"
-                rolled = draw_autoroll(T)
-                if not rolled:
-                    fxpages.draw_auto(T, sys.modules[__name__])
+                if not draw_autoroll(T):
+                    canvas.clear()                                   # (no old page: blank, and the error is in the log)
                 publish()
-                set_mode("L" if rolled else "V")                     # L: as the roll (the pots' positions); V: AUTOMATION's old pop-up (K1's position is the value)
+                set_mode("L")                                        # L: as the roll (the pots' positions)
                 return
             if card is None and T.engine and on_sound_page(T, menu):
                 WIDE = "sound"
