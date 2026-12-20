@@ -676,7 +676,7 @@ def bands():
 class Settings:
     """The sound page as one list (soundlist.py writes it): every setting of the instrument, small, six to a row, in groups. The one
     picked is drawn big. Left / right picks along the row and on into the next one, X and Y jump to the next / the row before, up / down change it."""
-    PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 160, 72, 58 + BARH, 704, 26
+    PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 146, 72, 302, 704, 26     # (below the green bands, and left of their upright part)
 
     def __init__(self, roll):
         self.sock, self.s, self.text, self.rows = roll.sock, None, "", []
@@ -706,7 +706,7 @@ class Settings:
         return bool(self.rows)
 
     def top(self):
-        return self.TOP + (46 if self.drums else 0)
+        return self.TOP
 
     def _layout(self):
         self.rows, y = [], 0
@@ -782,14 +782,16 @@ class Settings:
                 x = self.X0 + c * self.CW
                 pygame.draw.rect(screen, (0, 0, 0), (x, y, self.CW - 8, self.RH - 8), border_radius=8)
                 pygame.draw.rect(screen, (120, 120, 120), (x, y, self.CW - 8, self.RH - 8), 2, border_radius=8)
-                words(screen, x + 10, y + 9, name[:11], (150, 150, 150), 2)
+                words(screen, x + 10, y + 9, name[:10], (150, 150, 150), 2)
                 words(screen, x + 10, y + 32, value[:7], (255, 255, 255), 3)
             if n == self.row:
                 shown = (r, y)
-        words(screen, self.X0, 12 + BARH, self.s["title"][:30], (255, 255, 255), 4)
+        title = self.s["title"][:30]
+        size = next((z for z in (9, 8, 7, 6, 5, 4) if len(title) * 6 * z <= 980), 4)
+        words(screen, self.X0, BARH + 10, title, (255, 255, 255), size)
         if self.drums:                                                         # the drums along the top: the picked one filled
             for i in range(self.drums):
-                box = pygame.Rect(self.X0 + i * 60, 12 + BARH + 38, 54, 34)
+                box = pygame.Rect(self.X0 + i * 60, 150, 54, 40)
                 here = i == self.voice
                 pygame.draw.rect(screen, MENU_WHITE if here else (0, 0, 0), box, border_radius=6)
                 pygame.draw.rect(screen, (120, 120, 120), box, 2, border_radius=6)
