@@ -518,6 +518,8 @@ def instrument(T):
     mid = e.slots[e.slot] if e and e.slot is not None else None
     d = e.drums if mid else None
     voice, filled = 0, []
+    lane = int(getattr(getattr(T, "seqp", None), "lane", 0) or 0) if d is not None else 0
+    lanes = int(getattr(d, "lanes", 0) or 0)
     if d is not None and getattr(d, "id", "") == "sampler":      # the sampler's row of boxes: which drum, and which have a sample
         try:
             import sampler
@@ -525,7 +527,7 @@ def instrument(T):
             filled = [bool(d.get_param(sampler.sample_param(v))) for v in range(sampler.LANES)]
         except Exception:                                # noqa: BLE001
             filled = []
-    text = json.dumps({"id": mid, "synth": bool(mid and e.is_synth(mid)), "voice": voice, "filled": filled,
+    text = json.dumps({"id": mid, "synth": bool(mid and e.is_synth(mid)), "voice": voice, "lane": lane, "lanes": lanes, "filled": filled,
                        "count": len(getattr(d, "names", None) or []) or 16,
                        "sample": d is not None and (getattr(d, "id", "") == "sampler" or
                                                     getattr(d, "sample_param_index", None) is not None)})

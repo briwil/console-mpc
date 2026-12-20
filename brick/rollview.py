@@ -676,7 +676,7 @@ def bands():
 class Settings:
     """The sound page as one list (soundlist.py writes it): every setting of the instrument, small, six to a row, in groups. The one
     picked is drawn big. Left / right picks along the row and on into the next one, X and Y jump to the next / the row before, up / down change it."""
-    PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 146, 72, 302, 704, 26     # (below the green bands, and left of their upright part)
+    PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 146, 72, 318, 704, 26     # (below the green bands, and left of their upright part)
 
     def __init__(self, roll):
         self.sock, self.s, self.text, self.rows = roll.sock, None, "", []
@@ -699,8 +699,8 @@ class Settings:
             self.s, self.text = None, ""
             return False
         inst = self.inst()
-        self.drums = 0 if inst.get("synth") or (inst.get("count") or 1) <= 1 else int(inst["count"])   # a drum instrument: its boxes along the top
-        self.voice = int(inst.get("voice") or 0)
+        self.drums = 0 if inst.get("synth") else min(16, int(inst.get("lanes") or 0))        # a drum instrument: its boxes along the top
+        self.voice = int(inst.get("lane") or 0)
         if not self.drums and self.row < 0:
             self.row = 0
         return bool(self.rows)
@@ -730,7 +730,7 @@ class Settings:
             return False
         if self.row < 0:                                               # on the drum boxes: left / right pick the drum
             if x:
-                self.sock.sendto(json.dumps({"op": "drum", "d": x if 0 <= self.voice + x < self.drums else -(self.drums - 1) * x}).encode(),
+                self.sock.sendto(json.dumps({"op": "drum", "d": x}).encode(),
                                  ("127.0.0.1", 17902))
             return False
         r = self.rows[self.row]
@@ -788,7 +788,7 @@ class Settings:
                 shown = (r, y)
         title = self.s["title"][:30]
         size = next((z for z in (9, 8, 7, 6, 5, 4) if len(title) * 6 * z <= 980), 4)
-        words(screen, self.X0, BARH + 10, title, (255, 255, 255), size)
+        words(screen, self.X0, (29 + 150) // 2 - 7 * size // 2, title, (255, 255, 255), size)
         if self.drums:                                                         # the drums along the top: the picked one filled
             for i in range(self.drums):
                 box = pygame.Rect(self.X0 + i * 60, 150, 54, 40)
