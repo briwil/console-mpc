@@ -239,8 +239,14 @@ def button(b, down):
         elif down and b in (X, Y):
             envview.row = 0 if envview.row < 0 else -1      # X / Y: between the drum boxes and the settings
         return                                # (B plays nothing here; the face buttons play no other pad)
+    if b in FACE and not shift and page() == "sound" and not sampler_page() and slist.read() and slist.drums:
+        if down and b == A:
+            note(pad_note(slist.voice))       # the sound page of a drum instrument: A plays the picked drum, on any row
+        elif down and b in (X, Y):
+            slist.jump(1 if b == X else -1)
+        return                                # (B plays nothing)
     if down and b == A and not shift and page() == "sound" and slist.read() and slist.row < 0:
-        note(pad_note(slist.voice))           # the sound page's drum boxes: A plays the picked drum
+        note(pad_note(slist.voice))
         return
     if down and b in (X, Y) and not shift and page() == "sound" and slist.read():
         slist.jump(1 if b == X else -1)       # the sound page's list: X goes down a row, Y up (they play no pad there)
