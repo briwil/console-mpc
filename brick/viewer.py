@@ -15,8 +15,14 @@ def send(status, num, val):
 def press(cc):
     send(0xBF, cc, 127); send(0xBF, cc, 0)
 
-def turn(cc, up):
-    for _ in range(4):                       # Console takes 4 clicks as one step
+speed = [1, 0.0]                             # a d-pad held: how many steps each repeat makes (it grows the longer you hold), and when the hold began
+
+def faster():
+    """Steps per repeat of a held d-pad: 1 at first, one more every 0.8 s held (at most 8)."""
+    return min(8, 1 + int((time.time() - speed[1]) / 0.8)) if speed[1] else 1
+
+def turn(cc, up, n=1):
+    for _ in range(4 * n):                   # Console takes 4 clicks as one step
         send(0xBF, cc, 1 if up else 127)
 
 BUTTONS = {5: 3, 4: 51, 6: 86, 7: 50, 13: 85}       # A B X Y Start
@@ -356,6 +362,8 @@ def wheel(forward, times=1):
 def dpad(x, y, repeat=False):
     if quit_ask[0]:
         return
+    if not repeat:
+        speed[1] = time.time() if (x or y) else 0.0         # (a new press starts slow again)
     if x or y:
         log("dpad", x, y)
     if playing:                               # holding a face button: left / right gives it the next drum or note,
@@ -409,7 +417,8 @@ def dpad(x, y, repeat=False):
         elif sampler_page():
             env_move(x, y, repeat)
         else:
-            env.move(x, y)
+            for _ in range(faster() if repeat and y else 1):
+                env.move(x, y)
             if y:
                 preview["until"] = time.time() + 0.3
         return
@@ -449,7 +458,7 @@ def dpad(x, y, repeat=False):
         if x:                                                 # on to the next setting there is (blanks are skipped)
             cursor["knob"] = full[(full.index(cursor["knob"]) + x) % len(full)]
         if y:
-            turn(KNOB1 + cursor["knob"], y > 0)
+            turn(KNOB1 + cursor["knob"], y > 0, faster() if repeat else 1)
             preview["until"] = time.time() + 0.3
     elif where == "other":                    # the instrument picker (pictures side by side) and other menus
         if x or y:
@@ -513,7 +522,8 @@ def env_move(x, y, repeat):
     elif x:
         env.move(x, 0)
     elif y:
-        env.move(0, y)
+        for _ in range(faster() if repeat else 1):
+            env.move(0, y)
         preview["until"] = time.time() + 0.3
 
 
@@ -530,7 +540,7 @@ def sampler_move(x, y, repeat):
     if x:                                 # left / right: the next setting there is
         cursor["knob"] = full[(full.index(k) + x) % len(full)]
     elif y:                               # up / down changes the setting (X goes back to the boxes)
-        turn(KNOB1 + k, y > 0)
+        turn(KNOB1 + k, y > 0, faster() if repeat else 1)
         preview["until"] = time.time() + 0.3
 
 
