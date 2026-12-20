@@ -385,7 +385,7 @@ class Roll:
         first, last = off + 1, min(long, off + cols)
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, bar, int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
         for k, line in enumerate(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X + " + ("L / R: LENGTH, U / D: RATCHET" if synth else "UP / DOWN: RATCHET"),
-                                  "HOLD B + UP / DOWN: VELOCITY   HOLD B + LEFT / RIGHT: CHANCE   SELECT + B: UNDO",
+                                  "HOLD B + UP / DOWN: VELOCITY  HOLD B + L / R: CHANCE  SELECT + L3 / R3: UNDO / REDO",
                                   "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY")):
             _bitmap(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
 

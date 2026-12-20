@@ -456,6 +456,10 @@ def command(T, c):
         if seq.undo() is not None:
             e.seq_changed()
         return
+    if c["op"] == "redo":
+        if hasattr(seq, "redo") and seq.redo() is not None:
+            e.seq_changed()
+        return
     if c["op"] == "mute":                                # the mixer: the picked instrument
         i = int(c["slot"])
         if 0 <= i < len(e.slots) and e.slots[i]:

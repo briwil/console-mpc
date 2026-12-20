@@ -84,8 +84,9 @@ def log(*what):                              # the last session's presses, for f
 
 # Console's own keys (controller numbers) for the tape's buttons
 CUT, COPY, SPLICE, DROP, UNDO, LOOP, RECORD, PROJECT = 119, 60, 118, 52, 56, 58, 86, 50
+REDO = 104                                    # (Console's private key for redo: stepentry.py)
 Y, X, START = 7, 6, 13
-TAPE = {A: (SPLICE, LOOP), B: (COPY, UNDO), X: (CUT, LOOP), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
+TAPE = {A: (SPLICE, LOOP), B: (COPY, None), X: (CUT, LOOP), Y: (DROP, PROJECT), START: (85, RECORD)}    # (alone, with Select)
 quit_ask = [False, False]                       # the QUIT? popup is up, and A was pressed on it
 y_hold = [False, False]                         # Y held in the sample list, and whether it was used with up / down
 a_held = [False]                              # A held on the Sampler's settings
@@ -273,6 +274,14 @@ def button(b, down):
             return
         if b == Y:
             return
+    if shift and b in (l3[0], r3[0]):         # Select + L3: undo, Select + R3: redo (everywhere; plain L3 / R3 keep theirs)
+        if down:
+            undo = b == l3[0]
+            if roll.read() or auto.read():
+                ask("undo" if undo else "redo")       # the sequencer and automation: the pattern's own
+            else:
+                plain(UNDO if undo else REDO)         # anywhere else Console's own (the tape's, and so on)
+        return
     if b == r3[0]:                            # R3: the project menu, from anywhere
         if down:
             plain(PROJECT)
@@ -293,12 +302,11 @@ def button(b, down):
             return
     if down and b in TAPE and on_tape():
         cc = TAPE[b][1 if shift else 0]
+        if cc is None:
+            return                            # (Select + B was undo: that is Select + L3 now)
         hold = cc in (CUT, COPY)              # (these act when let go: hold one and press left / right to take more)
         held_keys[b] = cc if hold else None
         plain(cc, True if hold else None)
-        return
-    if down and b == B and shift and (roll.read() or auto.read()):
-        ask("undo")                           # Select + B: undo, as on the tape
         return
     if down and b == B and shift and not on_tape():
         return                                # (Console's own Shift + Back closes it: MENU does that here)

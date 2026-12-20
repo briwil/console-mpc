@@ -97,6 +97,7 @@ def _quick_undo():
     def snapshot(self):
         with self.lock:
             self.undo_stack.append((self.current, pickle.loads(pickle.dumps(self.pattern, -1))))
+            self._redo = []                                  # (a new edit ends the redo, as Console's own snapshot does)
             del self.undo_stack[:-seq.UNDO_STEPS]
 
     seq.Sequencer.snapshot = snapshot
