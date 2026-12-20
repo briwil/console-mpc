@@ -137,8 +137,12 @@ def button(b, down):
         return
     if down:
         log("button", b)
+        if b == B:
+            back_hold[0] = back_since[0] = time.time()
     elif b == A:
         a_held[0] = False
+    if b == B and not down:
+        back_hold[0] = 0.0                    # (B let go: a long press that has not come yet will not)
     if not down and b in held_keys:           # a tape button let go (wherever we are by now)
         cc = held_keys.pop(b)
         if cc:
@@ -320,14 +324,20 @@ def button(b, down):
         pass                                  # on a note: hold for velocity and chance
     elif b == B and not down and roll.hold_b:
         if roll.b_up():
-            back_press()                      # a plain press still goes back (twice, in a row)
+            if time.time() - back_since[0] >= BACK_LONG:
+                press(BUTTONS[B])             # held a while: back at once
+            else:
+                back_press()                  # a plain press still goes back (twice, in a row)
     elif down and b == B and page() in BACK_TWICE:
-        back_press()
+        back_press()                          # (a long press is seen by the loop below)
     elif down and b in BUTTONS:
         press(BUTTONS[b])
 
 BACK_TWICE = ("seq", "auto", "sound", "presets", "lfo", "punch", "mixer", "fx")      # the pages B leaves for the instruments: two presses
 back_last = [0.0]
+back_hold = [0.0]                         # when B went down on one of those pages, until it is let go or has gone back
+back_since = [0.0]                        # when B last went down
+BACK_LONG = 0.6                           # a B held this long (not used for anything else) goes back, as two presses do
 
 def back_press():
     """B goes back only when it is pressed twice within 0.6 s (one press was too easy to do by accident)."""
@@ -702,6 +712,12 @@ def main():
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held, repeat=True)
+        if back_hold[0] and time.time() > back_hold[0] + BACK_LONG:
+            held_on = back_hold[0]
+            back_hold[0] = 0.0
+            if page() in BACK_TWICE and not (roll.read() and roll.hold_b):
+                back_last[0] = 0.0
+                press(BUTTONS[B])             # B held: back (the same as two presses)
         if list_a and list_a[0] and time.time() > list_a[0] + 0.6:
             list_a[0] = 0
             ask("instmenu")                   # a long hold on A: change or remove the instrument
