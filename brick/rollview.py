@@ -673,7 +673,7 @@ def _font(px):
         from PIL import ImageFont
         here = os.path.dirname(os.path.abspath(__file__))
         home = os.environ.get("CONSOLE_HOME", "")
-        found = [os.environ.get("CONSOLE_FONT", ""), os.path.join(here, "..", "mpcui", "fonts", "Silkscreen-Regular.ttf")]
+        found = [os.environ.get("CONSOLE_FONT", ""), os.path.join(here, "Silkscreen-Regular.ttf"), os.path.join(here, "..", "mpcui", "fonts", "Silkscreen-Regular.ttf")]
         for root in (home, os.path.join(here, "..")):
             for d, _dirs, files in os.walk(root) if root else ():
                 if "Silkscreen-Regular.ttf" in files:

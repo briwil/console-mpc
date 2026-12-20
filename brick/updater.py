@@ -30,6 +30,12 @@ def main():
         rollview._words(screen, 0, 0, " ", (0, 0, 0))     # (its letters load now, before any update)
     except Exception as ex:               # noqa: BLE001 (updating is how a broken copy gets mended: never stop here)
         print("plain letters:", ex)
+        try:                              # (why, for whoever looks: next to the update log)
+            import traceback
+            with open(os.path.join(B, "updater-error.txt"), "w") as fh:
+                fh.write(traceback.format_exc())
+        except OSError:
+            pass
         big, small = pygame.font.Font(None, 96), pygame.font.Font(None, 48)
 
         def draw(title, line):
