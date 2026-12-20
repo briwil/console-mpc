@@ -248,7 +248,7 @@ class Roll:
 
     def draw(self, screen):
         if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48, 34)]
+            self.fonts = [Silk(s) for s in (28, 30, 72, 22, 48, 34)]
         synth = self.s["kind"] == "synth"
         ROWS_, COLS_, TOP_, PITCH_, CELL_ = SMALL if synth else (ROWS, COLS, TOP, PITCH, CELL)
         TOP_ += BARH                                  # (Console's strip of words, INSTR SONG MIX TAPE ..., is along the top)
@@ -334,7 +334,7 @@ class Roll:
                         if step in on and n[2]:                      # the chance, small and black, only when it isn't 100%
                             if low:                                  # (zoomed out: a smaller font, to fit the half-height box)
                                 if getattr(self, "micro", None) is None:
-                                    self.micro = pygame.font.Font(None, 19)
+                                    self.micro = Silk(19)
                                 font = self.micro
                             else:
                                 font = tiny if synth else small
@@ -499,7 +499,7 @@ class Auto:
 
     def draw(self, screen):
         if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 56, 36)]
+            self.fonts = [Silk(s) for s in (28, 30, 56, 36)]
         small, name, big, mid = self.fonts
         s, rows = self.s, self.s["rows"]
         screen.fill((0, 0, 0))
@@ -674,7 +674,7 @@ def cw(screen, x, top, text, colour, px=8, k=2.0, track=0, draw=True):
     if f is None:                                      # (no font to be found: the plain letters)
         size = max(1, round(px * k / 16))
         if draw:
-            _words(screen, x, top, text, colour, size)
+            _bitmap(screen, x, top, text, colour, size)
         return len(text) * 6 * size
     w = int(sum(f.getlength(c) + track for c in text) - track + 0.5) if text else 0
     if not draw or not text:
@@ -1334,7 +1334,7 @@ class Inputs:
 
     def draw(self, screen):
         if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (26, 34)]
+            self.fonts = [Silk(s) for s in (26, 34)]
         small, font = self.fonts
         screen.fill((0, 0, 0))
         draw_top_bar(screen)
@@ -1479,8 +1479,8 @@ def marked(img):
     return all((img.get_at((x, 0))[0] > 100) == bool(b) for x, b in enumerate(_MARK))
 
 
-def _words(screen, x, y, words, colour, s=4):
-    """The Move's 5 x 7 letters, s pixels to the dot."""
+def _bitmap(screen, x, y, words, colour, s=4):
+    """The Move's 5 x 7 letters, s pixels to the dot (only where Console's own font can't be found)."""
     if not _letters:
         sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "move"))
         from screen import FONT
@@ -1492,13 +1492,33 @@ def _words(screen, x, y, words, colour, s=4):
                     screen.fill(colour, (x + (k * 6 + col) * s, y + row * s, s, s))
 
 
+def _words(screen, x, y, words, colour, s=4):
+    """Text in Console's own font, s pixels to the dot, from the same top-left as the Move's old letters."""
+    cw(screen, x, y + s, words, colour, 8, s)
+
+
+class Silk:
+    """Console's font, handed out like a pygame font of that size (.render): what the old default-font pages ask for."""
+    def __init__(self, size):
+        self.k = max(1, round(size / 13.3))
+
+    def render(self, text, _aa, colour):
+        text = str(text)
+        width = cw(None, 0, 0, text, 0, 8, self.k, draw=False)
+        f = _font(8)
+        cap = (f.cap_h if f else 7) * self.k
+        img = pygame.Surface((max(1, width + 2), cap + 2), pygame.SRCALPHA)
+        cw(img, 0, 0, text, colour, 8, self.k)
+        return img
+
+
 MENU_WHITE = (235, 235, 235)                 # the menu's look, for everything drawn here that is a menu
 
 
 def _title_bar(screen, title, right=""):
     screen.fill(MENU_WHITE, (0, 0, 1024, 48))
     _words(screen, 12, 10, str(title)[:40 - len(right)], (0, 0, 0))
-    _words(screen, 1016 - len(right) * 24, 10, right, (0, 0, 0))
+    _words(screen, 1016 - cw(screen, 0, 0, right, 0, 8, 4, draw=False), 10, right, (0, 0, 0))
 
 
 def draw_list(screen):
@@ -1527,9 +1547,10 @@ def draw_list(screen):
             screen.fill(white, (0, y, 1024, 44))
         _words(screen, 12, y + 8, str(words)[:41 - len(value)], ink)
         if value:
-            x = 1012 - len(value) * 24
+            vw = cw(screen, 0, 0, value, 0, 8, 4, draw=False)
+            x = 1012 - vw
             if on and d["boxed"]:
-                screen.fill(white, (x - 8, y, len(value) * 24 + 12, 44))
+                screen.fill(white, (x - 8, y, vw + 12, 44))
                 ink = black
             _words(screen, x, y + 8, value, ink)
         y += pitch
