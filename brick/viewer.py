@@ -719,6 +719,23 @@ def main():
     screen = pygame.display.set_mode((1024, 768), pygame.FULLSCREEN)
     pads = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
     pygame.font.init()
+    began = time.time()
+    try:                                      # until Console's first page is up: CONSOLE IS STARTING (the same words as on the Sample)
+        screen.fill((0, 0, 0))
+        words = "CONSOLE IS STARTING"
+        wide = rollview.cw(screen, 0, 0, words, 0, 8, 5, draw=False)
+        rollview.cw(screen, (1024 - wide) // 2, 372, words, (235, 235, 235), 8, 5)
+        pygame.display.flip()
+    except Exception as ex:                   # noqa: BLE001 (a missing font must not stop the viewer)
+        log("start screen:", ex)
+    real_flip = pygame.display.flip
+
+    def first_flip():                         # (how long Console took: in the log, for whoever looks)
+        pygame.display.flip = real_flip
+        log("first page %.1f s after the viewer began" % (time.time() - began))
+        real_flip()
+
+    pygame.display.flip = first_flip
     end = time.time() + float(os.environ.get("BRICK_SECONDS", "1e9"))
     app = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     for button_, which in ((r3, "r3"), (l3, "l3")):
