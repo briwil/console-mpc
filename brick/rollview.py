@@ -301,7 +301,7 @@ class Roll:
                     pygame.draw.rect(screen, WHITE if step == r["at"] else (150, 150, 150), box, 2, border_radius=rad)
                     n = on.get(step) or tails.get(step)
                     if n:                           # an outline, filled from the bottom as far as the velocity
-                        colour = WHITE if step in on else (190, 190, 190)
+                        colour = ((125, 125, 125) if step in on else (85, 85, 85)) if low else WHITE if step in on else (190, 190, 190)   # (zoomed out: darker grey, so it is not all white)
                         high = max(4 if low else 8, round(CH * (n[1] or 127) / 127))
                         screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
                         pygame.draw.rect(screen, colour, box, border_radius=rad)
