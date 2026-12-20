@@ -295,7 +295,7 @@ def button(b, down):
         else:
             auto.hold = None
     elif b == X and down and auto.read():
-        auto.next(-1 if shift else 1)         # X: the next setting; Select + X: the one before
+        pass                                  # (the settings are picked from the name box)
     elif b == B and down and auto.read() and auto.back():
         pass                                  # (the list of settings closes)
     elif b == X and (roll.hold_x or (down and roll.read())):

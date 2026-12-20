@@ -142,7 +142,7 @@ def auto_state(T):
                        if v is not None and i not in ln.steps}
             rows.append({"id": p, "name": name(p), "len": ln.length, "steps": steps, "between": between, "at": at})
         drum = 0 if synth else max(0, min(len(mine) - 1, T.seqp.lane))
-        choices = [[p, name(p, drum)] for p in mine[drum] if p not in lanes]
+        choices = [[p, name(p, drum), p in lanes] for p in mine[drum]]       # (every setting of the drum: one already automated is taken up)
     return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued,
             "drum": "" if synth else (names[drum] if drum < len(names) else ""), "rows": rows, "choices": choices}
 
