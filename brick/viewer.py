@@ -196,6 +196,14 @@ def button(b, down):
             elif b in NAV and NAV[b] <= 2:
                 deck.send("seek", d=-15 if NAV[b] == 1 else 15)
         return
+    if b == Y and on_tape() and not shift and not files.read():
+        if down:                              # the tape: Y held + up / down zooms; Y pressed and let go alone drops, as before
+            y_hold[0], y_hold[1] = True, False
+        elif y_hold[0]:
+            y_hold[0] = False
+            if not y_hold[1]:
+                plain(DROP)
+        return
     if not down and b == Y and y_hold[0]:
         y_hold[0] = False
         if not y_hold[1] and files.read():
@@ -419,6 +427,11 @@ def wheel(forward, times=1):
 
 def dpad(x, y, repeat=False):
     if quit_ask[0]:
+        return
+    if y_hold[0] and on_tape() and not files.read():        # the tape, Y held: up zooms in, down zooms out (Console's knob 9)
+        if y and not repeat:
+            y_hold[1] = True
+            turn(KNOB1 + 8, y > 0)
         return
     if not repeat:
         speed[1] = time.time() if (x or y) else 0.0         # (a new press starts slow again)
