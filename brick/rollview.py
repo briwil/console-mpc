@@ -1421,17 +1421,18 @@ class Song:
             self.hold = True
 
     def draw(self, screen):
-        if self.fonts is None:
-            self.fonts = [pygame.font.Font(None, s) for s in (32, 40, 64)]
-        small, mid, big = self.fonts
+        small, mid, big = (8, 2), (8, 3), (16, 3)                      # (Console's own font: size, scale)
         s = self.s
         rows, names = s["rows"], s["names"] + ["TIMES"]
         screen.fill((0, 0, 0))
         draw_top_bar(screen)
 
         def text(font, words, colour, centre):
-            img = font.render(words, True, colour)
-            screen.blit(img, img.get_rect(center=centre))
+            px, k = font
+            f = _font(px)
+            width = cw(screen, 0, 0, words, 0, px, k, draw=False)
+            cap = (f.cap_h if f else 7) * k
+            cw(screen, int(centre[0] - width / 2), int(centre[1] - cap / 2), words, colour, px, k)
 
         def cell(rect, colour, words, font, ink, here, radius=12):
             pygame.draw.rect(screen, colour, rect, border_radius=radius)
