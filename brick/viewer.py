@@ -277,9 +277,9 @@ def button(b, down):
             ask("picker")                     # on a box, or Select + A: the sample picker
             return
         if not shift:
-            if b == B and sampler_page():         # (on the Sampler B plays what Y plays; B's release ends it)
-                play(Y)
-                playing[B] = playing.pop(Y)
+            if b in (B, Y) and sampler_page():    # (on the Sampler B and Y play the picked drum; the release ends it)
+                playing[b] = pad_note(int(instrument().get("voice") or 0) % 16)
+                send(0x9F, playing[b], 100)
             else:
                 play(b)
             return
