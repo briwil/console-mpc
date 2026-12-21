@@ -101,18 +101,31 @@ class Namer:
 class Deck:
     active = False
     namer = None
+    radio = None
+    want = False
+    window = WINDOW
 
     def __init__(self):
         self.lock = threading.Lock()
 
     # ------------------------------------------------------------ opening and leaving
-    def open(self, T, d, param, idx, path, orig, voice=None, which=0):
+    def open(self, T, d, param, idx, path, orig, voice=None, which=0, radio=None):
         """voice None: MrSample (idx: the song's place in its list). A number: that drum of the Sampler, which can't
         play a FLAC itself: it hears 12 s windows cut to a WAV (idx: the sample number the drum had)."""
         _art[0] += 1
         art = "/tmp/console-deck-art-%d" % _art[0]
-        meta = info(path, art)
-        if meta is None or meta["seconds"] <= 0:
+        self.radio, self.want = radio, False              # (radio: a station being recorded, in place of a FLAC)
+        self.window = WINDOW
+        if radio is not None:
+            import radio as radiomod
+            self.window = radiomod.WINDOW
+            st = radio.station
+            meta = {"rate": radiomod.RATE, "channels": 2, "bits": 16, "seconds": 0.0, "title": st["name"], "artist": st.get("where", ""),
+                    "album": "", "art": "", "info": " ".join(x for x in (st.get("codec", ""), "%dK" % st["bitrate"] if st.get("bitrate") else "") if x)}
+            path = st["url"]
+        else:
+            meta = info(path, art)
+        if meta is None or (radio is None and meta["seconds"] <= 0):
             T.say("CAN'T READ THIS FLAC", 3)
             if voice is None:
                 d.set_param(param, idx)
@@ -122,6 +135,7 @@ class Deck:
         self.orig_path = d.files[orig - 1] if 0 < orig <= len(d.files) else ""
         self.dur = meta["seconds"]
         self.base, self.t0, self.retrigger = 0.0, None, None
+        self.want = radio is not None                     # (a station plays as soon as a window of it is recorded)
         self.mark_in = self.mark_out = None
         self.msg, self.msg_until = "", 0.0
         self.last_slice = None
@@ -159,7 +173,10 @@ class Deck:
             return
         self.active = False
         self.namer = None
+        self.want = False
         self._stop()
+        if self.radio is not None:
+            self.radio.stop()
         target = self.last_slice or self.orig_path
         if self.voice is not None:
             import sampler
@@ -200,17 +217,26 @@ class Deck:
             self.d.note_on(NOTE, 100)
             return
         d = self.d
-        end = min(self.dur, self.base + WINDOW)
+        end = min(self.dur, self.base + self.window)
+        if self.radio is not None and end - self.base < self.window - 0.01 and not self.radio.done:
+            return False                                   # (not recorded yet: tick tries again)
         self.win ^= 1
         d.files[-1] = WIN[self.win]
-        if lib().fs_slice(self.path.encode(), WIN[self.win].encode(), self.base, end):
+        if not self._cut(WIN[self.win], self.base, end):
             self._say("COULDN'T PLAY IT")
-            return
+            return False
         n = len(d.files)
         d._cache.pop(n, None)
         d.set_param(self.param, n)
         self.T.engine.hit(self.voice, 110)
         self.win_end = end
+        return True
+
+    def _cut(self, out, a, b):
+        """The piece a to b of the song (or the station) as a WAV file: True when it is written."""
+        if self.radio is not None:
+            return self.radio.slice(out, a, b)
+        return not lib().fs_slice(self.path.encode(), out.encode(), a, b)
 
     def _hush(self):
         """Stops the sound: the drum gets its real sample back (loading cuts the window off)."""
@@ -225,7 +251,11 @@ class Deck:
         d.set_param(self.param, d.files.index(path) + 1 if path in d.files else 0)
 
     def _start(self):
-        self._sound()
+        if self._sound() is False:
+            self.t0 = None
+            self.want = self.radio is not None and not self.radio.done
+            return
+        self.want = False
         self.t0 = time.monotonic()
         self.retrigger = None
 
@@ -239,7 +269,8 @@ class Deck:
             self.d.all_off()
 
     def play_pause(self):
-        if self.playing:
+        if self.playing or self.want:
+            self.want = False
             self._stop()
         else:
             if self.base >= self.dur - 0.2:
@@ -256,6 +287,29 @@ class Deck:
 
     def tick(self):
         if not self.active:
+            return
+        if self.radio is not None:
+            self.dur = max(0.1, self.radio.seconds())
+            if self.radio.done and self.radio.failed:
+                self._say("THE STATION WON'T PLAY", 4.0)
+                self.leave()
+                return
+            if self.want and not self.playing and (self.dur >= self.base + self.window or self.radio.done):
+                self._start()
+                return
+            if self.playing and self.voice is not None and self.pos() >= self.win_end - 0.03:
+                self.base = self.win_end                  # (the next window, when it is recorded)
+                if self.dur >= self.base + self.window or (self.radio.done and self.dur > self.base + 0.1):
+                    self._start()
+                elif self.radio.done:
+                    self._stop()
+                    self.base = self.dur
+                else:
+                    self.t0 = None
+                    self.want = True
+                return
+            if self.retrigger is not None and time.monotonic() >= self.retrigger:
+                self._start()
             return
         if self.retrigger is not None and time.monotonic() >= self.retrigger:
             self._start()
@@ -301,13 +355,15 @@ class Deck:
         a, b = self.cut
         name = safe(text) + ".wav"
         folder = out_dir()
+        if self.radio is not None:
+            folder = os.path.join(os.path.dirname(folder), "From radio")
         os.makedirs(folder, exist_ok=True)
         k = 2
         while os.path.exists(os.path.join(folder, name)):          # (never over a piece that is there)
             name = "%s %d.wav" % (safe(text), k)
             k += 1
         out = os.path.join(folder, name)
-        if lib().fs_slice(self.path.encode(), out.encode(), a, b):
+        if not self._cut(out, a, b):
             self._say("COULDN'T SAVE IT")
             return
         import sampler
@@ -354,9 +410,10 @@ class Deck:
         m = self.meta
         return {"title": m["title"] or os.path.splitext(os.path.basename(self.path))[0], "artist": m["artist"], "album": m["album"],
                 "art": m["art"], "dur": round(self.dur, 1), "pos": round(self.pos() * 4) / 4.0 if self.playing else round(self.pos(), 2),
-                "playing": self.playing, "in": self.mark_in, "out": self.mark_out,
+                "playing": self.playing or self.want, "in": self.mark_in, "out": self.mark_out,
+                "kind": "radio" if self.radio is not None else "song",
                 "msg": self.msg if time.monotonic() < self.msg_until else "",
-                "info": "FLAC %.1f KHZ %d BIT" % (m["rate"] / 1000.0, m["bits"])}
+                "info": m["info"] if "info" in m else "FLAC %.1f KHZ %d BIT" % (m["rate"] / 1000.0, m["bits"])}
 
     def press(self, c):
         do = c.get("do")
@@ -412,18 +469,22 @@ def install_cls(cls):
     def brick_which_list(self):
         which_list(self)
         if not self.single and self.entries:
-            self.entries.insert(len(self.entries) - 1, ("FROM SONG  > SAMPLE %d" % (getattr(self, "song_for", 0) + 1), "song", None))
+            n = getattr(self, "song_for", 0) + 1
+            self.entries[-1:-1] = [("FROM SONG  > SAMPLE %d" % n, "song", None), ("FROM RADIO > SAMPLE %d" % n, "radio", None)]
     cls._which_list = brick_which_list
 
     def brick_turn(self, delta):
         turn(self, delta)
         if self.stage == "which" and self.entries and self.entries[self.pick][1] == "which":
             self.song_for = self.entries[self.pick][2]     # (FROM SONG fills the sample you were last on)
-            if len(self.entries) > 1 and self.entries[-2][1] == "song":
-                self.entries[-2] = ("FROM SONG  > SAMPLE %d" % (self.song_for + 1), "song", None)
+            for k, (_l, kind, _v) in enumerate(self.entries):
+                if kind in ("song", "radio"):
+                    self.entries[k] = (("FROM SONG  > SAMPLE %d" if kind == "song" else "FROM RADIO > SAMPLE %d") % (self.song_for + 1), kind, None)
     cls.turn = brick_turn
 
     def brick_title(self):
+        if self.stage == "radio":
+            return ("D%d S%d RADIO %s" % (self.voice + 1, getattr(self, "song_for", 0) + 1, getattr(self, "rtitle", "")))[:27]
         if getattr(self, "songs", False):
             rel = os.path.relpath(self.folder, self.root) if self.folder != self.root else os.path.basename(self.root)
             return ("D%d S%d SONG %s" % (self.voice + 1, getattr(self, "song_for", 0) + 1, rel.upper()))[:27]
@@ -445,7 +506,89 @@ def install_cls(cls):
         close(self, keep)
     cls.close = brick_close
 
+    def radio_show(self, entries, title, pick=0):
+        self.entries, self.rtitle, self.pick = entries, title, pick
+
+    def radio_load(self, what, arg, title):
+        """A station list (or genres, or countries) fetched in the background: a row of dots shows meanwhile."""
+        import radio
+        self._rtoken = getattr(self, "_rtoken", 0) + 1
+        token = self._rtoken
+        self.rstack.append((list(self.entries), self.pick, getattr(self, "rtitle", "")))
+        radio_show(self, [("...", "rwait", None)], title)
+
+        def work():
+            try:
+                if what == "genres":
+                    got = radio.genres()
+                    rows = [(n.upper(), "rtag", n) for n, _c in got or ()]
+                elif what == "countries":
+                    got = radio.countries()
+                    rows = [(n.upper(), "rcountry", code) for n, code, _c in got or ()]
+                else:
+                    got = radio.stations(**arg)
+                    rows = [(x["name"].upper()[:30], "rstation", x) for x in got or ()]
+            except Exception as ex:                       # noqa: BLE001
+                print("radio:", type(ex).__name__, ex, flush=True)
+                got, rows = None, []
+            if token != self._rtoken or self.stage != "radio":
+                return                                    # (backed out while it loaded)
+            if got is None:
+                self.T.say("NO INTERNET", 3)
+                rows = [("NO INTERNET", "rwait", None)]
+            elif not rows:
+                rows = [("NOTHING FOUND", "rwait", None)]
+            radio_show(self, rows, title)
+        threading.Thread(target=work, daemon=True).start()
+    cls._radio_load = radio_load
+
+    def radio_open(self):
+        """FROM RADIO: the top of the radio lists."""
+        import sampler
+        self._norm = (self._files, self._tree, self.root, self.folder)
+        self.stage, self.rstack, self._rtoken = "radio", [], getattr(self, "_rtoken", 0) + 1
+        self.which = getattr(self, "song_for", 0)
+        self.param = sampler.sample_param(self.voice, self.which)
+        self.orig = self.drums.get_param(self.param)
+        radio_show(self, [("TOP STATIONS", "rtop", None), ("GENRES", "rgenres", None), ("COUNTRIES", "rcountries", None)], "")
+
+    def radio_push(self):
+        kind, val = self.entries[self.pick][1], self.entries[self.pick][2]
+        label = self.entries[self.pick][0]
+        if kind == "rtop":
+            radio_load(self, "stations", {}, "TOP")
+        elif kind == "rgenres":
+            radio_load(self, "genres", None, "GENRES")
+        elif kind == "rcountries":
+            radio_load(self, "countries", None, "COUNTRIES")
+        elif kind == "rtag":
+            radio_load(self, "stations", {"tag": val}, label)
+        elif kind == "rcountry":
+            radio_load(self, "stations", {"country": val}, label)
+        elif kind == "rstation":
+            import radio
+            voice, which, orig, drums = self.voice, self.which, self.orig, self.drums
+            st = dict(val, where=self.rtitle)
+            self._rtoken += 1
+            self._cancel()
+            self.stage = "which"
+            self.active = False
+            DECK.open(self.T, drums, self.param, 0, st["url"], orig, voice, which, radio=radio.Recorder(st))
+
+    def radio_back(self):
+        self._rtoken = getattr(self, "_rtoken", 0) + 1
+        if self.rstack:
+            entries, pick, title = self.rstack.pop()
+            radio_show(self, entries, title, pick)
+            return
+        self.stage = "which"                               # (the top of the radio: back to SAMPLE 1 / 2 ...)
+        self._which_list()
+        self.pick = next((k for k, (_l, kind, v) in enumerate(self.entries) if kind == "radio"), 0)
+
     def brick_back(self):
+        if self.stage == "radio":
+            radio_back(self)
+            return
         if getattr(self, "songs", False) and self.stage == "files" and self.folder == self.root:
             leave_songs(self)                              # (the top of the songs: back to SAMPLE 1 / 2 ...)
             self.stage = "which"
@@ -457,6 +600,13 @@ def install_cls(cls):
 
     def brick_push(self):
         try:
+            if self.stage == "radio":
+                if self.entries:
+                    radio_push(self)
+                return
+            if self.stage == "which" and self.entries and self.entries[self.pick][1] == "radio":
+                radio_open(self)
+                return
             if self.stage == "which" and self.entries and self.entries[self.pick][1] == "song":
                 found = flacs()
                 if not found:

@@ -1664,13 +1664,13 @@ class Deck:
         s = self.s
         white, black, grey = MENU_WHITE, (0, 0, 0), (120, 120, 120)
         screen.fill(black)
-        _title_bar(screen, "SONG", "PLAYING" if s["playing"] else "PAUSED")
+        _title_bar(screen, "RADIO" if s.get("kind") == "radio" else "SONG", "PLAYING" if s["playing"] else "PAUSED")
         cover = self._cover(s["art"])
         if cover:
             screen.blit(cover, (24, 72))
         else:
             pygame.draw.rect(screen, grey, (24, 72, 400, 400), 3)
-            _words(screen, 24 + 200 - 6 * 9, 72 + 190, "NO ART", grey, 3)
+            _words(screen, 24 + 200 - 6 * 9, 72 + 190, "RADIO" if s.get("kind") == "radio" else "NO ART", grey, 3)
         x = 456
         _words(screen, x, 80, str(s["title"]).upper()[:31], white, 3)
         _words(screen, x, 140, str(s["artist"]).upper()[:44], white, 2)
