@@ -30,6 +30,38 @@ for f in $(find $B/mpc -name tapepage.py 2>/dev/null); do cp $T/tapepage.py.new 
 echo "copying the last files"
 cp $T/jack_brick.so $B/brick/libjack_brick.so
 cp $T/libflacslice.so $B/brick/libflacslice.so
+# (the menu's pictures for Console and Radio: the Ports list shows them as it does Doom's)
+echo "getting the menu pictures"
+P=/userdata/roms/ports
+for n in console radio; do
+  mkdir -p $P/$n
+  curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 $RAW/thumbs/$n.png -o $T/$n.png && cp $T/$n.png $P/$n/cover.png || true
+done
+if [ -f $P/gamelist.xml ]; then
+  python3 - "$P/gamelist.xml" <<'PYEOF' || true
+import sys
+from xml.etree import ElementTree as ET
+path = sys.argv[1]
+tree = ET.parse(path)
+root = tree.getroot()
+for sh, name, folder, desc in (("./Console.sh", "Console", "console", "A DIY music instrument OS: drums, synths, a sequencer, a tape and effects."),
+                               ("./Radio.sh", "Radio", "radio", "Internet radio: browse stations by genre and country, and play them live.")):
+    game = next((g for g in root.findall("game") if (g.findtext("path") or "") == sh), None)
+    if game is None:
+        game = ET.SubElement(root, "game")
+        ET.SubElement(game, "path").text = sh
+    for tag, text in (("name", name), ("desc", desc), ("image", "./%s/cover.png" % folder)):
+        el = game.find(tag)
+        if el is None:
+            el = ET.SubElement(game, tag)
+        el.text = text
+try:
+    ET.indent(tree, space="\t")
+except AttributeError:
+    pass
+tree.write(path, encoding="utf-8", xml_declaration=True)
+PYEOF
+fi
 if [ -d /userdata/roms/ports ]; then
   printf '#!/bin/sh\nBRICK_FROM_MENU=1 sh %s/brick/run.sh\n' $B > /userdata/roms/ports/Console.sh
   printf '#!/bin/sh\nXDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run} python3 %s/brick/updater.py\n' $B > "/userdata/roms/ports/Update Console.sh"
