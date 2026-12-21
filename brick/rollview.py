@@ -1568,6 +1568,19 @@ def draw_list(screen):
         return
     white, black = MENU_WHITE, (0, 0, 0)
     screen.fill(black)
+    if d.get("ask"):                                          # an "are you sure?": the facts big, the small print grey, the buttons at the bottom
+        _title_bar(screen, d["title"])
+        y = 80
+        for line in d["big"]:
+            _words(screen, 12, y, str(line)[:21], white, 7)
+            y += 80
+        y += 20
+        for line in d["small"]:
+            _words(screen, 12, y, str(line)[:41], (150, 150, 150), 4)
+            y += 48
+        _words(screen, 12, 640, d["yes"][:41], white, 3)
+        _words(screen, 12, 690, d["no"][:41], (150, 150, 150), 3)
+        return
     _title_bar(screen, d["title"], str(d["right"])[:18])
     rows, pick, pitch = d["rows"], d["pick"], 48
     fit = 13

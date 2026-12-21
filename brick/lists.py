@@ -24,6 +24,18 @@ def say(f, title, rows, pick, right="", foot="", boxed=False):
     f.px[0, :len(MARK)] = MARK
 
 
+def ask(f, title, big, small, yes, no):
+    """An "are you sure?": a title, the facts in big letters, the small print, and what each button does (its own name)."""
+    text = json.dumps({"ask": 1, "title": title, "big": big, "small": small, "yes": yes, "no": no})
+    if text != _said[0]:
+        _said[0] = text
+        with open(LIST + ".new", "w") as fh:
+            fh.write(text)
+        os.replace(LIST + ".new", LIST)
+    f.clear()
+    f.px[0, :len(MARK)] = MARK
+
+
 def _wait(name, what):
     while not hasattr(sys.modules.get(name), what):
         time.sleep(0.01)
@@ -139,11 +151,13 @@ def _pages(menu, kitmenu, pages):
         say(f, "LOAD PRESET", [[str(n), "", False] for n in k.kits], k.pick, right=str(len(k.kits)),
             foot=str(getattr(k, "msg", "") or "") or "A: LOAD IT   B: CANCEL")
 
-    asks = pages.delete_page
-
     def project_files(f, m):
-        if m.confirm and m.confirm[0] in ("open", "delete"):              # "are you sure?": as it was
-            return asks(f, m)
+        if m.confirm and m.confirm[0] == "open":                          # opening another song over an unsaved one
+            return ask(f, "OPEN PROJECT", ["THIS SONG ISN'T SAVED", ("OPEN " + str(m.confirm[1]).upper())[:21]],
+                       ["THE UNSAVED SONG IS LOST"], "START: OPEN IT ANYWAY", "B: NO, SAVE MINE FIRST")
+        if m.confirm and m.confirm[0] == "delete":
+            return ask(f, "DELETE PROJECT", ["ARE YOU SURE?", str(m.confirm[1]).upper()[:21]],
+                       ["IT IS GONE FOR GOOD"], "START: YES, DELETE IT", "B: NO, KEEP IT")
         renaming, deleting = getattr(m, "rename_pick", False), getattr(m, "deleting", False)
         rows = [[s, "OPEN" if m.engine and s == m.engine.song else "", False] for s in m.songs]
         say(f, "RENAME WHICH PROJECT?" if renaming else "DELETE WHICH PROJECT?" if deleting else "OPEN PROJECT",
@@ -172,6 +186,23 @@ def _pages(menu, kitmenu, pages):
         say(f, ("SHOW OR HIDE" if ip.mode == "edit" else "SLOT %d" % (ip.row + 1)), rows, ip.pick,
             foot="A: TICK / UNTICK   B: BACK" if ip.mode == "edit" else "A: CHOOSE   B: CANCEL")
 
+    def confirm(f, k):                               # clear pattern / clear locks / paste
+        import notes as notes_mod
+        synth = isinstance(k.seq, notes_mod.NoteSequencer)
+        n = k.seq.current + 1
+        if k.mode == "clear_all":
+            on = k.on_count()
+            ask(f, "CLEAR PATTERN %d?" % n, ["%d %s ON" % (on, ("NOTE" if on == 1 else "NOTES") if synth else ("STEP" if on == 1 else "STEPS"))],
+                ["STEPS, LOCKS, LENGTHS, RATES", "ALL BACK TO A NEW PATTERN"], "START: YES", "B: NO, KEEP IT")
+        elif k.mode == "clear":
+            locks, steps = k.lock_count()
+            ask(f, "CLEAR LOCKS?  PATTERN %d" % n, ["%d LOCK%s" % (locks, "" if locks == 1 else "S")],
+                ["ON %d %s" % (steps, "NOTES" if synth else "STEPS"), "NOTES STAY, SETTINGS RESET"], "START: YES", "B: NO, KEEP IT")
+        else:
+            ask(f, "PASTE PATTERN %d?" % (k.pattern_clip[1] + 1), ["ONTO PATTERN %d" % n],
+                ["IT HAS NOTES OR STEPS:", "PASTING REPLACES THEM"], "START: YES", "B: NO, KEEP IT")
+
+    pages.confirm_page = confirm
     pages.inst_page = instrument_popup
     pages.menu_list_page, pages.kit_list, pages.preset_list = project_list, instrument_list, preset_list
     pages.delete_page, pages.settings_page, pages.sample_page = project_files, settings, samples
