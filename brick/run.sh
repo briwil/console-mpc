@@ -18,15 +18,19 @@ governor() { for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do 
 governor performance
 APP=""
 done_() {
+  T0=$(date +%s)
   if [ -n "$APP" ]; then
     kill $APP 2>/dev/null                      # asks Console to save and quit
     i=0; while kill -0 $APP 2>/dev/null && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
+    T1=$(date +%s)
     kill -9 $APP 2>/dev/null
   fi
   speaker
   [ -z "$WAS" ] || governor "$WAS"
   sync
   [ -n "$BRICK_FROM_MENU" ] || killall -CONT emulationstation
+  # how long the quit took, in seconds: Console to save and stop, then the rest (for whoever looks)
+  echo "console stopped after $((${T1:-$T0} - T0)) s, all done after $(($(date +%s) - T0)) s" > $B/quit-time.txt 2>/dev/null
 }
 trap done_ EXIT
 trap 'exit 0' INT TERM HUP
