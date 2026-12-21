@@ -25,6 +25,7 @@ done_() {
     T1=$(date +%s)
     kill -9 $APP 2>/dev/null
   fi
+  [ -z "$RADIOD" ] || kill $RADIOD 2>/dev/null
   speaker
   [ -z "$WAS" ] || governor "$WAS"
   sync
@@ -34,6 +35,8 @@ done_() {
 }
 trap done_ EXIT
 trap 'exit 0' INT TERM HUP
+python3 $B/brick/radiod.py > /tmp/console-radiod.log 2>&1 &         # (the radio's helper: Console can't start programs itself)
+RADIOD=$!
 PYTHONPATH=/userdata/console-libs python3 $B/brick/start.py > $B/app.log 2>&1 &
 APP=$!
 (while kill -0 $APP 2>/dev/null; do speaker; sleep 2; done) &   # and keep it on: something switches it off again

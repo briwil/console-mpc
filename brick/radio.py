@@ -2,8 +2,7 @@
 directory of stations, no key), and a tuned station is recorded by ffmpeg into memory (the last RECORD seconds at most).
 The song screen (songs.py) plays that recording in short windows and cuts the piece you mark, as it does for a FLAC."""
 import json
-import subprocess
-import threading
+import os
 import time
 import wave
 
@@ -16,32 +15,47 @@ FOLDER = "From radio"
 TOP = 40                                         # how many genres, countries and stations a list holds
 
 
+CMD, OUT = "/tmp/console-radio-cmd.json", "/tmp/console-radio-out.json"
+RAW, STATE = "/tmp/console-radio.raw", "/tmp/console-radio.state"
+_n = [0]
+
+
 def _why(text):
     """Why a request failed, kept in radio-error.txt next to Console's files (for whoever looks)."""
     try:
-        import os
         with open(os.path.join(os.environ.get("CONSOLE_HOME", "/tmp"), "radio-error.txt"), "a") as fh:
             fh.write(text + "\n")
     except OSError:
         pass
 
 
+def _send(**cmd):
+    """One request to the helper (radiod.py, started by run.sh: Console can't start programs itself): its number."""
+    _n[0] += 1
+    cmd["id"] = "%d-%d" % (os.getpid(), _n[0])
+    with open(CMD + ".tmp", "w") as fh:
+        json.dump(cmd, fh)
+    os.replace(CMD + ".tmp", CMD)
+    return cmd["id"]
+
+
 def _get(path):
-    """The JSON the directory gives for path, or None (no network)."""
-    for s in SERVERS:
-        url = "https://%s.api.radio-browser.info/json/%s" % (s, path)
+    """The JSON the directory gives for path, or None (no network, or no helper)."""
+    want = _send(op="get", path=path)
+    until = time.time() + 40
+    while time.time() < until:
         try:
-            r = subprocess.run(["curl", "-s", "-S", "-f", "-m", "12", "-A", "Console/1.0", url],
-                               capture_output=True, timeout=20)
-            if r.returncode:
-                _why("%s: curl exit %d: %s" % (s, r.returncode, r.stderr.decode("utf-8", "replace").strip()[:200]))
-                continue
-            data = json.loads(r.stdout.decode("utf-8", "replace"))
-            if isinstance(data, list):
-                return data
-            _why("%s: not a list" % s)
-        except (OSError, ValueError, subprocess.SubprocessError) as ex:
-            _why("%s: %s %s" % (s, type(ex).__name__, ex))
+            with open(OUT) as fh:
+                r = json.load(fh)
+            if r.get("id") == want:
+                if r.get("ok"):
+                    return r["data"]
+                _why(str(r.get("error", "")))
+                return None
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.1)
+    _why("no answer from the radio helper (radiod.py): is it running?")
     return None
 
 
@@ -89,54 +103,53 @@ def stations(tag=None, country=None):
 
 
 class Recorder:
-    """A station recorded as it plays: 16 bit stereo, 44.1 kHz, kept in memory."""
+    """A station recorded as it plays (by the helper): 16 bit stereo, 44.1 kHz, in a file in /tmp."""
 
     def __init__(self, station):
         self.station = station
-        self.data = bytearray()
-        self.lock = threading.Lock()
-        self.proc = None
-        self.done = False
-        self.failed = False
-        self.t0 = time.monotonic()
-        threading.Thread(target=self._run, daemon=True).start()
-
-    def _run(self):
-        cap = int(RECORD * RATE) * FRAME
-        try:
-            self.proc = subprocess.Popen(
-                ["ffmpeg", "-loglevel", "quiet", "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
-                 "-rw_timeout", "15000000", "-i", self.station["url"], "-vn", "-ac", str(CHANNELS), "-ar", str(RATE),
-                 "-f", "s16le", "-"], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            while len(self.data) < cap:
-                chunk = self.proc.stdout.read(16384)
-                if not chunk:
-                    break
-                with self.lock:
-                    self.data += chunk[: cap - len(self.data)]
-        except OSError:
-            pass
-        self.stop()
-        self.failed = len(self.data) < RATE * FRAME          # (less than a second came: it never played)
-        self.done = True
-
-    def stop(self):
-        p = self.proc
-        if p is not None and p.poll() is None:
+        for f in (STATE, RAW):                           # (what an earlier station left)
             try:
-                p.kill()
+                os.remove(f)
             except OSError:
                 pass
+        _send(op="tune", url=station["url"])
+
+    @property
+    def state(self):
+        try:
+            with open(STATE) as fh:
+                return fh.read().strip()
+        except OSError:
+            return "running"
+
+    @property
+    def done(self):
+        return self.state in ("done", "failed", "stopped")
+
+    @property
+    def failed(self):
+        return self.state == "failed"
+
+    def stop(self):
+        _send(op="stop")
 
     def seconds(self):
-        return len(self.data) / float(RATE * FRAME)
+        try:
+            return os.path.getsize(RAW) / float(RATE * FRAME)
+        except OSError:
+            return 0.0
 
     def slice(self, out, a, b):
         """The piece from a to b seconds, as a WAV file: True when it is written."""
         i = int(max(0.0, a) * RATE) * FRAME
         j = int(max(0.0, b) * RATE) * FRAME
-        with self.lock:
-            part = bytes(self.data[i:j])
+        try:
+            with open(RAW, "rb") as fh:
+                fh.seek(i)
+                part = fh.read(j - i)
+        except OSError:
+            return False
+        part = part[: len(part) // FRAME * FRAME]
         if len(part) < RATE * FRAME // 10:
             return False
         with wave.open(out, "wb") as w:
