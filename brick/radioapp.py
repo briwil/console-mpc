@@ -1,6 +1,7 @@
 """Radio: a separate app for the Brick's Ports menu. Internet radio stations (from radio-browser.info), played live.
 Lists in Console's look; the sound goes out of the Brick's speaker (ffmpeg decodes the station, aplay plays it)."""
 import json
+import math
 import os
 import shutil
 import signal
@@ -20,7 +21,7 @@ import rollview                                    # noqa: E402
 
 B = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
 LISTFILE = "/tmp/console-radioapp-list.json"
-A_, B_, X_, MENU = 5, 4, 6, 12                            # the Brick's buttons, as the viewer has them
+A_, B_, X_, Y_, MENU = 5, 4, 6, 7, 12                            # the Brick's buttons, as the viewer has them
 WHITE, GREY, BLACK = rollview.MENU_WHITE, (150, 150, 150), (0, 0, 0)
 
 
@@ -41,6 +42,7 @@ class Player:
         self.since = 0.0
         self.station = None
         self.failed = False
+        self.queue = []                              # the stations of the list it was picked from: left / right go through them
 
     def play(self, station):
         self.stop()
@@ -80,6 +82,36 @@ class Player:
                     why("%s: %s" % (self.station["name"], fh.read().strip()[-300:]))
             except OSError:
                 pass
+
+
+_was = [100]
+
+
+def screen_(on):
+    """The backlight (the Brick's display chip, as BrickPlayer does it): off keeps the radio playing."""
+    import ctypes
+    try:
+        fd = os.open("/dev/disp", os.O_RDWR)
+    except OSError as ex:
+        why("screen: %s" % ex)
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+
+    def disp(cmd, value=0):
+        arg = (ctypes.c_ulong * 4)(0, value, 0, 0)               # screen 0
+        return libc.ioctl(fd, ctypes.c_ulong(cmd), arg)
+    try:
+        if on:
+            disp(0x104)                                          # backlight enable
+            disp(0x102, _was[0])                                 # brightness as it was
+        else:
+            now = disp(0x103)                                    # brightness now
+            if now > 0:
+                _was[0] = now
+            disp(0x102, 0)
+            disp(0x105)                                          # backlight disable
+    finally:
+        os.close(fd)
 
 
 def speaker():
@@ -156,12 +188,121 @@ class Lists:
         return [(k, r[2]) for k, r in enumerate(self.rows) if r[1] == "rstation"]
 
 
+# ------------------------------------------------------------------ the radio, face on
+BODY, BEZEL, SLOT, KEY = (46, 46, 50), (24, 24, 27), (14, 14, 16), (30, 30, 33)
+
+
+def display_text(screen, player, disp):
+    """What the radio's display says: the station, where it is from, its format, and whether it plays."""
+    st = player.station
+    if st:
+        state = "NO SOUND" if player.failed else "PLAYING" if player.playing else "PAUSED"
+        name = st["name"].upper()
+        room = max(10, (disp.w - 24) // 12)
+        if len(name) > room:                                                               # a long name runs along
+            pad = name + "   "
+            at = int(time.time() * 4) % len(pad)
+            name = (pad + pad)[at:at + room]
+        rollview._words(screen, disp.x + 12, disp.y + 14, name, WHITE, 2)
+        rollview._words(screen, disp.x + 12, disp.y + 50, str(st.get("where", "")).upper()[:24], GREY, 2)
+        info = " ".join(x for x in (st.get("codec", ""), "%dK" % st["bitrate"] if st.get("bitrate") else "") if x)
+        rollview._words(screen, disp.x + 12, disp.y + 84, info, GREY, 2)
+        rollview._words(screen, disp.x + 12, disp.y + 130, state, WHITE, 2)
+        if radio.is_favorite(st):
+            pygame.draw.circle(screen, (200, 40, 40), (disp.right - 26, disp.bottom - 24), 9)
+            pygame.draw.circle(screen, (200, 40, 40), (disp.right - 12, disp.bottom - 24), 9)
+            pygame.draw.polygon(screen, (200, 40, 40), [(disp.right - 36, disp.bottom - 20), (disp.right - 2, disp.bottom - 20), (disp.right - 19, disp.bottom - 4)])
+    else:
+        rollview._words(screen, disp.x + 12, disp.y + 14, "NO STATION", GREY, 2)
+
+
+_photo = [None, False]
+PHOTO_AT, PHOTO_SCREEN = (0, 40), pygame.Rect(556, 130, 366, 240)       # (the picture's place, and its display, on the screen)
+
+
+def photo():
+    """radio-view.jpg beside Console's files (your own photo of a radio, 1024 x 592): used when it is there."""
+    if not _photo[1]:
+        _photo[1] = True
+        try:
+            _photo[0] = pygame.image.load(os.path.join(B, "radio-view.jpg")).convert()
+        except (pygame.error, OSError):
+            _photo[0] = None
+    return _photo[0]
+
+
+def draw_radio(screen, player):
+    """A portable radio, straight on: the speaker, the small display with the station, the keys and three knobs."""
+    screen.fill(BLACK)
+    pic = photo()
+    if pic is not None:                                  # the picture of a real radio, its display written over
+        screen.blit(pic, PHOTO_AT)
+        pygame.draw.rect(screen, BLACK, PHOTO_SCREEN)
+        display_text(screen, player, PHOTO_SCREEN)
+        for k, line in enumerate(("A: PLAY / PAUSE   X: FAVORITE   LEFT / RIGHT: STATION", "Y: SCREEN OFF   B: BACK")):
+            rollview._words(screen, 12, 690 + k * 24, line, WHITE if k == 0 else GREY, 2)
+        return
+    body = pygame.Rect(36, 170, 952, 470)
+    pygame.draw.rect(screen, BODY, body, border_radius=18)
+    pygame.draw.rect(screen, (70, 70, 76), body, 3, border_radius=18)
+    pygame.draw.line(screen, (170, 170, 176), (560, 170), (170, 44), 7)                  # the antenna
+    pygame.draw.circle(screen, (200, 200, 206), (170, 44), 9)
+    pygame.draw.rect(screen, (170, 170, 176), (548, 160, 26, 14), border_radius=4)
+    grille = pygame.Rect(58, 192, 330, 426)                                              # the speaker: rows of slots
+    pygame.draw.rect(screen, BEZEL, grille, border_radius=8)
+    for gy in range(grille.y + 14, grille.bottom - 8, 12):
+        for gx in range(grille.x + 14, grille.right - 8, 12):
+            pygame.draw.circle(screen, SLOT, (gx, gy), 3)
+    for k in range(5):                                                                   # the round keys along the top
+        pygame.draw.circle(screen, KEY, (428 + k * 52, 208), 17)
+        pygame.draw.circle(screen, (90, 90, 96), (428 + k * 52, 208), 17, 2)
+    pygame.draw.circle(screen, (200, 40, 40), (710, 208), 19)                            # the power key: the one pop of colour
+    pygame.draw.circle(screen, (230, 230, 230), (710, 208), 19, 2)
+    disp = pygame.Rect(428, 244, 312, 168)                                               # the display
+    pygame.draw.rect(screen, (90, 90, 96), disp.inflate(14, 14), border_radius=8)
+    pygame.draw.rect(screen, BLACK, disp, border_radius=4)
+    display_text(screen, player, disp)
+    for r in range(4):                                                                   # the number keys
+        for c in range(3):
+            key = pygame.Rect(428 + c * 70, 436 + r * 48, 58, 36)
+            pygame.draw.rect(screen, KEY, key, border_radius=7)
+            pygame.draw.rect(screen, (90, 90, 96), key, 2, border_radius=7)
+            label = "*0#"[c] if r == 3 else str(r * 3 + c + 1)
+            lw = rollview.cw(screen, 0, 0, label, 0, 8, 2, draw=False)
+            rollview.cw(screen, key.centerx - lw // 2, key.centery - 7, label, (170, 170, 176), 8, 2)
+    for k, word in enumerate(("FM", "MW", "SW")):                                        # the band keys
+        key = pygame.Rect(776, 244 + k * 50, 62, 38)
+        pygame.draw.rect(screen, KEY, key, border_radius=7)
+        pygame.draw.rect(screen, (90, 90, 96), key, 2, border_radius=7)
+        lw = rollview.cw(screen, 0, 0, word, 0, 8, 2, draw=False)
+        rollview.cw(screen, key.centerx - lw // 2, key.centery - 7, word, (170, 170, 176), 8, 2)
+    turn = (sum(ord(ch) for ch in st["url"]) % 360) if st else 0                         # the tuning knob sits where the station is
+    for k, (cy, word) in enumerate(((290, "TUNING"), (430, "FINE TUNING"), (570, "VOLUME"))):
+        cx = 912
+        pygame.draw.circle(screen, BEZEL, (cx, cy), 50)
+        for tick in range(24):                                                           # the serrated edge
+            a = tick * math.pi / 12
+            pygame.draw.line(screen, (60, 60, 66), (cx + 44 * math.cos(a), cy + 44 * math.sin(a)), (cx + 50 * math.cos(a), cy + 50 * math.sin(a)), 3)
+        pygame.draw.circle(screen, (70, 70, 76), (cx, cy), 40, 3)
+        ang = math.radians(turn * (1, 3, 0)[k] - 90 if k < 2 else -60)
+        pygame.draw.line(screen, WHITE, (cx, cy), (cx + 36 * math.cos(ang), cy + 36 * math.sin(ang)), 4)
+        lw = rollview.cw(screen, 0, 0, word, 0, 8, 1.5, draw=False)
+        rollview.cw(screen, cx - lw // 2, cy + 56, word, GREY, 8, 1.5)
+    rollview._words(screen, 646, 590, "CONSOLE", (150, 150, 150), 2)
+    rollview._words(screen, 646, 614, "RADIO", (150, 150, 150), 2)
+    for k, line in enumerate(("A: PLAY / PAUSE   X: FAVORITE   LEFT / RIGHT: STATION", "Y: SCREEN OFF   B: BACK")):
+        rollview._words(screen, 12, 690 + k * 24, line, WHITE if k == 0 else GREY, 2)
+
+
 # ------------------------------------------------------------------ drawing
-def draw(screen, lists, player, mode, quit_ask):
+def draw(screen, lists, player, mode, quit_ask, view=None):
     if quit_ask:
         screen.fill(BLACK)
         for k, (line, grey) in enumerate((("QUIT RADIO?", False), ("A: QUIT", False), ("B: NEVER MIND", True))):
             rollview._words(screen, 330, 300 + k * 56, line, GREY if grey else WHITE, 3)
+        return
+    if view == "radio":
+        draw_radio(screen, player)
         return
     if mode == "play" and player.station:
         st = player.station
@@ -203,12 +344,12 @@ def main():
     for pad in pads:
         pad.init()
     lists, player = Lists(), Player()
-    mode, quit_ask = "list", False
+    mode, quit_ask, view = "list", False, None
     held, again, stick = (0, 0), 0.0, [0, 0]
     shown, redraw = None, 0.0
 
     def move(x, y):
-        if mode == "play":
+        if mode == "play" or view:
             if x:
                 step(x)
             return
@@ -221,15 +362,16 @@ def main():
 
     def step(d):
         """On the playing screen: the station before / after in the list."""
-        st = lists.stations()
-        if not st or not player.station:
+        q = player.queue
+        if not q or not player.station:
             return
-        at = next((k for k, (_i, s) in enumerate(st) if s["url"] == player.station["url"]), None)
+        at = next((k for k, s in enumerate(q) if s["url"] == player.station["url"]), None)
         if at is None:
             return
-        i, s = st[(at + d) % len(st)]
-        lists.pick = i
-        player.play(s)
+        player.play(q[(at + d) % len(q)])
+        for i, s in lists.stations():                  # (the list follows, when it is the one up)
+            if s["url"] == player.station["url"]:
+                lists.pick = i
 
     def push():
         nonlocal mode
@@ -249,11 +391,38 @@ def main():
         elif kind == "rcountry":
             lists.load("stations", {"country": val}, label)
         elif kind == "rstation":
+            player.queue = [s for _i, s in lists.stations()]
             player.play(val)
             mode = "play"
 
+    def playpause():
+        if player.playing:
+            player.stop()
+        elif player.station:
+            player.play(player.station)
+
     def button(b):
-        nonlocal mode, quit_ask
+        nonlocal mode, quit_ask, view
+        if view == "dark":                              # the screen is off: A, left / right (the hat) and Y only
+            if b == Y_:
+                view = None
+                screen_(True)
+            elif b == A_:
+                playpause()
+            return
+        if b == Y_ and not quit_ask and player.station and mode in ("list", "play"):
+            view = "radio" if view is None else "dark" if view == "radio" else None
+            if view == "dark":
+                screen_(False)
+            return
+        if view == "radio" and not quit_ask and b in (A_, X_, B_):
+            if b == A_:
+                playpause()
+            elif b == X_ and player.station:
+                lists.toggle(player.station)
+            else:
+                view = None
+            return
         if b == MENU:
             quit_ask = not quit_ask
         elif quit_ask:
@@ -267,10 +436,7 @@ def main():
             lists.toggle(lists.rows[lists.pick][2])
         elif mode == "play":
             if b == A_:
-                if player.playing:
-                    player.stop()
-                elif player.station:
-                    player.play(player.station)
+                playpause()
             elif b == B_:
                 mode = "list"
         elif b == A_:
@@ -301,16 +467,18 @@ def main():
                     move(*held)
             player.check()
             now = (mode, quit_ask, lists.title, lists.pick, tuple(r[0] for r in lists.rows[:3]), len(lists.rows), player.playing,
-                   player.failed, player.station["url"] if player.station else "", lists.rev)
-            if now != shown or time.time() > redraw:
-                shown, redraw = now, time.time() + 0.5
-                draw(screen, lists, player, mode, quit_ask)
+                   player.failed, player.station["url"] if player.station else "", lists.rev, view)
+            if view != "dark" and (now != shown or time.time() > redraw):
+                shown, redraw = now, time.time() + (0.25 if view == "radio" else 0.5)
+                draw(screen, lists, player, mode, quit_ask, view)
                 pygame.display.flip()
             pygame.time.wait(30)
     except SystemExit:
         pass
     finally:
         player.stop()
+        if view == "dark":
+            screen_(True)
 
 
 if __name__ == "__main__":
