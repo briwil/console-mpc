@@ -217,11 +217,11 @@ def display_text(screen, player, disp):
 
 
 _photo = [None, False]
-PHOTO_AT, PHOTO_SCREEN = (0, 40), pygame.Rect(556, 130, 366, 240)       # (the picture's place, and its display, on the screen)
+PHOTO_AT, PHOTO_SCREEN = (0, 40), pygame.Rect(558, 122, 366, 246)       # (the picture's place, and its display, on the screen)
 
 
 def photo():
-    """radio-view.jpg beside Console's files (your own photo of a radio, 1024 x 592): used when it is there."""
+    """radio-view.jpg beside Console's files (your own photo of a radio, 1024 x 581): used when it is there."""
     if not _photo[1]:
         _photo[1] = True
         try:
