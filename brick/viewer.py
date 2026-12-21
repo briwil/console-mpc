@@ -182,6 +182,9 @@ def button(b, down):
             keys.send("LEFT" if NAV[b] == 1 else "RIGHT")
         return
     if deck.read():                           # MrSample's song screen has every button
+        if b == A and deck.s.get("kind") == "radio":
+            deck.send("grab", down=bool(down))    # the radio: A held is the sample, let go saves it
+            return
         if down:
             if b == A:
                 deck.send("play")

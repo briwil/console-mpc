@@ -1697,6 +1697,9 @@ class Deck:
             _words(screen, 12, 592, str(s["msg"])[:41], black, 3)
         rows = ("A: PLAY / PAUSE", "LEFT / RIGHT: 2 SECONDS   UP / DOWN: 10", "L1 / R1: 15 SECONDS",
                 "X: IN   Y: OUT   START: SAVE THE PIECE", "B: BACK")
+        if s.get("kind") == "radio":
+            rows = ("HOLD A, LET GO: SAVE THAT PIECE", "LEFT / RIGHT: 2 SECONDS   UP / DOWN: 10", "L1 / R1: 15 SECONDS",
+                    "", "B: BACK")
         for k, line in enumerate(rows):
             _words(screen, 12, 644 + k * 24, line, grey if k == 4 else white, 2)
 

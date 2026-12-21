@@ -104,6 +104,7 @@ class Deck:
     radio = None
     want = False
     window = WINDOW
+    holding = False
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -114,6 +115,7 @@ class Deck:
         play a FLAC itself: it hears 12 s windows cut to a WAV (idx: the sample number the drum had)."""
         _art[0] += 1
         art = "/tmp/console-deck-art-%d" % _art[0]
+        self.holding = False
         self.radio, self.want = radio, False              # (radio: a station being recorded, in place of a FLAC)
         self.window = WINDOW
         if radio is not None:
@@ -290,6 +292,8 @@ class Deck:
             return
         if self.radio is not None:
             self.dur = max(0.1, self.radio.seconds())
+            if self.holding and self.mark_in is not None and self.pos() >= self.mark_in + WINDOW:
+                self.grab_end()                           # (held the longest it can be: saved)
             if self.radio.done and self.radio.failed:
                 self._say("THE STATION WON'T PLAY", 4.0)
                 self.leave()
@@ -334,6 +338,32 @@ class Deck:
             return
         self.mark_out = here
         self._say("OUT  " + clock(here))
+
+    def grab_start(self):
+        """The radio: A goes down, and the piece starts where the station is now."""
+        if self.radio is None or self.namer is not None or self.holding:
+            return
+        self.holding = True
+        self.mark_in, self.mark_out = self.pos(), None
+
+    def grab_end(self):
+        """A let go: the piece up to here is saved at once (named for the station and the times), at most 12 seconds."""
+        if not self.holding:
+            return
+        self.holding = False
+        a = self.mark_in
+        if a is None:
+            return
+        b = min(self.pos(), a + WINDOW)
+        if b - a < 0.2:
+            self.mark_in = None
+            return
+        self.mark_out = b
+        self.cut = (a, b)
+        was = self.playing or self.want
+        self.finish("%s %s-%s" % (safe(self.meta["title"]), clock(a).replace(":", "m") + "s", clock(b).replace(":", "m") + "s"))
+        if was and self.active:
+            self.want = True                              # (the station goes on playing)
 
     def save(self):
         if self.mark_in is None or self.mark_out is None:
@@ -427,6 +457,8 @@ class Deck:
             self.set_in()
         elif do == "out":
             self.set_out()
+        elif do == "grab":
+            self.grab_start() if c.get("down") else self.grab_end()
         elif do == "save":
             self.save()
         elif do == "back":
