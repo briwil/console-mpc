@@ -800,7 +800,15 @@ def main():
                     if way:
                         dpad(way if e.axis == 0 else 0, way if e.axis == 1 else 0)
         if quit_ask[1]:
-            return                            # (A on the QUIT? popup)
+            try:                              # (A on the QUIT? popup: Console saves and closes, which takes a few seconds)
+                screen.fill((0, 0, 0))
+                words = "CONSOLE IS CLOSING"
+                wide = rollview.cw(screen, 0, 0, words, 0, 8, 5, draw=False)
+                rollview.cw(screen, (1024 - wide) // 2, 372, words, (235, 235, 235), 8, 5)
+                pygame.display.flip()
+            except Exception as ex:           # noqa: BLE001
+                log("closing screen:", ex)
+            return
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
             dpad(*held, repeat=True)
