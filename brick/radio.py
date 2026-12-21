@@ -41,6 +41,13 @@ def _send(**cmd):
 
 def _get(path):
     """The JSON the directory gives for path, or None (no network, or no helper)."""
+    if os.environ.get("RADIO_DIRECT"):                 # (the Radio app: it may start curl itself)
+        import radiod
+        r = radiod.fetch(path)
+        if r.get("ok"):
+            return r["data"]
+        _why(str(r.get("error", "")))
+        return None
     want = _send(op="get", path=path)
     until = time.time() + 40
     while time.time() < until:

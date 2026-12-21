@@ -5,7 +5,7 @@ B=/userdata/console-brick
 T=/tmp/console-brick-update
 RAW=https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/brick
 rm -rf $T; mkdir -p $T
-for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpage.py soundlist.py popups.py relink.py songs.py radio.py radiod.py wavepage.py trimsave.py lists.py run.sh check.sh update.sh jack_brick.so libflacslice.so; do
+for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpage.py soundlist.py popups.py relink.py songs.py radio.py radiod.py radioapp.py wavepage.py trimsave.py lists.py run.sh check.sh update.sh jack_brick.so libflacslice.so; do
   echo "getting $f"
   curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 $RAW/$f -o $T/$f
 done
@@ -33,7 +33,8 @@ cp $T/libflacslice.so $B/brick/libflacslice.so
 if [ -d /userdata/roms/ports ]; then
   printf '#!/bin/sh\nBRICK_FROM_MENU=1 sh %s/brick/run.sh\n' $B > /userdata/roms/ports/Console.sh
   printf '#!/bin/sh\nXDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run} python3 %s/brick/updater.py\n' $B > "/userdata/roms/ports/Update Console.sh"
-  echo "Console and Update Console are in the Ports menu."
+  printf '#!/bin/sh\nXDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run} python3 %s/brick/radioapp.py\n' $B > /userdata/roms/ports/Radio.sh
+  echo "Console, Radio and Update Console are in the Ports menu."
 fi
 echo "finishing"
 rm -rf $T
