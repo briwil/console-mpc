@@ -71,13 +71,34 @@ def _q(text):
     return quote(str(text), safe="")
 
 
+NOT_GENRES = {"radio", "fm", "am", "music", "internet", "web", "online", "stream", "streaming", "free", "live", "station", "hd",
+              "uk", "usa", "us", "u.s.a", "america", "american", "european", "europe", "asia", "africa", "latin", "world", "various",
+              "local", "national", "regional", "public", "community", "mp3", "aac", "hits", "top 40", "top40", "best", "new", "24/7"}
+
+
 def genres():
-    """[(name, stations)] the biggest genres."""
-    d = _get("tags?order=stationcount&reverse=true&hidebroken=true&limit=%d" % (TOP + 20))
+    """[(name, stations)] the biggest genres: the directory's tags are free text, so countries, languages and the like are left out."""
+    d = _get("tags?order=stationcount&reverse=true&hidebroken=true&limit=300")
     if d is None:
         return None
-    rows = [(str(x.get("name", "")).strip(), int(x.get("stationcount", 0))) for x in d]
-    return [(n, c) for n, c in rows if n and n.isascii() and len(n) < 22][:TOP]
+    skip = set(NOT_GENRES)
+    for path in ("countries?limit=400", "languages?limit=400"):
+        for x in _get(path) or ():
+            name = str(x.get("name", "")).strip().lower()
+            skip.add(name)
+            skip.add(str(x.get("iso_3166_1", "")).strip().lower())
+            if "countries" in path:
+                skip.update(w for w in name.replace("-", " ").split() if len(w) > 3)      # ("united", "states", "kingdom", "zealand" ...)
+    rows = []
+    for x in d:
+        n = str(x.get("name", "")).strip()
+        low = n.lower()
+        if not n or not n.isascii() or len(n) < 3 or len(n) > 20 or low in skip or not n[0].isalpha():
+            continue
+        if any(w in skip and len(w) > 3 for w in low.split()):       # ("new zealand", "south africa", "united states")
+            continue
+        rows.append((n, int(x.get("stationcount", 0))))
+    return rows[:TOP]
 
 
 def countries():
