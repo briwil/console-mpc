@@ -30,6 +30,9 @@ for f in $(find $B/mpc -name tapepage.py 2>/dev/null); do cp $T/tapepage.py.new 
 echo "copying the last files"
 cp $T/jack_brick.so $B/brick/libjack_brick.so
 cp $T/libflacslice.so $B/brick/libflacslice.so
+# (the radio picture the Radio app shows: kept beside Console's files)
+echo "getting the radio picture"
+curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 $RAW/radio-view.jpg -o $T/radio-view.jpg && cp $T/radio-view.jpg $B/radio-view.jpg || true
 # (the menu's pictures for Console and Radio: the Ports list shows them as it does Doom's)
 echo "getting the menu pictures"
 P=/userdata/roms/ports
