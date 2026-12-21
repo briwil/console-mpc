@@ -78,6 +78,9 @@ def ends(screen, font, x, y, cell, here, high=None):
             pygame.draw.rect(screen, WHITE, box.inflate(10, 10), 5, border_radius=half // 3 + 4)
 
 
+ALT = "outline"                # the sequencer's rows: every other one in a teal shade ("outline", "fill" or "both")
+
+
 class Roll:
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -345,7 +348,11 @@ class Roll:
                         if step == r["at"]:
                             pygame.draw.rect(screen, WHITE, box, 2, border_radius=rad)
                     else:
-                        pygame.draw.rect(screen, WHITE if step == r["at"] else (150, 150, 150), box, 2, border_radius=rad)
+                        odd = (top + n_row) % 2                                 # every other row a different shade, so a move up or down shows
+                        if odd and ALT in ("fill", "both"):
+                            pygame.draw.rect(screen, (14, 34, 40), box, border_radius=rad)
+                        edge = (95, 170, 180) if odd and ALT in ("outline", "both") else (150, 150, 150)
+                        pygame.draw.rect(screen, WHITE if step == r["at"] else edge, box, 2, border_radius=rad)
                     n = on.get(step) or tails.get(step)
                     if n:                           # an outline, filled from the bottom as far as the velocity
                         colour = ((205, 205, 205) if step in on else (140, 140, 140)) if low else WHITE if step in on else (190, 190, 190)   # (zoomed out: a little dimmer, so the cursor's white box still shows)
