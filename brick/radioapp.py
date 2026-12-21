@@ -20,7 +20,7 @@ import rollview                                    # noqa: E402
 
 B = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
 LISTFILE = "/tmp/console-radioapp-list.json"
-A_, B_, MENU = 5, 4, 12                            # the Brick's buttons, as the viewer has them
+A_, B_, X_, MENU = 5, 4, 6, 12                            # the Brick's buttons, as the viewer has them
 WHITE, GREY, BLACK = rollview.MENU_WHITE, (150, 150, 150), (0, 0, 0)
 
 
@@ -94,9 +94,10 @@ class Lists:
         self.stack = []
         self.token = 0
         self.title = "RADIO"
-        self.rows = [("TOP STATIONS", "rtop", None), ("GENRES", "rgenres", None), ("COUNTRIES", "rcountries", None)]
+        self.rows = [("FAVORITES", "rfavs", None), ("TOP STATIONS", "rtop", None), ("GENRES", "rgenres", None), ("COUNTRIES", "rcountries", None)]
         self.pick = 0
         self.where = ""
+        self.rev = 0                                # (counts the favorites changes: the screen is drawn again)
 
     def load(self, what, arg, title):
         self.token += 1
@@ -128,6 +129,22 @@ class Lists:
             self.rows, self.pick, self.where = rows, 0, where
         threading.Thread(target=work, daemon=True).start()
 
+    def favorites(self):
+        """The favorites, shown as a list (no network)."""
+        self.token += 1
+        self.stack.append((self.title, self.rows, self.pick, self.where))
+        self.title, self.pick, self.where = "FAVORITES", 0, "FAVORITES"
+        self.rows = [(x["name"].upper()[:30], "rstation", x) for x in radio.favorites()] or [("NONE YET", "rwait", None)]
+
+    def toggle(self, st):
+        """X: a favorite, or not. In FAVORITES the row goes when it is taken out."""
+        now = radio.toggle_favorite(dict(st, where=st.get("where") or self.where))
+        self.rev += 1
+        if self.title == "FAVORITES" and not now:
+            self.rows = [r for r in self.rows if r[1] != "rstation" or r[2]["url"] != st["url"]] or [("NONE YET", "rwait", None)]
+            self.pick = min(self.pick, len(self.rows) - 1)
+        return now
+
     def back(self):
         self.token += 1
         if not self.stack:
@@ -157,15 +174,18 @@ def draw(screen, lists, player, mode, quit_ask):
             rollview._words(screen, 24, 90 + k * 76, line, WHITE, 6)
         y = 90 + len(lines) * 76 + 24
         rollview._words(screen, 24, y, str(st.get("where", "")).upper()[:41], GREY, 3)
-        info = " ".join(x for x in (st.get("codec", ""), "%dK" % st["bitrate"] if st.get("bitrate") else "") if x)
+        info = " ".join(x for x in (st.get("codec", ""), "%dK" % st["bitrate"] if st.get("bitrate") else "",
+                                    "FAV" if radio.is_favorite(st) else "") if x)
         rollview._words(screen, 24, y + 44, info, GREY, 3)
-        hints = ("A: PLAY / PAUSE", "LEFT / RIGHT: THE STATION BEFORE / AFTER", "B: BACK TO THE LIST (IT KEEPS PLAYING)")
+        hints = ("A: PLAY / PAUSE   X: FAVORITE", "LEFT / RIGHT: THE STATION BEFORE / AFTER", "B: BACK TO THE LIST (IT KEEPS PLAYING)")
         for k, line in enumerate(hints):
             rollview._words(screen, 12, 690 + k * 24, line, GREY if k == 2 else WHITE, 2)
         return
     playing = player.station["url"] if player.station and player.playing else None
-    rows = [[r[0], "PLAYING" if r[1] == "rstation" and r[2]["url"] == playing else "", False] for r in lists.rows]
-    foot = "A: OPEN" if lists.rows and lists.rows[lists.pick][1] != "rstation" else "A: PLAY"
+    favs = {f["url"] for f in radio.favorites()}
+    rows = [[r[0], " ".join(w for w in ("FAV" if r[1] == "rstation" and r[2]["url"] in favs else "",
+                                        "PLAYING" if r[1] == "rstation" and r[2]["url"] == playing else "") if w), False] for r in lists.rows]
+    foot = "A: OPEN" if lists.rows and lists.rows[lists.pick][1] != "rstation" else "A: PLAY   X: FAVORITE"
     with open(LISTFILE, "w") as fh:
         json.dump({"title": lists.title or "RADIO", "right": "", "rows": rows, "pick": lists.pick, "boxed": False,
                    "foot": foot + "   B: BACK   MENU: QUIT"}, fh)
@@ -216,7 +236,9 @@ def main():
         if not lists.rows:
             return
         label, kind, val = lists.rows[lists.pick]
-        if kind == "rtop":
+        if kind == "rfavs":
+            lists.favorites()
+        elif kind == "rtop":
             lists.load("stations", {}, "TOP")
         elif kind == "rgenres":
             lists.load("genres", None, "GENRES")
@@ -239,6 +261,10 @@ def main():
                 raise SystemExit
             if b == B_:
                 quit_ask = False
+        elif b == X_ and mode == "play" and player.station:
+            lists.toggle(player.station)
+        elif b == X_ and mode == "list" and lists.rows and lists.rows[lists.pick][1] == "rstation":
+            lists.toggle(lists.rows[lists.pick][2])
         elif mode == "play":
             if b == A_:
                 if player.playing:
@@ -275,7 +301,7 @@ def main():
                     move(*held)
             player.check()
             now = (mode, quit_ask, lists.title, lists.pick, tuple(r[0] for r in lists.rows[:3]), len(lists.rows), player.playing,
-                   player.failed, player.station["url"] if player.station else "")
+                   player.failed, player.station["url"] if player.station else "", lists.rev)
             if now != shown or time.time() > redraw:
                 shown, redraw = now, time.time() + 0.5
                 draw(screen, lists, player, mode, quit_ask)

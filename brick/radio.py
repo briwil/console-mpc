@@ -186,3 +186,39 @@ class Recorder:
             w.setframerate(RATE)
             w.writeframes(part)
         return True
+
+
+# ------------------------------------------------------------------ favorites (shared by the Radio app and Console's FROM RADIO)
+def _favfile():
+    return os.path.join(os.environ.get("CONSOLE_HOME", "/userdata/console-brick"), "radio-favorites.json")
+
+
+def favorites():
+    """[{"name", "url", "codec", "bitrate", "where"}] in the order they were added."""
+    try:
+        with open(_favfile()) as fh:
+            data = json.load(fh)
+        return [x for x in data if isinstance(x, dict) and x.get("url") and x.get("name")]
+    except (OSError, ValueError):
+        return []
+
+
+def is_favorite(station):
+    return any(f["url"] == station.get("url") for f in favorites())
+
+
+def toggle_favorite(station):
+    """Adds the station to the favorites, or takes it out: True when it is a favorite now."""
+    favs = favorites()
+    keep = [f for f in favs if f["url"] != station.get("url")]
+    now = len(keep) == len(favs)
+    if now:
+        keep.append({k: station.get(k, "") for k in ("name", "url", "codec", "bitrate", "where")})
+    try:
+        with open(_favfile() + ".tmp", "w") as fh:
+            json.dump(keep, fh)
+        os.replace(_favfile() + ".tmp", _favfile())
+    except OSError as ex:
+        _why("favorites: %s" % ex)
+        return not now
+    return now

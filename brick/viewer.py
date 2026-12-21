@@ -220,6 +220,8 @@ def button(b, down):
             y_hold[0], y_hold[1] = True, False    # (held + up / down: by letter. Let go alone: take the sample out)
         elif b == X and shift:
             files.send("delete")              # Select + X: move this sample to _deleted (asks first)
+        elif b == X and files.s.get("stage") == "radio":
+            files.send("fav")                 # X in the radio's lists: a favorite, or not
         elif b == SELECT:
             shift = True                      # (held: the next press counts with Select)
         return

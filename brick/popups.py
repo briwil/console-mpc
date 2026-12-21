@@ -182,6 +182,10 @@ def browse_press(T, c):
         sb2 = _sampler_browser(T)
         ASK[0] = _picked_file(sb2) if sb2 is not None and not ASK[0] else None
         return
+    if c["do"] == "fav":                       # X in the radio's lists: a favorite, or not
+        if hasattr(sb, "_radio_fav"):
+            sb._radio_fav()
+        return
     if c["do"] == "remove":                    # Y: take the sample out of the drum (in the list of its samples or in a folder)
         sb2 = _sampler_browser(T)
         if sb2 is not None and not ASK[0]:

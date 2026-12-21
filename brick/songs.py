@@ -510,6 +510,12 @@ def install(T):
     install_cls(type(T.sbrowse))
 
 
+def _station_row(st):
+    """A station in a list: its name, and FAV when it is a favorite."""
+    import radio
+    return st["name"].upper()[:22 if radio.is_favorite(st) else 30] + ("  FAV" if radio.is_favorite(st) else "")
+
+
 def install_cls(cls):
     """The sample lists: in MrSample a FLAC opens the song screen; in the Sampler's SAMPLE 1 / 2 list, FROM SONG is a row
     that lists the FLACs and opens the song screen for the drum (once). cls: Console's SampleBrowser."""
@@ -586,7 +592,7 @@ def install_cls(cls):
                     rows = [(n.upper(), "rcountry", code) for n, code, _c in got or ()]
                 else:
                     got = radio.stations(**arg)
-                    rows = [(x["name"].upper()[:30], "rstation", x) for x in got or ()]
+                    rows = [(_station_row(x), "rstation", x) for x in got or ()]
             except Exception as ex:                       # noqa: BLE001
                 print("radio:", type(ex).__name__, ex, flush=True)
                 got, rows = None, []
@@ -609,12 +615,17 @@ def install_cls(cls):
         self.which = getattr(self, "song_for", 0)
         self.param = sampler.sample_param(self.voice, self.which)
         self.orig = self.drums.get_param(self.param)
-        radio_show(self, [("TOP STATIONS", "rtop", None), ("GENRES", "rgenres", None), ("COUNTRIES", "rcountries", None)], "")
+        radio_show(self, [("FAVORITES", "rfavs", None), ("TOP STATIONS", "rtop", None), ("GENRES", "rgenres", None), ("COUNTRIES", "rcountries", None)], "")
 
     def radio_push(self):
+        import radio
         kind, val = self.entries[self.pick][1], self.entries[self.pick][2]
         label = self.entries[self.pick][0]
-        if kind == "rtop":
+        if kind == "rfavs":
+            self.rstack.append((list(self.entries), self.pick, getattr(self, "rtitle", "")))
+            favs = radio.favorites()
+            radio_show(self, [(_station_row(x), "rstation", x) for x in favs] or [("NONE YET", "rwait", None)], "FAVORITES")
+        elif kind == "rtop":
             radio_load(self, "stations", {}, "TOP")
         elif kind == "rgenres":
             radio_load(self, "genres", None, "GENRES")
@@ -627,12 +638,29 @@ def install_cls(cls):
         elif kind == "rstation":
             import radio
             voice, which, orig, drums = self.voice, self.which, self.orig, self.drums
-            st = dict(val, where=self.rtitle)
+            st = dict(val, where=val.get("where") or self.rtitle)
             self._rtoken += 1
             self._cancel()
             self.stage = "which"
             self.active = False
             DECK.open(self.T, drums, self.param, 0, st["url"], orig, voice, which, radio=radio.Recorder(st))
+
+    def radio_fav(self):
+        """X on a station in the radio lists: a favorite, or not (in FAVORITES the row goes when it is taken out)."""
+        if self.stage != "radio" or not self.entries or self.entries[self.pick][1] != "rstation":
+            return
+        import radio
+        st = self.entries[self.pick][2]
+        now = radio.toggle_favorite(dict(st, where=st.get("where") or getattr(self, "rtitle", "")))
+        if getattr(self, "rtitle", "") == "FAVORITES" and not now:
+            del self.entries[self.pick]
+            if not self.entries:
+                self.entries = [("NONE YET", "rwait", None)]
+            self.pick = min(self.pick, len(self.entries) - 1)
+        else:
+            self.entries[self.pick] = (_station_row(st), "rstation", st)
+        self.T.say("FAVORITE" if now else "NOT A FAVORITE", 1)
+    cls._radio_fav = radio_fav
 
     def radio_back(self):
         self._rtoken = getattr(self, "_rtoken", 0) + 1
