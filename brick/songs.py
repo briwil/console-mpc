@@ -105,6 +105,8 @@ class Deck:
     want = False
     window = WINDOW
     holding = False
+    target = 0                                # the radio: the drum box the next piece goes into
+    focus = False                             # and whether left / right pick the box (X) or wind the station
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -116,6 +118,7 @@ class Deck:
         _art[0] += 1
         art = "/tmp/console-deck-art-%d" % _art[0]
         self.holding = False
+        self.target, self.focus = (voice or 0), False
         self.radio, self.want = radio, False              # (radio: a station being recorded, in place of a FLAC)
         self.window = WINDOW
         if radio is not None:
@@ -364,6 +367,7 @@ class Deck:
         self.finish("%s %s-%s" % (safe(self.meta["title"]), clock(a).replace(":", "m") + "s", clock(b).replace(":", "m") + "s"))
         if was and self.active:
             self.want = True                              # (the station goes on playing)
+        self.target = (self.target + 1) % 16              # (and the next box is ready)
 
     def save(self):
         if self.mark_in is None or self.mark_out is None:
@@ -426,12 +430,20 @@ class Deck:
                 now = (files.index(p) + 1) if p in files else 0
                 if i != self.param and now != v:
                     d.set_param(i, now)
-        self.last_slice = out
+        tgt = self.target if self.radio is not None else self.voice
+        if tgt == self.voice:
+            self.last_slice = out
+        else:                                             # (the radio: another drum's box: its sample is the piece; this one is as it was)
+            d.set_param(sampler.sample_param(tgt, self.which), files.index(out) + 1 if out in files else 0)
+            d.set_param(tgt * sampler.PER + 3, 0)         # (a new sample plays from its start, with the drum's other sample settings as new)
+            for k in range(max(0, (d.param_count - sampler.ALL) // sampler.LANES)):
+                i = sampler.ALL + k * sampler.LANES + tgt
+                d.set_param(i, d.init_values[i] if i < len(d.init_values) else 0)
         self.orig_path = self.orig_path if self.orig_path in files else ""
         if self.playing:
             self.base, self.t0, self.retrigger = self.pos(), None, None
         self._hush()
-        self._say("DRUM %d: %s" % (self.voice + 1, name[:-4].upper()), 4.0)
+        self._say("DRUM %d: %s" % (tgt + 1, name[:-4].upper()), 4.0)
 
     # ------------------------------------------------------------ what the viewer draws
     def state(self):
@@ -442,8 +454,19 @@ class Deck:
                 "art": m["art"], "dur": round(self.dur, 1), "pos": round(self.pos() * 4) / 4.0 if self.playing else round(self.pos(), 2),
                 "playing": self.playing or self.want, "in": self.mark_in, "out": self.mark_out,
                 "kind": "radio" if self.radio is not None else "song",
+                "boxes": self._boxes(),
                 "msg": self.msg if time.monotonic() < self.msg_until else "",
                 "info": m["info"] if "info" in m else "FLAC %.1f KHZ %d BIT" % (m["rate"] / 1000.0, m["bits"])}
+
+    def _boxes(self):
+        """The radio's 16 drum boxes: which has a sample, the one the next piece goes into, and whether they are picked."""
+        if self.radio is None:
+            return None
+        import sampler
+        d = self.d
+        filled = [bool(d.get_param(sampler.sample_param(v, self.which))) for v in range(16)]
+        filled[self.voice] = bool(self.last_slice or self.orig_path)     # (this drum holds the station's window while it plays)
+        return {"target": self.target, "focus": self.focus, "filled": filled}
 
     def press(self, c):
         do = c.get("do")
@@ -457,6 +480,10 @@ class Deck:
             self.set_in()
         elif do == "out":
             self.set_out()
+        elif do == "boxes" and self.radio is not None:
+            self.focus = not self.focus                   # X: left / right pick the drum box, or wind the station
+        elif do == "pick" and self.radio is not None:
+            self.target = max(0, min(15, self.target + int(c.get("d", 0))))
         elif do == "grab":
             self.grab_start() if c.get("down") else self.grab_end()
         elif do == "save":

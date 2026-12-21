@@ -189,7 +189,7 @@ def button(b, down):
             if b == A:
                 deck.send("play")
             elif b == X:
-                deck.send("in")
+                deck.send("boxes" if deck.s.get("kind") == "radio" else "in")
             elif b == Y:
                 deck.send("out")
             elif b == START:
@@ -465,7 +465,12 @@ def dpad(x, y, repeat=False):
         keys.move(x, y)
         return
     if deck.read():                           # left / right: 2 seconds, up / down: 10 (held, they run on)
-        if x or y:
+        if deck.s.get("kind") == "radio" and deck.s["boxes"]["focus"]:
+            if x:
+                deck.send("pick", d=x)            # the radio, X pressed: left / right pick the drum box
+            elif y:
+                deck.send("seek", d=10 * y)
+        elif x or y:
             deck.send("seek", d=2 * x + 10 * y)
         return
     if files.read():

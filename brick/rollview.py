@@ -1691,15 +1691,32 @@ class Deck:
             end = b if b is not None else s["pos"]
             if end > a:
                 screen.fill(white, (left + int(width * a / dur), y + 2, max(3, int(width * (end - a) / dur)), 10))
-        pygame.draw.rect(screen, white, (left + int(width * s["pos"] / dur) - 3, y - 14, 6, 42))
+        if s.get("kind") != "radio":                   # (the radio has no playhead: the bar only shows the piece being held)
+            pygame.draw.rect(screen, white, (left + int(width * s["pos"] / dur) - 3, y - 14, 6, 42))
+        boxes = s.get("boxes")
+        if boxes:                                              # the radio: the 16 drum boxes, as along the top of the parameter pages
+            for i in range(16):
+                box = pygame.Rect(24 + i * 60, 550, 54, 40)
+                here = i == boxes["target"]
+                has = boxes["filled"][i]
+                pygame.draw.rect(screen, white if here else black, box, border_radius=6)
+                pygame.draw.rect(screen, ON if has and not here else grey, box, 2, border_radius=6)
+                label = str(i + 1)
+                lw = cw(screen, 0, 0, label, 0, 8, 2.4, draw=False)
+                cw(screen, box.centerx - lw // 2, box.centery - 9, label, black if here else (ON if has else (150, 150, 150)), 8, 2.4)
+                if here and boxes["focus"]:
+                    pygame.draw.rect(screen, white, box.inflate(10, 10), 4, border_radius=9)
         if s["msg"]:
-            screen.fill(white, (0, 584, 1024, 44))
-            _words(screen, 12, 592, str(s["msg"])[:41], black, 3)
+            my = 600 if boxes else 584
+            screen.fill(white, (0, my, 1024, 40 if boxes else 44))
+            _words(screen, 12, my + 6, str(s["msg"])[:41], black, 3)
         rows = ("A: PLAY / PAUSE", "LEFT / RIGHT: 2 SECONDS   UP / DOWN: 10", "L1 / R1: 15 SECONDS",
                 "X: IN   Y: OUT   START: SAVE THE PIECE", "B: BACK")
         if s.get("kind") == "radio":
-            rows = ("HOLD A, LET GO: SAVE THAT PIECE", "LEFT / RIGHT: 2 SECONDS   UP / DOWN: 10", "L1 / R1: 15 SECONDS",
-                    "", "B: BACK")
+            f = boxes and boxes["focus"]
+            rows = ("HOLD A, LET GO: SAVE THAT PIECE, THEN THE NEXT BOX",
+                    "X: BACK TO WINDING   LEFT / RIGHT: PICK THE BOX" if f else "X: PICK THE DRUM BOX   LEFT / RIGHT: 2 SECONDS",
+                    "UP / DOWN: 10 SECONDS   L1 / R1: 15 SECONDS", "", "B: BACK")
         for k, line in enumerate(rows):
             _words(screen, 12, 644 + k * 24, line, grey if k == 4 else white, 2)
 
