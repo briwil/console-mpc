@@ -321,8 +321,19 @@ def button(b, down):
     if down and b == A and page() == "mixer":
         ask("mute", slot=cursor["knob"])
         return
-    if down and b == Y and roll.read():
-        roll.zoom = not roll.zoom             # Y in the sequencer: the rows half as high (R3 is the menu there)
+    if b == Y and roll.read():                # Y in the sequencer: held + B copies the step, + X pastes it; let go alone: the rows half as high
+        if down:
+            roll.y_held = [True, False]
+        elif roll.y_held[0]:
+            roll.y_held[0] = False
+            if not roll.y_held[1]:
+                roll.zoom = not roll.zoom     # (R3 is the menu there)
+        return
+    if not down and b == Y and roll.y_held[0]:
+        roll.y_held[0] = False
+    if down and b in (B, X) and roll.y_held[0] and roll.read():
+        roll.y_held[1] = True
+        roll.step_copy(paste=b == X)
         return
     if down and b == Y and auto.read():
         auto.drop()                           # Y, twice: the setting goes (R3 is the menu here)

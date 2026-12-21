@@ -381,6 +381,7 @@ def write(path, data, last):
     return text
 
 
+_clip = [None]                   # a copied step: ("drum" or "synth", its values)
 _resized = [0.0, None]            # when a row was last made longer or shorter, and in which pattern
 
 
@@ -495,6 +496,17 @@ def command(T, c):
     if op == "move":
         move(T, synth, c)
         return
+    if op == "stepcopy":                         # Y held + B: the step under the cursor, to paste with Y + X
+        import copy
+        step = int(c["step"])
+        with seq.lock:
+            if synth:
+                at = seq.covering(step, rid)
+                note = seq.note(at if at is not None else step, rid)
+                _clip[0] = ("synth", copy.deepcopy(note) if note else None)
+            else:
+                _clip[0] = ("drum", copy.deepcopy(seq.step(rid, step)))
+        return
     undo = c.get("undo", True)                   # (one undo step for a whole hold, not one per press)
     if op == "len":                              # a run of + / - presses is one undo step too: copying the pattern
         now, what = time.time(), (synth, e.slot, seq.current)      # for each one left the Brick seconds behind
@@ -517,6 +529,27 @@ def command(T, c):
             st.vel, st.chance = NEW_VEL, 0
             sequencer.forget_chance(st.comp)
             hear(T, synth, rid)
+    elif op == "steppaste":                              # Y held + X: what was copied, on this step
+        clip = _clip[0]
+        if not clip or clip[0] != ("synth" if synth else "drum"):
+            return
+        src, step = clip[1], int(c["step"])
+        fields = ("length", "vel", "chance", "ratchet", "locks", "nudge", "comp") if synth else ("on", "vel", "chance", "ratchet", "locks", "comp")
+        with seq.lock:
+            if synth:
+                start = seq.covering(step, rid)
+                if start is not None:
+                    seq.toggle(start, rid)                   # (what is there goes first)
+                if src is not None and seq.toggle(step, rid):
+                    n = seq.note(step, rid)
+                    for f in fields:
+                        v = getattr(src, f)
+                        setattr(n, f, dict(v) if isinstance(v, dict) else v)
+            else:
+                n = seq.step(rid, step)
+                for f in fields:
+                    v = getattr(src, f)
+                    setattr(n, f, dict(v) if isinstance(v, dict) else v)
     elif op in ("length", "vel", "chance", "ratchet"):                  # one note, set to the value the viewer shows
         import sequencer
         step, value = int(c["step"]), int(c["to"])

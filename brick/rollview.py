@@ -89,6 +89,7 @@ class Roll:
         self.key = self.pattern = self.on_id = None
         self.fonts = None
         self.hold_a = self.hold_b = self.hold_x = None     # the note a held A, B or X is working on
+        self.y_held = [False, False]                       # Y held, and whether B / X was used with it (Y alone: the zoom)
         self.zoom = False               # Y: the rows half as high, twice as many on the screen
         self.last_vel = {}              # per slot: the velocity last set with B + up / down (new notes start there)
 
@@ -165,6 +166,12 @@ class Roll:
         later = [int(s) for s in r["notes"] if int(s) > start]
         return {"text": n[3] if len(n) > 3 else "", "row": self.row, "to_row": self.row, "to": start, "id": r["id"], "start": start, "len": n[0], "vel": n[1] or 127, "chance": n[2], "ratchet": n[4] if len(n) > 4 else 1,
                 "most": min(later + [r["len"]]) - start, "used": False}
+
+    def step_copy(self, paste=False):
+        """Y held + B: copy the step under the cursor; + X: paste it here."""
+        pos = self.at()
+        if pos < LESS:
+            self.send("steppaste" if paste else "stepcopy", step=pos - 1)
 
     def a_down(self, every):
         """A: on - or +, the row one shorter or longer (every: the rows never changed by hand, 16 steps). On an empty step, a note.
