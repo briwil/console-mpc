@@ -17,14 +17,14 @@ cp $T/autom.py.new $B/pi-app/autom.py
 # (the sound-page style, with the thin box round each setting: wherever the Brick keeps Console's soundpage.py)
 echo "getting soundpage.py"
 curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/mpcui/soundpage.py -o $T/soundpage.py.new
-for f in $(find $B -name soundpage.py -not -path "*/brick/*" 2>/dev/null); do cp $T/soundpage.py.new $f; done
+for f in $(find $B/mpc -name soundpage.py 2>/dev/null); do cp $T/soundpage.py.new $f; done
 # (Console's own font, kept beside the Brick's files so the screens never lose it)
 echo "getting Silkscreen font"
 curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/mpcui/fonts/Silkscreen-Regular.ttf -o $T/Silkscreen-Regular.ttf && cp $T/Silkscreen-Regular.ttf $B/brick/Silkscreen-Regular.ttf
 # (the tape page's drawing, grid lines and all: wherever the Brick keeps Console's tapepage.py)
 echo "getting tapepage.py"
 curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/mpcui/tapepage.py -o $T/tapepage.py.new
-for f in $(find $B -name tapepage.py -not -path "*/brick/*" 2>/dev/null); do cp $T/tapepage.py.new $f; done
+for f in $(find $B/mpc -name tapepage.py 2>/dev/null); do cp $T/tapepage.py.new $f; done
 cp $T/jack_brick.so $B/brick/libjack_brick.so
 cp $T/libflacslice.so $B/brick/libflacslice.so
 if [ -d /userdata/roms/ports ]; then
