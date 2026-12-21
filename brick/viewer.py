@@ -799,15 +799,28 @@ def main():
                     held, again = tuple(stick), time.time() + 0.35
                     if way:
                         dpad(way if e.axis == 0 else 0, way if e.axis == 1 else 0)
-        if quit_ask[1]:
-            try:                              # (A on the QUIT? popup: Console saves and closes, which takes a few seconds)
-                screen.fill((0, 0, 0))
-                words = "CONSOLE IS CLOSING"
-                wide = rollview.cw(screen, 0, 0, words, 0, 8, 5, draw=False)
-                rollview.cw(screen, (1024 - wide) // 2, 372, words, (235, 235, 235), 8, 5)
-                pygame.display.flip()
-            except Exception as ex:           # noqa: BLE001
-                log("closing screen:", ex)
+        if quit_ask[1]:                       # (A on the QUIT? popup: Console saves and closes, which takes a few seconds)
+            if app:
+                try:
+                    os.kill(app, 15)          # asks Console to save and quit (run.sh would do it once this ends)
+                except OSError:
+                    pass
+            until = time.time() + 20
+            while time.time() < until:        # the closing screen stays up until Console has gone (drawn twice: the screen has two buffers)
+                try:
+                    screen.fill((0, 0, 0))
+                    words = "CONSOLE IS CLOSING"
+                    wide = rollview.cw(screen, 0, 0, words, 0, 8, 5, draw=False)
+                    rollview.cw(screen, (1024 - wide) // 2, 372, words, (235, 235, 235), 8, 5)
+                    pygame.display.flip()
+                except Exception as ex:       # noqa: BLE001
+                    log("closing screen:", ex)
+                    break
+                try:
+                    os.kill(app, 0)
+                except OSError:
+                    break
+                pygame.time.wait(100)
             return
         if held != (0, 0) and time.time() > again:          # a held d-pad repeats
             again = time.time() + 0.09
