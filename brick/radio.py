@@ -16,18 +16,32 @@ FOLDER = "From radio"
 TOP = 40                                         # how many genres, countries and stations a list holds
 
 
+def _why(text):
+    """Why a request failed, kept in radio-error.txt next to Console's files (for whoever looks)."""
+    try:
+        import os
+        with open(os.path.join(os.environ.get("CONSOLE_HOME", "/tmp"), "radio-error.txt"), "a") as fh:
+            fh.write(text + "\n")
+    except OSError:
+        pass
+
+
 def _get(path):
     """The JSON the directory gives for path, or None (no network)."""
     for s in SERVERS:
+        url = "https://%s.api.radio-browser.info/json/%s" % (s, path)
         try:
-            out = subprocess.run(["curl", "-s", "-f", "-m", "12", "-A", "Console/1.0",
-                                  "https://%s.api.radio-browser.info/json/%s" % (s, path)],
-                                 capture_output=True, timeout=20).stdout
-            data = json.loads(out.decode("utf-8", "replace"))
+            r = subprocess.run(["curl", "-s", "-S", "-f", "-m", "12", "-A", "Console/1.0", url],
+                               capture_output=True, timeout=20)
+            if r.returncode:
+                _why("%s: curl exit %d: %s" % (s, r.returncode, r.stderr.decode("utf-8", "replace").strip()[:200]))
+                continue
+            data = json.loads(r.stdout.decode("utf-8", "replace"))
             if isinstance(data, list):
                 return data
-        except (OSError, ValueError, subprocess.SubprocessError):
-            continue
+            _why("%s: not a list" % s)
+        except (OSError, ValueError, subprocess.SubprocessError) as ex:
+            _why("%s: %s %s" % (s, type(ex).__name__, ex))
     return None
 
 
