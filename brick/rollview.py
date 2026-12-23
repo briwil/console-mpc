@@ -1425,6 +1425,7 @@ class Song:
         self.sock, self.s, self.text, self.fonts = roll.sock, None, "", None
         self.row, self.col = 0, 1               # row -1: the top line; len(rows): the +. col 0: the -
         self.hold = False
+        self.asking = False                     # BOUNCE pressed: the top line asks STEMS or TAPE
 
     def read(self):
         try:
@@ -1448,6 +1449,9 @@ class Song:
 
     def move(self, x, y):
         rows = len(self.s["rows"])
+        b = self.s.get("bounce")
+        if y:
+            self.asking = False
         if self.hold:
             if y and 0 <= self.row < rows and 1 <= self.col <= self.times():
                 self.send("set", row=self.row, col=self.col - 1, d=y)
@@ -1460,13 +1464,14 @@ class Song:
             elif self.row == -1:
                 self.col = 0
         if x:
-            self.col = max(0, min(1 if self.row == -1 else self.times(), self.col + x))
+            last = (1 if self.asking or not b else 2) if self.row == -1 else self.times()
+            self.col = max(0, min(last, self.col + x))
 
     def a(self, down):
         if not down:
             self.hold = False
         elif self.row == -1:
-            self.send("on" if self.col == 0 else "loop")
+            self.top()
         elif self.row == len(self.s["rows"]):
             self.send("add")
             self.row += 1                       # (stay on the +)
@@ -1474,6 +1479,21 @@ class Song:
             self.send("remove", row=self.row)
         else:
             self.hold = True
+
+    def top(self):
+        """A on the top line: SONG, LOOP, BOUNCE (which then asks: STEMS or TAPE; A on the filling bar stops it)."""
+        b = self.s.get("bounce") or {}
+        if self.asking:
+            do = "stems" if self.col == 0 else "tape"
+            if do == "stems" or b.get("tape"):
+                self.send(do)
+                self.asking, self.col = False, 2
+        elif self.col < 2:
+            self.send("on" if self.col == 0 else "loop")
+        elif b.get("done") is not None:
+            self.send("cancel")
+        elif b.get("can"):
+            self.asking, self.col = True, 0
 
     def draw(self, screen):
         small, mid, big = (8, 2), (8, 3), (16, 3)                      # (Console's own font: size, scale)
@@ -1495,10 +1515,25 @@ class Song:
             if here:
                 pygame.draw.rect(screen, WHITE, rect.inflate(10, 10), 5, border_radius=radius + 4)
 
-        for i, (words, lit) in enumerate((("SONG ON" if s["on"] else "SONG OFF", s["on"]),
-                                          ("LOOP ON" if s["loop"] else "LOOP OFF", s["loop"]))):
-            cell(pygame.Rect(12 + i * 276, 38, 260, 54), ON if lit else BEAT, words, mid,
-                 (0, 0, 0) if lit else WHITE, self.row == -1 and self.col == i)
+        b = s.get("bounce")
+        if self.asking:
+            buttons = [("STEMS", False, True), ("TAPE", False, bool(b and b.get("tape")))]
+        else:
+            buttons = [("SONG ON" if s["on"] else "SONG OFF", s["on"], True),
+                       ("LOOP ON" if s["loop"] else "LOOP OFF", s["loop"], True)]
+            if b:
+                buttons.append(("BOUNCE", False, b.get("can") or b.get("done") is not None))
+        for i, (words, lit, ok) in enumerate(buttons):
+            rect = pygame.Rect(12 + i * 276, 38, 260, 54)
+            here = self.row == -1 and self.col == i
+            done = b.get("done") if b and words == "BOUNCE" else None
+            if done is None:
+                cell(rect, ON if lit else BEAT, words, mid, (0, 0, 0) if lit else WHITE if ok else DIM, here)
+            else:                                        # bouncing: the button fills as the song goes by
+                pygame.draw.rect(screen, BEAT, rect, border_radius=12)
+                pygame.draw.rect(screen, WHITE, (rect.x, rect.y, max(8, int(rect.w * done)), rect.h), border_radius=12)
+                if here:
+                    pygame.draw.rect(screen, WHITE, rect.inflate(10, 10), 5, border_radius=16)
         wide = min(170, 870 // max(1, len(names)))
         x0, top, pitch, high, fit = 150, 138, 76, 68, 8
         for c, words in enumerate(names):

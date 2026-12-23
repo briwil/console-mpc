@@ -5,7 +5,7 @@ B=/userdata/console-brick
 T=/tmp/console-brick-update
 RAW=https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/brick
 rm -rf $T; mkdir -p $T
-for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpage.py soundlist.py popups.py relink.py songs.py radio.py radiod.py radioapp.py wavepage.py trimsave.py lists.py run.sh check.sh update.sh jack_brick.so libflacslice.so; do
+for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpage.py soundlist.py popups.py relink.py songs.py radio.py radiod.py radioapp.py wavepage.py bounce.py trimsave.py lists.py run.sh check.sh update.sh jack_brick.so libflacslice.so; do
   echo "getting $f"
   curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 $RAW/$f -o $T/$f
 done
@@ -27,6 +27,13 @@ echo "getting tapepage.py"
 curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/mpcui/tapepage.py -o $T/tapepage.py.new
 echo "looking for tapepage.py"
 for f in $(find $B/mpc -name tapepage.py 2>/dev/null); do cp $T/tapepage.py.new $f; done
+# (the sound core: BOUNCE on the song page needs the newest one)
+echo "getting the sound core"
+if curl -fsSL --connect-timeout 10 --retry 2 --max-time 90 https://github.com/briwil/console-mpc/releases/download/bridge-latest/mpc-bridge.tgz -o $T/bridge.tgz \
+   && tar --no-same-owner -xzf $T/bridge.tgz -C $T mpc/libconsolecore.so; then
+  cp $T/mpc/libconsolecore.so $B/pi-app/core/libconsolecore.so.new && mv $B/pi-app/core/libconsolecore.so.new $B/pi-app/core/libconsolecore.so
+  touch -d "2035-01-01 00:00" $B/pi-app/core/libconsolecore.so
+fi
 echo "copying the last files"
 cp $T/jack_brick.so $B/brick/libjack_brick.so
 cp $T/libflacslice.so $B/brick/libflacslice.so

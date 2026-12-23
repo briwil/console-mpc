@@ -238,6 +238,13 @@ def pressed(T, c):
 
 def song(T, c):
     sg, do, i = T.song, c["do"], int(c.get("row", 0))
+    bounce = sys.modules.get("bounce")                   # BOUNCE (bounce.py: loaded at the start)
+    if bounce:
+        if do in ("stems", "tape", "cancel"):
+            bounce.cancel(T) if do == "cancel" else bounce.start(T, do)
+            return
+        if bounce.busy():                                # (the song's rows stay as they are while it bounces)
+            return
     if do == "on":
         sg.toggle()
     elif do == "loop":
@@ -397,6 +404,11 @@ def install():
             print("brick nav:\n" + traceback.format_exc(), flush=True)
 
     cls.cc, g["handle"] = brick_cc, brick_handle
+    try:
+        import bounce
+        bounce.install()
+    except Exception:                                     # noqa: BLE001
+        print("brick bounce:\n" + traceback.format_exc(), flush=True)
     pad = cls.pad
 
     def brick_pad(self, p, vel):

@@ -367,6 +367,19 @@ static void tape_cycle(int n) {
     }
 }
 
+/* BOUNCE (the song page): every instrument's kit, as it sounds (its inserts, punch-ins and its own reverb and delay), into
+   Python's buffers while the sound core plays, all instruments at once. Sample 0 is the first one heard after PLAY. */
+static float *bounce_l[SLOTS], *bounce_r[SLOTS];
+static int64_t bounce_len, bounce_at;
+static atomic_int bouncing;
+
+void core_bounce_channel(int s, float *l, float *r) { if (s >= 0 && s < SLOTS) { bounce_l[s] = l; bounce_r[s] = r; } }
+void core_bounce(int64_t frames) {             /* frames > 0: start (the buffers' length); 0: stop */
+    atomic_store(&bouncing, 0);
+    if (frames > 0) { bounce_len = frames; bounce_at = 0; atomic_store(&bouncing, 1); }
+}
+int64_t core_bounce_pos(void) { return bounce_at; }
+
 static void slots_cycle(int n) {
     for (int s = 0; s < SLOTS; s++) {
         Slot *sl = &slots[s];
@@ -469,7 +482,13 @@ static void slots_cycle(int n) {
         }
         float *mono = inputs[s * SLOT_CH + DRUM_KIT + 2];
         for (int i = 0; i < n; i++) mono[i] = 0.5f * (kl[i] + kr[i]);
+        if (atomic_load(&bouncing) && playing && bounce_l[s] && bounce_r[s] && bounce_at < bounce_len) {
+            int m = bounce_len - bounce_at < n ? (int)(bounce_len - bounce_at) : n;
+            memcpy(bounce_l[s] + bounce_at, kl, sizeof(float) * m);
+            memcpy(bounce_r[s] + bounce_at, kr, sizeof(float) * m);
+        }
     }
+    if (atomic_load(&bouncing) && playing) bounce_at = bounce_at + n < bounce_len ? bounce_at + n : bounce_len;
 }
 
 static void input_peaks(int n) {

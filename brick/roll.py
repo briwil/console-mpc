@@ -233,7 +233,15 @@ def song_state(T):
     rows = [{"pats": [-1 if r["pats"].get(s) is None else r["pats"][s] for s in slots], "repeat": r["repeat"]}
             for r in list(sg.rows)]
     return {"names": [sg.short(s) for s in slots], "rows": rows, "on": sg.on, "loop": sg.loop,
-            "playing": sg.playing_row if T.playing else None}
+            "playing": sg.playing_row if T.playing else None, "bounce": _bounce(T)}
+
+
+def _bounce(T):
+    try:
+        import bounce
+        return bounce.state(T)
+    except Exception:                                  # noqa: BLE001
+        return None
 
 
 def change_pattern(T, way=0, copy_it=False):
