@@ -77,7 +77,7 @@ def _scale(menu):
         if what == "KEY":
             seq.set_scale(root=seq.root + (1 if delta > 0 else -1))
         else:
-            seq.set_scale(scale=seq.scale + (1 if delta > 0 else -1))
+            seq.set_scale(scale=(seq.scale + (1 if delta > 0 else -1)) % len(notes.SCALES))   # (round and round)
         self.engine.seq_changed()
         self.msg = ""
 
@@ -169,7 +169,7 @@ def _pages(menu, kitmenu, pages):
         names = {"TIMESIG": "TIME SIGNATURE", "FORMAT": "EXPORT FORMAT", "SCREEN": "EXTERNAL SCREEN"}
         rows = [[names.get(w, menu.LABELS.get(w, w)),
                  str(m.setting_text(w) or "").split("  ")[0].split(": ")[0][:14], False] for w in menu.SETTINGS]
-        say(f, "SETTINGS", rows, m.row, right="D-PAD, A: DONE" if m.editing else "A: CHANGE IT",
+        say(f, "SETTINGS", rows, m.row, right="< >, A: DONE" if m.editing else "A: CHANGE IT",
             foot=str(getattr(m, "msg", "") or "") or str(m.setting_text(menu.SETTINGS[m.row]) or ""), boxed=m.editing)
 
     def samples(f, sb):

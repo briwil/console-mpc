@@ -458,7 +458,7 @@ def command(T, c):
     e = T.engine
     seq = e.seq
     synth = bool(T.synth_shown())
-    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "setting", "name", "browse", "start", "grid", "zoom", "bar", "loop", "instmenu", "picker", "deck", "wave"):    # done by Console's own thread, which plays the tape
+    if c["op"] in ("song", "input", "mode", "track", "arm", "preset", "env", "setting", "name", "browse", "start", "grid", "zoom", "bar", "loop", "instmenu", "picker", "deck", "wave", "projset"):    # done by Console's own thread, which plays the tape
         nav.ask(c)
         return
     if c["op"] == "undo":

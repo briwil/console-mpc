@@ -371,12 +371,22 @@ def install():
     def brick_handle(name, T, m, e):
         was_list = False
         _menu[0] = m
+        menu = sys.modules.get("menu")
         try:
             remember(T)                                   # (before this press takes you anywhere)
             was_list = bool(T.inst_page and not T.drum_page and not T.seq_page)
             if isinstance(name, tuple) and name[0] == "BRICK":
                 if name[1]["op"] == "name":
                     popups.name_press(m, name[1])
+                elif name[1]["op"] == "projset":                  # SETTINGS: left / right the value, up / down the row
+                    if m.open and m.mode == "settings":
+                        if name[1].get("x"):
+                            if m.row < len(menu.SETTINGS) and menu.SETTINGS[m.row] not in ("UPDATE", "WIFI", "SCREEN"):
+                                m.change(int(name[1]["x"]))
+                        else:
+                            m.editing, m.msg = False, ""
+                            m.turn(-int(name[1]["y"]))
+                        m.refresh()
                 elif name[1]["op"] == "browse":
                     popups.browse_press(T, name[1])
                 else:

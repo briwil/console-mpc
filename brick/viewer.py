@@ -564,7 +564,9 @@ def dpad(x, y, repeat=False):
             turn(KNOB1 + cursor["knob"], y > 0, faster() if repeat else 1)
             preview["until"] = time.time() + 0.3
     elif where == "other":                    # the instrument picker (pictures side by side) and other menus
-        if x or y:
+        if (x or y) and settings_up():
+            ask("projset", x=x, y=y)
+        elif x or y:
             wheel(x > 0 if x else y < 0)
     elif where in ("tape", "focus"):          # the tape: left / right moves the head, up / down picks a track
         if x:
@@ -581,6 +583,18 @@ def dpad(x, y, repeat=False):
             wheel(y < 0)
         if x:
             turn(KNOB1, x > 0)
+
+listed = [False]                              # the last picture from Console was one of its lists or menus
+
+def settings_up():
+    """True while the project menu's SETTINGS are on the screen."""
+    if not listed[0]:
+        return False
+    try:
+        with open(rollview.LIST) as fh:
+            return json.load(fh).get("title") == "SETTINGS"
+    except (OSError, ValueError):
+        return False
 
 def settings():
     """Which of the sound page's 8 places hold a setting (0-3 the top row, 4-7 the bottom)."""
@@ -902,6 +916,8 @@ def main():
                 shown = None                              # (the moment between two of the viewer's pages: Console's picture isn't shown, it is an old one)
             else:
                 p = picture()
+                if p:
+                    listed[0] = p[1] == (1024, 512) and bool(rollview.marked(p[0]))
                 if p and p[1] == (1024, 512) and rollview.marked(p[0]):
                     rollview.draw_list(screen)
                     pygame.display.flip()
