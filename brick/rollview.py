@@ -165,6 +165,7 @@ class Roll:
         r = self.s["rows"][self.row]
         later = [int(s) for s in r["notes"] if int(s) > start]
         return {"text": n[3] if len(n) > 3 else "", "row": self.row, "to_row": self.row, "to": start, "id": r["id"], "start": start, "len": n[0], "vel": n[1] or 127, "chance": n[2], "ratchet": n[4] if len(n) > 4 else 1,
+                "wander": n[5] if len(n) > 5 else 0,
                 "most": min(later + [r["len"]]) - start, "used": False}
 
     def step_copy(self, paste=False):
@@ -251,6 +252,13 @@ class Roll:
         if x:
             h["chance"] = max(0, min(19, h["chance"] + x))
             self.edit(h, "chance", h["chance"])
+
+    def wander(self, d):
+        """B held on a synth's note, L1 / R1: how far it may land from itself, in scale steps, each time it plays."""
+        h = self.hold_b
+        if h and self.s["kind"] == "synth":
+            h["wander"] = max(0, min(7, h["wander"] + d))
+            self.edit(h, "wander", h["wander"])
 
     def edit(self, h, op, to):
         self.send(op, step=h["start"], to=to, undo=not h.get("saved"))
@@ -340,7 +348,7 @@ class Roll:
                             on[s] = [h["to"] - s] + v[1:]
                         elif h["to"] <= s < h["to"] + size:
                             del on[s]
-                    on[h["to"]] = [size, h["vel"], h["chance"], h.get("text", "")]
+                    on[h["to"]] = [size, h["vel"], h["chance"], h.get("text", ""), h.get("ratchet", 1), h.get("wander", 0)]
             tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
             ends(screen, big, LEFT, y, CELL_, pos if here else None, CH)
             if 0 <= r["len"] - off <= cols:
@@ -370,19 +378,26 @@ class Roll:
                         pygame.draw.rect(screen, colour, box, line, border_radius=rad)
                         if step == r["at"]:
                             pygame.draw.rect(screen, (0, 0, 0), box.inflate(-CELL_ // 4, -CH // 4), 3 if low else 5, border_radius=4 if low else 8)
-                        if step in on and n[2]:                      # the chance, small and black, only when it isn't 100%
+                        marks = [n[3]] if step in on and n[2] else []
+                        if step in on and len(n) > 5 and n[5]:
+                            marks.append("\u00b1%d" % n[5])
+                        if marks:                                    # the chance (only when it isn't 100%) and the random range, small
                             if low:                                  # (zoomed out: a smaller font, to fit the half-height box)
                                 if getattr(self, "micro", None) is None:
                                     self.micro = pygame.font.Font(None, 19)
                                 font = self.micro
                             else:
                                 font = tiny if synth else small
-                            img = font.render(n[3], True, colour)         # in the note's colour where it isn't filled
-                            tag = img.get_rect(center=box.center)
-                            screen.blit(img, tag)
-                            screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
-                            screen.blit(font.render(n[3], True, (0, 0, 0)), tag)
-                            screen.set_clip(None)
+                            if len(marks) > 1 and (low or CH < 2 * font.get_linesize() - 4):
+                                marks = [" ".join(marks)] if font.size(" ".join(marks))[0] <= CELL_ else marks[-1:]
+                            apart = font.get_linesize() - 4
+                            for i, word in enumerate(marks):
+                                img = font.render(word, True, colour)     # in the note's colour where it isn't filled
+                                tag = img.get_rect(center=(box.centerx, box.centery + int((i - (len(marks) - 1) / 2) * apart)))
+                                screen.blit(img, tag)
+                                screen.set_clip(pygame.Rect(box.x, box.bottom - high, CELL_, high))
+                                screen.blit(font.render(word, True, (0, 0, 0)), tag)
+                                screen.set_clip(None)
                 if here and p == pos:
                     pygame.draw.rect(screen, WHITE, box.inflate(*((8, 8) if synth or low else (12, 12))), 4 if low else 5 if synth else 6, border_radius=8 if low else 14 if synth else 18)
         wide = COLS_ * PITCH_ - (PITCH_ - CELL_)                       # the thin bar: the whole row, and the part on screen
@@ -392,6 +407,8 @@ class Roll:
         if found and top <= self.row < top + ROWS_:
             n = found[1]
             line = "VELOCITY: %d   CHANCE: %s   RATCHET: %d" % (n[1] or 127, n[3] if len(n) > 3 else "100%", n[4] if len(n) > 4 else 1)
+            if synth and len(n) > 5 and n[5]:
+                line += "   RANDOM: +/-%d" % n[5]
             _bitmap(screen, LEFT, TOP_ + (self.row - top + 1) * VP + (GAP - 14) // 2 - 2, line, (150, 150, 150), 2)
         for p in range(long):
             pygame.draw.rect(screen, (150, 150, 150) if p < rows[self.row]["len"] else (45, 45, 45),
@@ -399,7 +416,8 @@ class Roll:
         first, last = off + 1, min(long, off + cols)
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, bar, int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
         for k, line in enumerate(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X + " + ("L / R: LENGTH, U / D: RATCHET" if synth else "UP / DOWN: RATCHET"),
-                                  "HOLD B + UP / DOWN: VELOCITY  HOLD B + L / R: CHANCE  SELECT + L3 / R3: UNDO / REDO",
+                                  ("HOLD B + U/D: VELOCITY  L/R: CHANCE  L1/R1: RANDOM  SELECT + L3/R3: UNDO / REDO" if synth else
+                                  "HOLD B + UP / DOWN: VELOCITY  HOLD B + L / R: CHANCE  SELECT + L3 / R3: UNDO / REDO"),
                                   "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY")):
             _bitmap(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
 

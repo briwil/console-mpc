@@ -73,7 +73,7 @@ def state(T):
             used = {pitch for ns in p.notes.values() for pitch in ns}
             scale = {seq.row_note(r) for r in range(seq.note_row_floor(127) + 1)}
             for pitch in sorted(x for x in used | scale if 0 <= x <= 127)[::-1]:
-                on = {s: [int(ns[pitch].length), int(ns[pitch].vel), int(ns[pitch].chance), CHANCES[ns[pitch].chance], int(ns[pitch].ratchet)]
+                on = {s: [int(ns[pitch].length), int(ns[pitch].vel), int(ns[pitch].chance), CHANCES[ns[pitch].chance], int(ns[pitch].ratchet), int(ns[pitch].wander)]
                       for s, ns in p.notes.items() if pitch in ns}
                 rows.append({"name": notes.note_name(pitch), "id": pitch, "len": p.lane_length(pitch), "notes": on})
             home = seq.row_note(seq.low)
@@ -542,7 +542,7 @@ def command(T, c):
         if not clip or clip[0] != ("synth" if synth else "drum"):
             return
         src, step = clip[1], int(c["step"])
-        fields = ("length", "vel", "chance", "ratchet", "locks", "nudge", "comp") if synth else ("on", "vel", "chance", "ratchet", "locks", "comp")
+        fields = ("length", "vel", "chance", "ratchet", "locks", "nudge", "comp", "wander") if synth else ("on", "vel", "chance", "ratchet", "locks", "comp")
         with seq.lock:
             if synth:
                 start = seq.covering(step, rid)
@@ -558,7 +558,7 @@ def command(T, c):
                 for f in fields:
                     v = getattr(src, f)
                     setattr(n, f, dict(v) if isinstance(v, dict) else v)
-    elif op in ("length", "vel", "chance", "ratchet"):                  # one note, set to the value the viewer shows
+    elif op in ("length", "vel", "chance", "ratchet", "wander"):                  # one note, set to the value the viewer shows
         import sequencer
         step, value = int(c["step"]), int(c["to"])
         with seq.lock:
@@ -572,6 +572,10 @@ def command(T, c):
                 n.length = max(1, min(64, value))
             elif op == "vel":
                 n.vel = max(1, min(127, value))
+            elif op == "wander":
+                if synth:
+                    import notes
+                    n.wander = max(0, min(notes.MAX_WANDER, value))
             elif op == "ratchet":
                 n.ratchet = max(1, min(sequencer.MAX_RATCHET, value))
             else:

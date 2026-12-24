@@ -35,6 +35,7 @@ SCALES = [("MAJOR", [0, 2, 4, 5, 7, 9, 11]), ("MINOR", [0, 2, 3, 5, 7, 8, 10]),
           ("MEL MINOR", [0, 2, 3, 5, 7, 9, 11]), ("MAJ PENTA", [0, 2, 4, 7, 9]), ("MIN PENTA", [0, 3, 5, 7, 10]),
           ("BLUES", [0, 3, 5, 6, 7, 10]), ("CHROMATIC", list(range(12)))]
 MAX_LENGTH = MAX_STEPS               # a note can hold for up to a whole pattern
+MAX_WANDER = 7                       # random: how far up or down the scale a note may land
 
 
 def note_name(n):
@@ -43,7 +44,7 @@ def note_name(n):
 
 
 class Note:
-    __slots__ = ("length", "vel", "chance", "ratchet", "locks", "nudge", "comp")
+    __slots__ = ("length", "vel", "chance", "ratchet", "locks", "nudge", "comp", "wander")
 
     def __init__(self, length=1, vel=DEFAULT_VELOCITY):
         self.length = length
@@ -53,6 +54,7 @@ class Note:
         self.locks = {}
         self.comp = {}                   # step components (pulse, hold, jump, rand, rup, rdown): name -> option, see sequencer.COMPONENTS
         self.nudge = 0                   # a step early (-) or late (+), in percent of a step (0: on the beat)
+        self.wander = 0                  # random: each time it plays, up to this many scale steps up or down (0: its own note)
 
 
 class NotePattern:
@@ -185,6 +187,14 @@ class NoteSequencer:
                 self.scale = max(0, min(len(SCALES) - 1, scale))
             self.low = self.note_row_floor(keep)
 
+    def wandered(self, note, most, rng):
+        """A note moved by a random number of scale steps, from `most` down to `most` up (0 among them)."""
+        row = self.note_row(note)
+        if row is None:                                  # (not in the scale: count from the row under it)
+            row = self.note_row_floor(note)
+        to = max(0, min(self.note_row_floor(127), row + rng.randint(-most, most)))
+        return max(0, min(127, self.row_note(to)))
+
     # ------------------------------------------------------------ editing
     def new_length(self):
         return bar_steps(RATES[0][1], self.bar_beats) or 16
@@ -240,7 +250,7 @@ class NoteSequencer:
             return True
 
     def change_note(self, step, note, what, delta):
-        """what: "length", "vel", "chance" or "ratchet". Returns the new value (None if there's no note)."""
+        """what: "length", "vel", "chance", "ratchet" or "wander". Returns the new value (None if there's no note)."""
         with self.lock:
             n = self.note(step, note)
             if n is None:
@@ -254,6 +264,8 @@ class NoteSequencer:
                 sequencer.tidy_chance(n.chance, n.comp)
             elif what == "ratchet":
                 n.ratchet = max(1, min(MAX_RATCHET, n.ratchet + (1 if delta > 0 else -1)))
+            elif what == "wander":
+                n.wander = max(0, min(MAX_WANDER, n.wander + (1 if delta > 0 else -1)))
             return getattr(n, what)
 
     def set_lock(self, step, note, param, value):
@@ -443,6 +455,8 @@ class NoteSequencer:
                     rng = random.Random(hash((self.seed, pitch if per_note else -1, k)))
                     d = rng.randrange(cnt) if name == "rand" else loop % cnt
                     out_pitch = max(0, min(127, pitch + round(d * 12 * octs / cnt) * (-1 if name == "rdown" else 1)))
+                if n.wander:                              # (the same answer all through this time round: ratchets agree)
+                    out_pitch = self.wandered(out_pitch, n.wander, random.Random(hash((self.seed, pitch, k, "w"))))
                 nh = n.ratchet if sequencer.cpass(c, "ratchet", loop, random.Random(hash((self.seed, pitch, k, "r")))) else 1
                 each = step_frames / nh
                 for r in range(nh):
@@ -500,7 +514,7 @@ class NoteSequencer:
                 for step, ns in p.notes.items():
                     for pitch, n in ns.items():
                         notes.setdefault(str(step), {})[str(pitch)] = [
-                            n.length, n.vel, CHANCES[n.chance], n.ratchet, {str(k): v for k, v in n.locks.items()}, n.nudge, dict(n.comp)]
+                            n.length, n.vel, CHANCES[n.chance], n.ratchet, {str(k): v for k, v in n.locks.items()}, n.nudge, dict(n.comp), n.wander]
                 import lfo
                 pats.append({"length": p.length, "rate": p.rate, "notes": notes, "lfos": lfo.to_json(p), "auto": __import__("autom").to_json(p),
                              "lanes": {str(k): v for k, v in p.lane_len.items()},
@@ -554,6 +568,7 @@ class NoteSequencer:
                             n.nudge = max(-50, min(50, int(v[5]))) if len(v) > 5 else 0
                             n.comp = {k: int(x) for k, x in (v[6] if len(v) > 6 else {}).items()
                                       if k != "nudge" and sequencer.comp_ok(k, int(x))}
+                            n.wander = max(0, min(MAX_WANDER, int(v[7]))) if len(v) > 7 else 0
                             p.notes.setdefault(step, {})[pitch] = n
                 self.current = max(0, min(PATTERNS - 1, int(data.get("current", 0))))
             except (TypeError, ValueError, KeyError, IndexError, AttributeError) as e:

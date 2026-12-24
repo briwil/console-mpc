@@ -306,6 +306,10 @@ def button(b, down):
             roll.hold_a = roll.hold_b = roll.hold_x = None
             press(BUTTONS[B])
         return
+    if b in (8, 9) and roll.read() and roll.hold_b:        # B held on a note + L1 / R1: its random range
+        if down:
+            roll.wander(1 if b == 9 else -1)
+        return
     if down and b == A and shift and on_tape():
         ask("start")                          # Select + A: the head back to the beginning
         return
