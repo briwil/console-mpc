@@ -5,6 +5,7 @@ from xml.etree import ElementTree
 import numpy as np
 import pygame
 import rollview
+import lag
 
 NATIVE, MOVE = "/tmp/console-native.rgb", "/tmp/console-move.bin"
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -799,6 +800,7 @@ def main():
     shown, redraw = None, 0.0
     stick = [0, 0]                            # the d-pad when the Brick reports it as a stick
     while time.time() < end:
+        lag.viewer()                          # (freezes are written to lag.txt)
         for e in pygame.event.get():
             if e.type == pygame.JOYDEVICEADDED:          # (a controller that turns up after the start)
                 pads.append(pygame.joystick.Joystick(e.device_index))

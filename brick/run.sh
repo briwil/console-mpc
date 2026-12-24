@@ -35,6 +35,7 @@ done_() {
 }
 trap done_ EXIT
 trap 'exit 0' INT TERM HUP
+: > $B/lag.txt 2>/dev/null                    # (the freezes of this run: lag.py)
 python3 $B/brick/radiod.py > /tmp/console-radiod.log 2>&1 &         # (the radio's helper: Console can't start programs itself)
 RADIOD=$!
 PYTHONPATH=/userdata/console-libs python3 $B/brick/start.py > $B/app.log 2>&1 &

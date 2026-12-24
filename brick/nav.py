@@ -432,6 +432,11 @@ def install():
 
     cls.cc, g["handle"] = brick_cc, brick_handle
     try:
+        import lag
+        lag.install()
+    except Exception:                                     # noqa: BLE001
+        print("brick lag:\n" + traceback.format_exc(), flush=True)
+    try:
         import bounce
         bounce.install()
     except Exception:                                     # noqa: BLE001
