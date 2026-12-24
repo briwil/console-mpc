@@ -1,3 +1,5 @@
+- Mixer: every instrument is heard on the MIX pages, whatever is armed on the tape.
+
 - SETTINGS: left / right goes through the values (KEY and SCALE round and round); up / down only moves between the rows.
 
 - Roll (synths): random steps per note. Hold B on a note and press L1 / R1 (up to ±7): each time it plays, it lands up to that many scale steps above or below, or stays.

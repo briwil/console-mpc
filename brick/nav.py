@@ -23,6 +23,22 @@ _menu = [None]                                 # Console's project menu, for typ
 _last = {}                                     # (slot, instrument) -> the page you were on with it
 
 
+def mixer_hears_all(T):
+    """On the MIX pages every instrument that isn't muted is heard: arming tracks is the tape page's business.
+    (Console's own goes by the armed tracks there.)"""
+    cls = type(T.engine) if T.engine else None
+    if cls is None or getattr(cls, "_brick_mix", False):
+        return
+    own = cls.sounding_slots
+
+    def sounding_slots(e):
+        if T.fx_page:
+            return [i for i in e.loaded_slots() if i not in e.slot_mutes]
+        return own(e)
+
+    cls.sounding_slots, cls._brick_mix = sounding_slots, True
+
+
 def section(T):
     if T.fx_page:
         return "mixer"
@@ -373,6 +389,7 @@ def install():
         _menu[0] = m
         menu = sys.modules.get("menu")
         try:
+            mixer_hears_all(T)
             remember(T)                                   # (before this press takes you anywhere)
             was_list = bool(T.inst_page and not T.drum_page and not T.seq_page)
             if isinstance(name, tuple) and name[0] == "BRICK":
