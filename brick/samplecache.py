@@ -4,6 +4,9 @@ only when a folder has changed (a file added, removed or renamed in it) are they
 import json
 import os
 import threading
+import time
+
+import lag
 
 _lock = threading.Lock()
 
@@ -30,6 +33,9 @@ def install(sampler, keep_in):
             old = kept.get(key)
             if old and all(_changed(d) == when for d, when in old["folders"].items()):
                 return list(old["files"])
+            why = "no list kept yet" if not old else "changed: " + next(
+                d for d, when in old["folders"].items() if _changed(d) != when)
+            began = time.monotonic()
             found, seen = {}, {}
             for top in folders:
                 seen[top] = _changed(top)
@@ -49,6 +55,7 @@ def install(sampler, keep_in):
                 os.replace(keep_in + ".new", keep_in)
             except OSError:
                 pass
+            lag.write("samples listed in %.1f s (%s)" % (time.monotonic() - began, why))
             return list(files)
 
     sampler.list_samples = list_samples

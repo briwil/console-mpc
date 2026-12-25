@@ -1,3 +1,5 @@
+- Start-up: the sample folders are only listed on the first press if a project needs it; lag.txt says why whenever they are listed again.
+
 - Instrument boxes: up / down jumps straight to the box above or below, instead of running through the ones between.
 
 - Start-up: the list of samples is kept between runs, instead of searching the whole card each time (it froze the instrument picker for seconds).

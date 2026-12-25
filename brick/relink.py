@@ -96,7 +96,8 @@ def keep(e, missing=None):
     old = _read(target)
     if missing is None:
         missing = (old or {}).get("missing", {})
-    new = snapshot(e, _files(e), missing)
+    in_use = any(holder[k] for holder, k in places(e).values())
+    new = snapshot(e, _files(e) if in_use else [], missing)   # (no sample in use: no need to list the folders)
     if new != old and (old is not None or new["used"] or new["missing"]) and os.path.isdir(e.project_dir):
         _write(target, new)
 
@@ -163,13 +164,18 @@ def raw_places(meta):
 def note_all(data):
     """Projects saved before this: note their names now, while the numbers still mean what they did here."""
     import sampler
-    files, top = sampler.list_samples(), os.path.join(data, "projects")
+    files, top = None, os.path.join(data, "projects")
     for name in os.listdir(top) if os.path.isdir(top) else []:
         folder = os.path.join(top, name)
         meta = _read(os.path.join(folder, "project.json"))
         if meta is None or os.path.exists(os.path.join(folder, SIDE)):
             continue
-        used = {str(v): files[v - 1] for v in raw_places(meta).values() if 0 < v <= len(files)}
+        raw = raw_places(meta)
+        if not raw:
+            continue
+        if files is None:                                # (listed only when a project needs it: it can take seconds)
+            files = sampler.list_samples()
+        used = {str(v): files[v - 1] for v in raw.values() if 0 < v <= len(files)}
         if used:
             _write(os.path.join(folder, SIDE), {"used": used, "missing": {}})
 
