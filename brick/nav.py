@@ -395,6 +395,10 @@ def install():
             if isinstance(name, tuple) and name[0] == "BRICK":
                 if name[1]["op"] == "name":
                     popups.name_press(m, name[1])
+                elif name[1]["op"] == "slotrow":                  # the instrument boxes: up / down jumps a row
+                    to = T.instp.row + 4 * int(name[1]["d"])
+                    if T.inst_page and not T.instp.mode and 0 <= to < 8:
+                        T.instp.row = to
                 elif name[1]["op"] == "projset":                  # SETTINGS: left / right the value, up / down the row
                     if m.open and m.mode == "settings":
                         if name[1].get("x"):

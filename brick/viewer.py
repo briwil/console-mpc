@@ -578,7 +578,7 @@ def dpad(x, y, repeat=False):
         if x:
             wheel(x > 0)
         if y:
-            wheel(y < 0, 4)
+            ask("slotrow", d=-y)              # straight to the box above / below
     else:
         if y:
             wheel(y < 0)
