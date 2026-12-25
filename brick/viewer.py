@@ -6,6 +6,7 @@ import numpy as np
 import pygame
 import rollview
 import lag
+import volume
 
 NATIVE, MOVE = "/tmp/console-native.rgb", "/tmp/console-move.bin"
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -799,7 +800,10 @@ def main():
     leaving = None                            # (UPDATE CONSOLE: when Console was asked to close)
     shown, redraw = None, 0.0
     stick = [0, 0]                            # the d-pad when the Brick reports it as a stick
+    volume.install()                          # (a bar on top of any page while the volume buttons are used)
+    volume.start()
     while time.time() < end:
+        volume.tick()
         lag.viewer()                          # (freezes are written to lag.txt)
         for e in pygame.event.get():
             if e.type == pygame.JOYDEVICEADDED:          # (a controller that turns up after the start)

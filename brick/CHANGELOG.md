@@ -1,3 +1,5 @@
+- Volume: a thin bar down the left while the volume buttons are used, on any page.
+
 - Start-up: the sample folders are only listed on the first press if a project needs it; lag.txt says why whenever they are listed again.
 
 - Instrument boxes: up / down jumps straight to the box above or below, instead of running through the ones between.
