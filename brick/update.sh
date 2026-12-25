@@ -5,7 +5,7 @@ B=/userdata/console-brick
 T=/tmp/console-brick-update
 RAW=https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/brick
 rm -rf $T; mkdir -p $T
-for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpage.py soundlist.py popups.py relink.py songs.py radio.py radiod.py radioapp.py wavepage.py bounce.py lag.py trimsave.py lists.py run.sh check.sh update.sh jack_brick.so libflacslice.so; do
+for f in start.py viewer.py rollview.py roll.py trace.py updater.py nav.py envpage.py soundlist.py popups.py relink.py songs.py radio.py radiod.py radioapp.py wavepage.py bounce.py lag.py samplecache.py trimsave.py lists.py run.sh check.sh update.sh jack_brick.so libflacslice.so; do
   echo "getting $f"
   curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 $RAW/$f -o $T/$f
 done

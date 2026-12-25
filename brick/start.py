@@ -260,6 +260,13 @@ try:
     os.makedirs("/userdata/console-samples", exist_ok=True)
 except OSError:
     pass
+try:                                          # the list of samples, kept between runs (walking the card froze the start)
+    sys.path.append(os.path.join(HOME, "pi-app"))
+    import sampler
+    import samplecache
+    samplecache.install(sampler, os.path.join(HOME, "samples-cache.json"))
+except Exception as ex:                       # noqa: BLE001 (without it Console is only slower)
+    print("brick sample list:", type(ex).__name__, ex, flush=True)
 app = os.path.join(HOME, "mpc", "mpc_app.py")
 sys.argv = [app]
 runpy.run_path(app, run_name="__main__")
