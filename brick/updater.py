@@ -14,6 +14,13 @@ B = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
 REPO = "briwil/console-mpc"
 
 
+# the whole repository as a zip, and update.sh reading its files from that instead of from the net
+ZIP = ("rm -rf /tmp/console-zip && mkdir /tmp/console-zip && cd /tmp/console-zip && echo getting the zip && "
+       "curl -fsSL --connect-timeout 10 --retry 2 --max-time 180 https://github.com/%%s/archive/%%s.zip -o c.zip && "
+       "python3 -m zipfile -e c.zip . && D=$(echo /tmp/console-zip/*/) && "
+       "sed \"s#https://raw.githubusercontent.com/%%s/\\${1:-main}#file://${D%%/}#g\" ${D}brick/update.sh > u.sh && sh u.sh")
+
+
 def main():
     pygame.display.init()
     pygame.font.init()
@@ -99,6 +106,9 @@ def main():
             sha = "main"
         get = "https://raw.githubusercontent.com/%s/%s/brick/update.sh" % (REPO, sha)
         ok = run("curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 %s -o /tmp/console-update.sh && sh /tmp/console-update.sh %s" % (get, sha))
+        if not ok and not cancelled:      # (that server can turn a network away: the same files in a zip come from another)
+            said.append("getting the zip")
+            ok = run(ZIP % (REPO, sha, REPO))
     if cancelled:
         show("Cancelled")
     elif ok:
