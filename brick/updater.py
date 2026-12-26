@@ -16,9 +16,9 @@ REPO = "briwil/console-mpc"
 
 # the whole repository as a zip, and update.sh reading its files from that instead of from the net
 ZIP = ("rm -rf /tmp/console-zip && mkdir /tmp/console-zip && cd /tmp/console-zip && echo getting the zip && "
-       "curl -fsSL --connect-timeout 10 --retry 2 --max-time 180 https://github.com/%%s/archive/%%s.zip -o c.zip && "
+       "curl -fsSL --connect-timeout 10 --retry 2 --max-time 180 https://github.com/%s/archive/%s.zip -o c.zip && "
        "python3 -m zipfile -e c.zip . && D=$(echo /tmp/console-zip/*/) && "
-       "sed \"s#https://raw.githubusercontent.com/%%s/\\${1:-main}#file://${D%%/}#g\" ${D}brick/update.sh > u.sh && sh u.sh")
+       "sed \"s#https://raw.githubusercontent.com/%s/\\${1:-main}#file://${D%%/}#g\" ${D}brick/update.sh > u.sh && sh u.sh")
 
 
 def main():
