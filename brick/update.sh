@@ -17,6 +17,9 @@ cp $T/autom.py.new $B/pi-app/autom.py
 echo "getting notes.py"
 curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/console/pi-app/notes.py -o $T/notes.py.new
 cp $T/notes.py.new $B/pi-app/notes.py
+echo "getting sequencer.py"
+curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/console/pi-app/sequencer.py -o $T/sequencer.py.new
+cp $T/sequencer.py.new $B/pi-app/sequencer.py
 # (the sound-page style, with the thin box round each setting: wherever the Brick keeps Console's soundpage.py)
 echo "getting soundpage.py"
 curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/mpcui/soundpage.py -o $T/soundpage.py.new
