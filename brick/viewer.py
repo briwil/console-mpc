@@ -356,6 +356,10 @@ def button(b, down):
     if down and b == Y:                       # elsewhere Y is the project menu, with or without Select
         plain(PROJECT)
         return
+    if b in (8, 9) and shift and roll.read() and roll.s["kind"] == "synth":   # Select + L1 / R1: up to the top, back to the notes
+        if down:
+            roll.to_top() if b == 8 else roll.to_grid()
+        return
     if b in NAV:
         if down:
             roll.hold_a = roll.hold_b = roll.hold_x = auto.hold = auto.pick = None
