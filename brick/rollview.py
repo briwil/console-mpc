@@ -114,10 +114,10 @@ class Roll:
         self.zone, self.head = "bars", head
 
     def to_top(self):
-        """Select + L1: straight up to the section bars, or to the mode box on a piano roll."""
+        """X tapped: straight up to the section bars, or to the mode box on a piano roll."""
         self.hold_a = self.hold_b = self.hold_x = None
         if self.zone == "grid":
-            self.last = (self.row, self.pos)         # (R1 comes back to this note)
+            self.last = (self.row, self.pos)         # (another tap comes back to this note)
         if self.heads():
             self.to_bars(self.head)
         else:

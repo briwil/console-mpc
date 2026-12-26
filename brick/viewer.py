@@ -92,6 +92,7 @@ TAPE = {A: (SPLICE, LOOP), B: (COPY, None), X: (CUT, LOOP), Y: (DROP, PROJECT), 
 quit_ask = [False, False]                       # the QUIT? popup is up, and A was pressed on it
 y_hold = [False, False]                         # Y held in the sample list, and whether it was used with up / down
 a_held = [False]                              # A held on the Sampler's settings
+x_tap = [0]                                   # when X went down on the roll, while it can still be a tap
 list_a = []                                 # A held on the instrument list: [when], or [0] once a long hold has acted
 held_keys = {}                                # a tape button being held: cut and copy can take several pieces
 playing = {}                                  # a face button held on a sound page: (its pad, the note sounding)
@@ -312,6 +313,13 @@ def button(b, down):
         if down:
             roll.wander(1 if b == 9 else -1)
         return
+    if b == X:                                # X tapped on a synth's roll: up to the top, again: back to the note
+        if down:
+            x_tap[0] = time.time() if roll.read() and roll.s["kind"] == "synth" and not (shift or roll.y_held[0]) else 0
+        elif x_tap[0] and time.time() - x_tap[0] < 0.4 and roll.read():
+            x_tap[0], roll.hold_x = 0, None
+            roll.to_top() if roll.zone == "grid" else roll.to_grid()
+            return
     if b in (A, B, X) and roll.read() and roll.zone != "grid":      # playheads: the cursor is off the notes
         if not (down and b == X and shift):
             roll.zone_button("a" if b == A else "b" if b == B else "x", down)
@@ -355,10 +363,6 @@ def button(b, down):
         return
     if down and b == Y:                       # elsewhere Y is the project menu, with or without Select
         plain(PROJECT)
-        return
-    if b in (8, 9) and shift and roll.read() and roll.s["kind"] == "synth":   # Select + L1 / R1: up to the top, back to the notes
-        if down:
-            roll.to_top() if b == 8 else roll.to_grid()
         return
     if b in NAV:
         if down:
@@ -456,6 +460,8 @@ def wheel(forward, times=1):
         time.sleep(0.02)
 
 def dpad(x, y, repeat=False):
+    if x or y:
+        x_tap[0] = 0                          # (X was held for the d-pad, not tapped)
     if quit_ask[0]:
         return
     if y_hold[0] and on_tape() and not files.read():        # the tape, Y held: up zooms in, down zooms out
@@ -500,9 +506,7 @@ def dpad(x, y, repeat=False):
         wave.move(x, y, repeat)
         return
     if roll.read() and shift:                 # Select + left / right: the pattern; Select + up: a copy of it
-        if y < 0 and not x:
-            roll.to_grid()                    # Select + down: back to the notes
-        elif x:
+        if x:
             ask("pattern", d=x)
         elif y > 0 and not repeat:
             ask("copy")
