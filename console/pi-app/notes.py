@@ -45,8 +45,30 @@ ONE_SPEED = 5
 WAYS = [">>", "<<", "><", "<>"]      # forward, back, there and back, back and there
 
 
+HEAD_VELS = ["SAME", "LOUDER", "SOFTER", "SQUASH", "FLIP"]
+HEAD_LENGTHS = [("1/4X", 0.25), ("1/2X", 0.5), ("1X", 1.0), ("2X", 2.0), ("4X", 4.0)]     # note length, times
+HEAD_SETTINGS = {                    # (lowest, highest, as new)
+    "way": (0, len(WAYS) - 1, 0), "speed": (0, len(SPEEDS) - 1, ONE_SPEED),
+    "chance": (0, 100, 100),         # % of the notes it comes to that it plays
+    "offset": (0, 127, 0),           # steps into its section that it starts from
+    "pitch": (-14, 14, 0),           # scale steps up or down
+    "invert": (0, 1, 0),             # high notes low, low notes high
+    "vel": (0, len(HEAD_VELS) - 1, 0), "len": (0, len(HEAD_LENGTHS) - 1, 2),
+    "repeats": (0, 8, 0), "gap": (1, 16, 3),      # echoes: how many, and the steps between them
+    "fade": (0, 90, 20),             # % quieter each echo
+}
+
+
 def new_head(n, length):
-    return {"on": 1 if n == 0 else 0, "start": 0, "end": length, "speed": ONE_SPEED, "way": 0}
+    h = {"on": 1 if n == 0 else 0, "start": 0, "end": length}
+    h.update({key: new for key, (_lo, _hi, new) in HEAD_SETTINGS.items()})
+    return h
+
+
+def head_velocity(vel, mode):
+    vel = vel or DEFAULT_VELOCITY
+    to = (vel, vel + 25, vel - 35, 100 + (vel - 100) // 3, 128 - vel)[mode]
+    return max(1, min(127, to))
 
 
 def new_heads(length):
@@ -62,6 +84,7 @@ def head_section(h, length):
 def head_step(h, k, length):
     """(the step a playhead is on after k steps of its own, whether it is going backwards)."""
     start, n = head_section(h, length)
+    k += h.get("offset", 0)
     way = h["way"]
     if way == 0:
         return start + k % n, False
@@ -519,48 +542,67 @@ class NoteSequencer:
 
     def _head_events(self, a, b, block_start, fpb):
         """Playheads: each one that is on walks its own section at its own speed, sounding the notes it comes to. Going
-        backwards a note starts where it ends (as on tape)."""
+        backwards a note starts where it ends (as on tape). An echo is a step played again, `gap` steps later."""
         out = []
         p = self.pattern
         spb = p.steps_per_beat() * self._tf()
+        rows = [self._row_of(pitch) for ns in p.notes.values() for pitch in ns]
+        mirror = min(rows) + max(rows) if rows else 0
         for number, h in enumerate(p.heads):
             if not h["on"]:
                 continue
             step_frames = fpb / (spb * SPEEDS[h["speed"]][1])
             start, size = head_section(h, p.length)
-            first = max(0, math.floor((a - self.anchor) / step_frames) - 1)
-            last = math.floor((b - self.anchor) / step_frames) + 1
-            for k in range(first, last + 1):
-                t0 = self.anchor + k * step_frames
-                if t0 >= b or t0 + step_frames <= a:
-                    continue
-                at, back = head_step(h, k, p.length)
-                if back:
-                    hits = [(pitch, n) for s, ns in p.notes.items() for pitch, n in ns.items()
-                            if s >= start and s < start + size and min(s + n.length, start + size) - 1 == at]
-                else:
-                    hits = list(p.at(at).items())
-                loop = k // size
-                for pitch, n in hits:
-                    seed = hash((self.seed, pitch, k, number))
-                    out_pitch = pitch
-                    if n.wander:
-                        out_pitch = self.wandered(pitch, n.wander, random.Random(seed ^ 0x55))
-                    nh = max(1, n.ratchet)
-                    each = step_frames / nh
-                    for r in range(nh):
-                        t = t0 + r * each
-                        if a <= t < b:
-                            key = (pitch, k, number)
-                            if key not in self._decided:
-                                self._decided[key] = chance_passes(n.chance, loop, n.comp.get("chance_p", 100))
-                            if self._decided[key]:
-                                gate = each * 0.9 if r < nh - 1 else n.length * step_frames - r * each - 1
-                                locks = dict(n.locks)
-                                locks["gate"] = max(1, int(gate))
-                                out.append((int(t - block_start), out_pitch, n.vel, locks))
+            stretch = HEAD_LENGTHS[h["len"]][1]
+            for echo in range(h["repeats"] + 1):
+                late = echo * h["gap"] * step_frames
+                quieter = (1 - h["fade"] / 100) ** echo
+                first = max(0, math.floor((a - late - self.anchor) / step_frames) - 1)
+                last = math.floor((b - late - self.anchor) / step_frames) + 1
+                for k in range(first, last + 1):
+                    t0 = self.anchor + k * step_frames + late
+                    if t0 >= b or t0 + step_frames <= a:
+                        continue
+                    at, back = head_step(h, k, p.length)
+                    if back:
+                        hits = [(pitch, n) for s, ns in p.notes.items() for pitch, n in ns.items()
+                                if s >= start and s < start + size and min(s + n.length, start + size) - 1 == at]
+                    else:
+                        hits = list(p.at(at).items())
+                    loop = (k + h["offset"]) // size
+                    for pitch, n in hits:
+                        seed = hash((self.seed, pitch, k, number))
+                        if h["chance"] < 100 and random.Random(seed ^ 0x77).random() * 100 >= h["chance"]:
+                            continue
+                        out_pitch = pitch
+                        if n.wander:
+                            out_pitch = self.wandered(out_pitch, n.wander, random.Random(seed ^ 0x55))
+                        if h["invert"] or h["pitch"]:
+                            row = self._row_of(out_pitch)
+                            row = (mirror - row if h["invert"] else row) + h["pitch"]
+                            row = max(0, min(self.note_row_floor(127), row))
+                            out_pitch = max(0, min(127, self.row_note(row)))
+                        vel = max(1, int(round(head_velocity(n.vel, h["vel"]) * quieter)))
+                        nh = max(1, n.ratchet)
+                        each = step_frames / nh
+                        for r in range(nh):
+                            t = t0 + r * each
+                            if a <= t < b:
+                                key = (pitch, k, number)
+                                if key not in self._decided:
+                                    self._decided[key] = chance_passes(n.chance, loop, n.comp.get("chance_p", 100))
+                                if self._decided[key]:
+                                    gate = each * 0.9 if r < nh - 1 else max(each * 0.9 * min(1.0, stretch),
+                                                                              n.length * step_frames * stretch - r * each - 1)
+                                    locks = dict(n.locks)
+                                    locks["gate"] = max(1, int(gate))
+                                    out.append((int(t - block_start), out_pitch, vel, locks))
         out.sort(key=lambda e: e[0])
         return out
+
+    def _row_of(self, pitch):
+        row = self.note_row(pitch)
+        return self.note_row_floor(pitch) if row is None else row
 
     def head_positions(self, tape_frame, frames_per_beat):
         """The step each playhead is on (-1: off)."""
@@ -591,10 +633,9 @@ class NoteSequencer:
             h = p.heads[number]
             if what == "on":
                 h["on"] = 1 if value else 0
-            elif what == "way":
-                h["way"] = max(0, min(len(WAYS) - 1, value))
-            elif what == "speed":
-                h["speed"] = max(0, min(len(SPEEDS) - 1, value))
+            elif what in HEAD_SETTINGS:
+                lo, hi, _new = HEAD_SETTINGS[what]
+                h[what] = max(lo, min(hi, value))
             elif what in ("slide", "size"):
                 start, size = head_section(h, p.length)
                 if what == "slide":
@@ -686,8 +727,8 @@ class NoteSequencer:
                         p.heads = new_heads(p.length)
                         for h, v in zip(p.heads, hs):
                             h["on"] = 1 if v.get("on") else 0
-                            h["way"] = max(0, min(len(WAYS) - 1, int(v.get("way", 0))))
-                            h["speed"] = max(0, min(len(SPEEDS) - 1, int(v.get("speed", ONE_SPEED))))
+                            for key, (lo, hi, new) in HEAD_SETTINGS.items():
+                                h[key] = max(lo, min(hi, int(v.get(key, new))))
                             h["start"] = max(0, min(MAX_STEPS - 1, int(v.get("start", 0))))
                             h["end"] = max(h["start"] + 1, min(MAX_STEPS, int(v.get("end", p.length))))
                     for step, ns in (pd.get("notes") or {}).items():

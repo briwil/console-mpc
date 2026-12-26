@@ -83,7 +83,8 @@ ALT = "outline"                # the sequencer's rows: every other one in a teal
 
 HEAD_COLOURS = [(240, 196, 40), (70, 190, 200), (225, 90, 120), (130, 200, 90)]      # the playheads
 MODES = ["PIANO ROLL", "PLAYHEADS"]
-DRAWER = ["on", "section", "way", "speed"]
+DRAWER = ["on", "section", "way", "speed", "chance", "offset", "pitch", "invert", "vel", "len", "repeats", "gap", "fade"]
+DRAWER_WORDS = {"offset": "START", "vel": "VELOCITY", "len": "LENGTH", "gap": "SPACING"}     # (else the key, in capitals)
 WAYS_SHOWN = 4
 
 
@@ -173,7 +174,11 @@ class Roll:
                 what = DRAWER[self.box]
                 if what == "on":
                     self.head_send("on", 1 if y > 0 else 0)
-                elif what in ("way", "speed"):
+                elif what == "chance" or what == "fade":
+                    self.head_send(what, h[what] + 10 * y)
+                elif what == "offset":
+                    self.head_send(what, max(0, min(h["size"] - 1, h[what] + y)))
+                elif what != "section":
                     self.head_send(what, h[what] + y)
 
     def zone_button(self, which, down):
@@ -639,14 +644,23 @@ class Roll:
         screen.fill((0, 0, 0), (0, 532, 1024, 236))
         pygame.draw.rect(screen, colour, (0, 532, 1024, 4))
         values = {"on": "ON" if h["on"] else "OFF", "section": "%d-%d" % (h["start"] + 1, h["start"] + h["size"]),
-                  "way": h["way_text"], "speed": h["speed_text"]}
-        for i, what in enumerate(DRAWER):
+                  "way": h["way_text"], "speed": h["speed_text"], "chance": "%d%%" % h["chance"],
+                  "offset": "+%d" % h["offset"] if h["offset"] else "0", "pitch": "%+d" % h["pitch"] if h["pitch"] else "0",
+                  "invert": "ON" if h["invert"] else "OFF", "vel": h["vel_text"], "len": h["len_text"],
+                  "repeats": str(h["repeats"]), "gap": str(h["gap"]), "fade": "%d%%" % h["fade"]}
+        first = max(0, min(len(DRAWER) - 4, self.box - 1))           # four boxes show; the row slides sideways
+        for i, what in enumerate(DRAWER[first:first + 4]):
             box = pygame.Rect(16 + i * 252, 560, 236, 150)
-            pygame.draw.rect(screen, colour if i == self.box else (110, 110, 110), box, 5 if i == self.box else 2)
-            word = what.upper()
+            pygame.draw.rect(screen, colour if i + first == self.box else (110, 110, 110), box, 5 if i + first == self.box else 2)
+            word = DRAWER_WORDS.get(what, what.upper())
             cw(screen, box.centerx - cw(screen, 0, 0, word, 0, 8, 3, draw=False) // 2, box.y + 26, word, (130, 130, 130), 8, 3)
             value, k = values[what], 6
+            while k > 3 and cw(screen, 0, 0, value, 0, 8, k, draw=False) > box.w - 20:
+                k -= 1
             cw(screen, box.centerx - cw(screen, 0, 0, value, 0, 8, k, draw=False) // 2, box.y + 78, value, MENU_WHITE, 8, k)
+        step = 992 / len(DRAWER)                                     # where in the row these four are
+        pygame.draw.rect(screen, (60, 60, 60), (16, 716, 992, 6))
+        pygame.draw.rect(screen, (150, 150, 150), (16 + int(first * step), 716, int(4 * step), 6))
         line = "LEFT / RIGHT: PICK   UP / DOWN: CHANGE   B: CLOSE"
         if DRAWER[self.box] == "section":
             line = "A: GO TO ITS BAR   B: CLOSE"

@@ -98,7 +98,8 @@ def state(T):
                 at = seq.head_positions(e._heard_frame(), e.frames_per_beat()) if e.playing else [-1] * len(heads)
                 extra["heads"] = [dict(h, at=at[i], start=notes.head_section(h, seq.pattern.length)[0],
                                        size=notes.head_section(h, seq.pattern.length)[1], speed_text=notes.SPEEDS[h["speed"]][0],
-                                       way_text=notes.WAYS[h["way"]]) for i, h in enumerate(heads)]
+                                       way_text=notes.WAYS[h["way"]],
+                                       len_text=notes.HEAD_LENGTHS[h["len"]][0], vel_text=notes.HEAD_VELS[h["vel"]]) for i, h in enumerate(heads)]
     return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows, **extra}
 
 
