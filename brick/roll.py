@@ -87,11 +87,11 @@ def state(T):
                 rows.append({"name": str(names[i]) if i < len(names) else "L%d" % (i + 1), "id": i,
                              "len": ln.length, "notes": on})
             home = 0
-        heads = getattr(seq.pattern, "heads", None) if synth else None
+        heads = getattr(seq.pattern, "heads", None)
         for r in rows:
             r["at"] = -1 if heads else _playhead(e, seq, synth, r["id"])
-        extra = {}
-        if synth:
+        extra = {"heads": None}
+        if heads or synth:
             import notes
             extra = {"length": seq.pattern.length, "heads": None}
             if heads:
@@ -513,11 +513,11 @@ def command(T, c):
         return
     rid, op = int(c["id"]), c["op"]
     if op in ("seqmode", "head"):                        # playheads: the sequencer's kind, and one playhead's settings
-        if synth:
+        if synth or e.drums:
             if c.get("undo", True):
                 seq.snapshot()
             if op == "seqmode":
-                seq.set_mode(bool(c["heads"]))
+                seq.set_mode(bool(c["heads"])) if synth else seq.set_mode(bool(c["heads"]), e.drums.lanes)
             else:
                 seq.change_head(int(c["n"]), str(c["what"]), int(c["to"]))
             e.seq_changed()
@@ -606,6 +606,8 @@ def command(T, c):
         most = 64
         if synth and getattr(seq.pattern, "heads", None):    # (playheads: one length for the whole pattern)
             seq.change_track("length", int(c["d"]))
+        elif not synth and getattr(seq.pattern, "heads", None):
+            seq.change_head_length(int(c["d"]))
         elif c.get("all"):                                     # Select + A: every row that was never set by hand, 16 steps more or fewer
             d = int(c["d"])
             if synth:

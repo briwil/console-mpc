@@ -315,7 +315,7 @@ def button(b, down):
         return
     if b == X:                                # X tapped on a synth's roll: up to the top, again: back to the note
         if down:
-            x_tap[0] = time.time() if roll.read() and roll.s["kind"] == "synth" and not (shift or roll.y_held[0]) else 0
+            x_tap[0] = time.time() if roll.read() and not (shift or roll.y_held[0]) else 0
         elif x_tap[0] and time.time() - x_tap[0] < 0.4 and roll.read():
             x_tap[0], roll.hold_x = 0, None
             roll.to_top() if roll.zone == "grid" else roll.to_grid()

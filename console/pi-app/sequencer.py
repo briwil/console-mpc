@@ -192,6 +192,8 @@ class Lane:
 class Pattern:
     def __init__(self, length=16):
         self.lanes = [Lane(length) for _ in range(LANES)]
+        self.heads = None                    # None: a step grid. Else the playheads' settings (notes.new_heads)
+        self.length, self.kit = length, LANES      # (with playheads: one length for every row, and how many drums)
 
     def empty(self):
         return not any(s.on or s.locks for lane in self.lanes for s in lane.steps)
@@ -542,7 +544,101 @@ class Sequencer:
             st[1] += len(path)
             st[0] += 1
 
+    # ---- playheads: several read the same rows, each its own way (see notes.py)
+
+    def _head_events(self, a, b, block_start, fpb):
+        import notes
+        out = []
+        p = self.pattern
+        spb = self.spb(p.lanes[0])
+        kit = max(1, p.kit)
+        for number, h in enumerate(p.heads):
+            if not h["on"]:
+                continue
+            step_frames = fpb / (spb * notes.SPEEDS[h["speed"]][1])
+            size = notes.head_section(h, p.length)[1]
+            for echo in range(h["repeats"] + 1):
+                late = echo * h["gap"] * step_frames
+                quieter = (1 - h["fade"] / 100) ** echo
+                first = max(0, math.floor((a - late - self.anchor) / step_frames) - 1)
+                last = math.floor((b - late - self.anchor) / step_frames) + 1
+                for k in range(first, last + 1):
+                    t0 = self.anchor + k * step_frames + late
+                    if t0 >= b or t0 + step_frames <= a:
+                        continue
+                    at = notes.head_step(h, k, p.length)[0]
+                    loop = (k + h["offset"]) // size
+                    for li, ln in enumerate(p.lanes[:kit]):
+                        s = ln.steps[at]
+                        if not s.on:
+                            continue
+                        if h["chance"] < 100 and random.Random(hash((self.seed, li, k, number, "h"))).random() * 100 >= h["chance"]:
+                            continue
+                        to = kit - 1 - li if h["invert"] else li
+                        to = (to + h["move"]) % kit
+                        rng = random.Random(hash((self.seed, li, k, number)))
+                        hits = s.ratchet if s.ratchet else rng.randint(1, MAX_RATCHET)
+                        vel = max(1, int(round(notes.head_velocity(s.vel or rng.randint(1, 127), h["vel"]) * quieter)))
+                        locks = dict(s.locks) if to == li else {}      # (locks belong to their own drum's settings)
+                        if h["pitch"] and PITCH:
+                            try:
+                                locks = PITCH(to, locks, h["pitch"], self)
+                            except Exception:                           # noqa: BLE001
+                                pass
+                        for r in range(hits):
+                            t = t0 + r * step_frames / hits
+                            if a <= t < b:
+                                key = (li, k, number)
+                                if key not in self._decided:
+                                    self._decided[key] = chance_passes(s.chance, loop, s.comp.get("chance_p", 100))
+                                if self._decided[key]:
+                                    out.append((int(t - block_start), to, vel, locks))
+        out.sort(key=lambda e: e[0])
+        return out
+
+    def set_mode(self, heads, kit):
+        """Step grid or playheads, for the pattern playing: its steps are cleared (the viewer asked first; undo brings them back)."""
+        import notes
+        with self.lock:
+            p = self.pattern
+            p.kit = max(1, min(LANES, kit))
+            p.length = max(ln.length for ln in p.lanes[:p.kit])
+            rate = p.lanes[0].rate
+            p.lanes = [Lane(p.length) for _ in range(LANES)]
+            for ln in p.lanes:
+                ln.rate = rate
+            p.heads = notes.new_heads(p.length) if heads else None
+            self._decided.clear()
+
+    def change_head(self, number, what, value):
+        import notes
+        with self.lock:
+            p = self.pattern
+            if p.heads and 0 <= number < notes.HEADS:
+                notes.set_head(p.heads[number], what, value, p.length)
+
+    def change_head_length(self, delta):
+        with self.lock:
+            p = self.pattern
+            old = p.length
+            p.length = max(1, min(MAX_STEPS, old + delta))
+            for ln in p.lanes:
+                ln.length = p.length
+            for h in p.heads or []:                   # (a section that reached the end still does)
+                if h["end"] >= old:
+                    h["end"] = p.length
+
+    def head_positions(self, tape_frame, frames_per_beat):
+        import notes
+        with self.lock:
+            p = self.pattern
+            if not p.heads:
+                return []
+            return notes.positions(p.heads, tape_frame - self.anchor, self.spb(p.lanes[0]), frames_per_beat, p.length)
+
     def _events(self, a, b, block_start, fpb):
+        if getattr(self.pattern, "heads", None):
+            return self._head_events(a, b, block_start, fpb)
         out = []
         for li, ln in enumerate(self.pattern.lanes):
             step_frames = fpb / self.spb(ln)
@@ -620,6 +716,8 @@ class Sequencer:
                     lanes.append({"length": ln.length, "rate": ln.rate, "hits": ln.hits, "rotate": ln.rotate, "steps": steps})
                 import lfo
                 pats.append({"lanes": lanes, "lfos": lfo.to_json(p), "auto": __import__("autom").to_json(p)})
+                if getattr(p, "heads", None):
+                    pats[-1].update(heads=[dict(h) for h in p.heads], length=p.length, kit=p.kit)
             import punch
             return {"current": self.current, "patterns": pats, "punchfx": punch.to_json(self)}
 
@@ -654,6 +752,12 @@ class Sequencer:
                                 s.locks = {int(k): int(x) for k, x in (v[4] if len(v) > 4 else {}).items()}
                                 s.comp = {k: int(x) for k, x in (v[5] if len(v) > 5 else {}).items()
                                           if comp_ok(k, int(x))}
+                for p, pd in zip(self.patterns, data.get("patterns", [])):
+                    if isinstance(pd.get("heads"), list) and pd["heads"]:
+                        import notes
+                        p.length = max(1, min(MAX_STEPS, int(pd.get("length", 16))))
+                        p.kit = max(1, min(LANES, int(pd.get("kit", LANES))))
+                        p.heads = notes.load_heads(pd["heads"], p.length)
                 self.current = max(0, min(PATTERNS - 1, int(data.get("current", 0))))
             except (TypeError, ValueError, KeyError, IndexError, AttributeError) as e:
                 print("Sequencer: couldn't read the saved patterns:", e)

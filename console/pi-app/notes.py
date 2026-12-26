@@ -56,7 +56,45 @@ HEAD_SETTINGS = {                    # (lowest, highest, as new)
     "vel": (0, len(HEAD_VELS) - 1, 0), "len": (0, len(HEAD_LENGTHS) - 1, 2),
     "repeats": (0, 8, 0), "gap": (1, 16, 3),      # echoes: how many, and the steps between them
     "fade": (0, 90, 20),             # % quieter each echo
+    "move": (-15, 15, 0),            # drums only: play the drum this many rows along (pitch retunes the same drum)
 }
+
+
+def set_head(h, what, value, length):
+    """One playhead setting changed (kept in range)."""
+    if what == "on":
+        h["on"] = 1 if value else 0
+    elif what in HEAD_SETTINGS:
+        lo, hi, _new = HEAD_SETTINGS[what]
+        h[what] = max(lo, min(hi, value))
+    elif what in ("slide", "size"):
+        start, size = head_section(h, length)
+        if what == "slide":
+            start = max(0, min(length - size, value))
+        else:
+            size = max(1, min(length - start, value))
+        h["start"], h["end"] = start, start + size
+
+
+def load_heads(saved, length):
+    """The playheads as saved (older saves lack the newer settings)."""
+    heads = new_heads(length)
+    for h, v in zip(heads, saved):
+        h["on"] = 1 if v.get("on") else 0
+        for key, (lo, hi, new) in HEAD_SETTINGS.items():
+            h[key] = max(lo, min(hi, int(v.get(key, new))))
+        h["start"] = max(0, min(MAX_STEPS - 1, int(v.get("start", 0))))
+        h["end"] = max(h["start"] + 1, min(MAX_STEPS, int(v.get("end", length))))
+    return heads
+
+
+def positions(heads, since, spb, frames_per_beat, length):
+    """The step each playhead is on, `since` frames from PLAY (-1: off)."""
+    out = []
+    for h in heads:
+        k = math.floor(since / (frames_per_beat / (spb * SPEEDS[h["speed"]][1])))
+        out.append(head_step(h, max(0, k), length)[0] if h["on"] else -1)
+    return out
 
 
 def new_head(n, length):
@@ -610,12 +648,7 @@ class NoteSequencer:
             p = self.pattern
             if not p.heads:
                 return []
-            spb = p.steps_per_beat() * self._tf()
-            out = []
-            for h in p.heads:
-                k = math.floor((tape_frame - self.anchor) / (frames_per_beat / (spb * SPEEDS[h["speed"]][1])))
-                out.append(head_step(h, max(0, k), p.length)[0] if h["on"] else -1)
-            return out
+            return positions(p.heads, tape_frame - self.anchor, p.steps_per_beat() * self._tf(), frames_per_beat, p.length)
 
     def set_mode(self, heads):
         """Piano roll or playheads, for the pattern playing: its notes are cleared (the viewer asked first; undo brings them back)."""
@@ -630,19 +663,7 @@ class NoteSequencer:
             p = self.pattern
             if not p.heads or not 0 <= number < HEADS:
                 return
-            h = p.heads[number]
-            if what == "on":
-                h["on"] = 1 if value else 0
-            elif what in HEAD_SETTINGS:
-                lo, hi, _new = HEAD_SETTINGS[what]
-                h[what] = max(lo, min(hi, value))
-            elif what in ("slide", "size"):
-                start, size = head_section(h, p.length)
-                if what == "slide":
-                    start = max(0, min(p.length - size, value))
-                else:
-                    size = max(1, min(p.length - start, value))
-                h["start"], h["end"] = start, start + size
+            set_head(p.heads[number], what, value, p.length)
 
     def _next_gap(self, p, pitch, k, per_note, most):
         """Steps from slot k until the same note starts again in its row (at most `most`), or None. A note that held on past
@@ -724,13 +745,7 @@ class NoteSequencer:
                                    if 0 <= int(k) <= 127 and int(v) != p.rate}
                     hs = pd.get("heads")
                     if isinstance(hs, list) and hs:
-                        p.heads = new_heads(p.length)
-                        for h, v in zip(p.heads, hs):
-                            h["on"] = 1 if v.get("on") else 0
-                            for key, (lo, hi, new) in HEAD_SETTINGS.items():
-                                h[key] = max(lo, min(hi, int(v.get(key, new))))
-                            h["start"] = max(0, min(MAX_STEPS - 1, int(v.get("start", 0))))
-                            h["end"] = max(h["start"] + 1, min(MAX_STEPS, int(v.get("end", p.length))))
+                        p.heads = load_heads(hs, p.length)
                     for step, ns in (pd.get("notes") or {}).items():
                         step = int(step)
                         if not 0 <= step < MAX_STEPS:
