@@ -38,6 +38,39 @@ MAX_LENGTH = MAX_STEPS               # a note can hold for up to a whole pattern
 MAX_WANDER = 7                       # random: how far up or down the scale a note may land
 
 
+HEADS = 4                            # playheads: several read the same notes, each its own way
+SPEEDS = [("1/4X", 0.25), ("1/3X", 1 / 3), ("1/2X", 0.5), ("2/3X", 2 / 3), ("3/4X", 0.75), ("1X", 1.0), ("4/3X", 4 / 3),
+          ("1.5X", 1.5), ("2X", 2.0), ("3X", 3.0), ("4X", 4.0)]
+ONE_SPEED = 5
+WAYS = [">>", "<<", "><", "<>"]      # forward, back, there and back, back and there
+
+
+def new_head(n, length):
+    return {"on": 1 if n == 0 else 0, "start": 0, "end": length, "speed": ONE_SPEED, "way": 0}
+
+
+def new_heads(length):
+    return [new_head(n, length) for n in range(HEADS)]
+
+
+def head_section(h, length):
+    """(first step, steps) of a playhead's section, kept inside a pattern of `length` steps."""
+    start = max(0, min(length - 1, h["start"]))
+    return start, max(1, min(length, h["end"]) - start)
+
+
+def head_step(h, k, length):
+    """(the step a playhead is on after k steps of its own, whether it is going backwards)."""
+    start, n = head_section(h, length)
+    way = h["way"]
+    if way == 0:
+        return start + k % n, False
+    if way == 1:
+        return start + n - 1 - k % n, True
+    j = (k + (n if way == 3 else 0)) % (2 * n)
+    return (start + j, False) if j < n else (start + 2 * n - 1 - j, True)
+
+
 def note_name(n):
     """60 -> C4 (middle C)."""
     return "%s%d" % (NAMES[n % 12], n // 12 - 1)
@@ -64,6 +97,7 @@ class NotePattern:
         self.notes = {}                  # step -> {MIDI note: Note}
         self.lane_len = {}               # MIDI note -> its own length in steps (no entry: the pattern's)
         self.lane_rate = {}              # MIDI note -> its own rate (an index into RATES; no entry: the pattern's)
+        self.heads = None                # None: a piano roll. Else the playheads' settings (new_heads)
 
     def lane_length(self, pitch):
         return self.lane_len.get(pitch, self.length)
@@ -303,7 +337,11 @@ class NoteSequencer:
         with self.lock:
             p = self.pattern
             if what == "length":
+                old = p.length
                 p.length = max(1, min(MAX_STEPS, p.length + delta))
+                for h in p.heads or []:                   # (a section that reached the end still does)
+                    if h["end"] >= old:
+                        h["end"] = p.length
             elif what == "rate":                      # a pure speed change: the steps stay as they are
                 p.rate = sequencer.next_straight_rate(p.rate, delta)
             return getattr(p, what)
@@ -398,6 +436,8 @@ class NoteSequencer:
         or shorter than the pattern's)."""
         p = self.pattern
         f = self._tf()
+        if getattr(p, "heads", None):
+            return self._head_events(a, b, block_start, fpb)
         out = self._events_at(a, b, block_start, fpb, p.steps_per_beat() * f, lambda pitch: pitch not in p.lane_rate)
         for r in sorted(set(p.lane_rate.values())):
             out += self._events_at(a, b, block_start, fpb, RATES[r][1] * f, lambda pitch, r=r: p.lane_rate.get(pitch) == r)
@@ -477,6 +517,92 @@ class NoteSequencer:
                             out.append((int(t - block_start), out_pitch, n.vel, locks))
         return out
 
+    def _head_events(self, a, b, block_start, fpb):
+        """Playheads: each one that is on walks its own section at its own speed, sounding the notes it comes to. Going
+        backwards a note starts where it ends (as on tape)."""
+        out = []
+        p = self.pattern
+        spb = p.steps_per_beat() * self._tf()
+        for number, h in enumerate(p.heads):
+            if not h["on"]:
+                continue
+            step_frames = fpb / (spb * SPEEDS[h["speed"]][1])
+            start, size = head_section(h, p.length)
+            first = max(0, math.floor((a - self.anchor) / step_frames) - 1)
+            last = math.floor((b - self.anchor) / step_frames) + 1
+            for k in range(first, last + 1):
+                t0 = self.anchor + k * step_frames
+                if t0 >= b or t0 + step_frames <= a:
+                    continue
+                at, back = head_step(h, k, p.length)
+                if back:
+                    hits = [(pitch, n) for s, ns in p.notes.items() for pitch, n in ns.items()
+                            if s >= start and s < start + size and min(s + n.length, start + size) - 1 == at]
+                else:
+                    hits = list(p.at(at).items())
+                loop = k // size
+                for pitch, n in hits:
+                    seed = hash((self.seed, pitch, k, number))
+                    out_pitch = pitch
+                    if n.wander:
+                        out_pitch = self.wandered(pitch, n.wander, random.Random(seed ^ 0x55))
+                    nh = max(1, n.ratchet)
+                    each = step_frames / nh
+                    for r in range(nh):
+                        t = t0 + r * each
+                        if a <= t < b:
+                            key = (pitch, k, number)
+                            if key not in self._decided:
+                                self._decided[key] = chance_passes(n.chance, loop, n.comp.get("chance_p", 100))
+                            if self._decided[key]:
+                                gate = each * 0.9 if r < nh - 1 else n.length * step_frames - r * each - 1
+                                locks = dict(n.locks)
+                                locks["gate"] = max(1, int(gate))
+                                out.append((int(t - block_start), out_pitch, n.vel, locks))
+        out.sort(key=lambda e: e[0])
+        return out
+
+    def head_positions(self, tape_frame, frames_per_beat):
+        """The step each playhead is on (-1: off)."""
+        with self.lock:
+            p = self.pattern
+            if not p.heads:
+                return []
+            spb = p.steps_per_beat() * self._tf()
+            out = []
+            for h in p.heads:
+                k = math.floor((tape_frame - self.anchor) / (frames_per_beat / (spb * SPEEDS[h["speed"]][1])))
+                out.append(head_step(h, max(0, k), p.length)[0] if h["on"] else -1)
+            return out
+
+    def set_mode(self, heads):
+        """Piano roll or playheads, for the pattern playing: its notes are cleared (the viewer asked first; undo brings them back)."""
+        with self.lock:
+            p = self.pattern
+            p.notes, p.lane_len, p.lane_rate = {}, {}, {}
+            p.heads = new_heads(p.length) if heads else None
+            self._decided.clear()
+
+    def change_head(self, number, what, value):
+        with self.lock:
+            p = self.pattern
+            if not p.heads or not 0 <= number < HEADS:
+                return
+            h = p.heads[number]
+            if what == "on":
+                h["on"] = 1 if value else 0
+            elif what == "way":
+                h["way"] = max(0, min(len(WAYS) - 1, value))
+            elif what == "speed":
+                h["speed"] = max(0, min(len(SPEEDS) - 1, value))
+            elif what in ("slide", "size"):
+                start, size = head_section(h, p.length)
+                if what == "slide":
+                    start = max(0, min(p.length - size, value))
+                else:
+                    size = max(1, min(p.length - start, value))
+                h["start"], h["end"] = start, start + size
+
     def _next_gap(self, p, pitch, k, per_note, most):
         """Steps from slot k until the same note starts again in its row (at most `most`), or None. A note that held on past
         that would be let go by its own late release in the middle of the new one: chopped, half the notes missing."""
@@ -519,6 +645,8 @@ class NoteSequencer:
                 pats.append({"length": p.length, "rate": p.rate, "notes": notes, "lfos": lfo.to_json(p), "auto": __import__("autom").to_json(p),
                              "lanes": {str(k): v for k, v in p.lane_len.items()},
                              "lane_rates": {str(k): v for k, v in p.lane_rate.items()}})
+                if p.heads:
+                    pats[-1]["heads"] = [dict(h) for h in p.heads]
             return {"kind": "notes", "current": self.current, "root": self.root, "scale": self.scale,
                     "low": self.low, "move_type": getattr(self, "move_type", 0), "patterns": pats,
                     "arp": dict(self.arp_cfg), "punchfx": __import__("punch").to_json(self)}
@@ -553,6 +681,15 @@ class NoteSequencer:
                     p.lane_rate = {int(k): max(0, min(len(RATES) - 1, int(v)))
                                    for k, v in (pd.get("lane_rates") or {}).items()
                                    if 0 <= int(k) <= 127 and int(v) != p.rate}
+                    hs = pd.get("heads")
+                    if isinstance(hs, list) and hs:
+                        p.heads = new_heads(p.length)
+                        for h, v in zip(p.heads, hs):
+                            h["on"] = 1 if v.get("on") else 0
+                            h["way"] = max(0, min(len(WAYS) - 1, int(v.get("way", 0))))
+                            h["speed"] = max(0, min(len(SPEEDS) - 1, int(v.get("speed", ONE_SPEED))))
+                            h["start"] = max(0, min(MAX_STEPS - 1, int(v.get("start", 0))))
+                            h["end"] = max(h["start"] + 1, min(MAX_STEPS, int(v.get("end", p.length))))
                     for step, ns in (pd.get("notes") or {}).items():
                         step = int(step)
                         if not 0 <= step < MAX_STEPS:

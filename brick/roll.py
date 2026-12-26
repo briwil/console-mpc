@@ -87,9 +87,19 @@ def state(T):
                 rows.append({"name": str(names[i]) if i < len(names) else "L%d" % (i + 1), "id": i,
                              "len": ln.length, "notes": on})
             home = 0
+        heads = getattr(seq.pattern, "heads", None) if synth else None
         for r in rows:
-            r["at"] = _playhead(e, seq, synth, r["id"])
-    return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows}
+            r["at"] = -1 if heads else _playhead(e, seq, synth, r["id"])
+        extra = {}
+        if synth:
+            import notes
+            extra = {"length": seq.pattern.length, "heads": None}
+            if heads:
+                at = seq.head_positions(e._heard_frame(), e.frames_per_beat()) if e.playing else [-1] * len(heads)
+                extra["heads"] = [dict(h, at=at[i], start=notes.head_section(h, seq.pattern.length)[0],
+                                       size=notes.head_section(h, seq.pattern.length)[1], speed_text=notes.SPEEDS[h["speed"]][0],
+                                       way_text=notes.WAYS[h["way"]]) for i, h in enumerate(heads)]
+    return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows, **extra}
 
 
 def _auto_shown(T):
@@ -501,6 +511,16 @@ def command(T, c):
             auto_command(T, c)
         return
     rid, op = int(c["id"]), c["op"]
+    if op in ("seqmode", "head"):                        # playheads: the sequencer's kind, and one playhead's settings
+        if synth:
+            if c.get("undo", True):
+                seq.snapshot()
+            if op == "seqmode":
+                seq.set_mode(bool(c["heads"]))
+            else:
+                seq.change_head(int(c["n"]), str(c["what"]), int(c["to"]))
+            e.seq_changed()
+        return
     if op == "move":
         move(T, synth, c)
         return
@@ -583,7 +603,9 @@ def command(T, c):
                 sequencer.tidy_chance(n.chance, n.comp)
     elif op == "len":
         most = 64
-        if c.get("all"):                                     # Select + A: every row that was never set by hand, 16 steps more or fewer
+        if synth and getattr(seq.pattern, "heads", None):    # (playheads: one length for the whole pattern)
+            seq.change_track("length", int(c["d"]))
+        elif c.get("all"):                                     # Select + A: every row that was never set by hand, 16 steps more or fewer
             d = int(c["d"])
             if synth:
                 seq.change_track("length", d)                # (a row with a length of its own keeps it)

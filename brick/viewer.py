@@ -312,6 +312,10 @@ def button(b, down):
         if down:
             roll.wander(1 if b == 9 else -1)
         return
+    if b in (A, B, X) and roll.read() and roll.zone != "grid":      # playheads: the cursor is off the notes
+        if not (down and b == X and shift):
+            roll.zone_button("a" if b == A else "b" if b == B else "x", down)
+        return
     if down and b == A and shift and on_tape():
         ask("start")                          # Select + A: the head back to the beginning
         return
@@ -492,7 +496,9 @@ def dpad(x, y, repeat=False):
         wave.move(x, y, repeat)
         return
     if roll.read() and shift:                 # Select + left / right: the pattern; Select + up: a copy of it
-        if x:
+        if y < 0 and not x:
+            roll.to_grid()                    # Select + down: back to the notes
+        elif x:
             ask("pattern", d=x)
         elif y > 0 and not repeat:
             ask("copy")
@@ -735,7 +741,8 @@ def changed():
     if wave.read():
         return ("wave", wave.text, wave.zone, shift)
     if roll.read():
-        return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"], roll.zoom, rollview.top_bar())
+        return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"], roll.zoom,
+                roll.zone, roll.head, roll.top_at, roll.box, roll.pick, rollview.top_bar())
     if auto.read():
         return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure, round(auto.level, 3), rollview.top_bar())
     if song.read():
