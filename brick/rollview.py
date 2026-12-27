@@ -9,6 +9,12 @@ import socket
 
 import pygame
 
+for _where in (("..", "pi-app"), ("..", "console", "pi-app")):     # (Console's own folder, on the Brick and in the repo)
+    _p = os.path.join(os.path.dirname(os.path.abspath(__file__)), *_where)
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.append(_p)
+import curves
+
 STATE = "/tmp/console-seq.json"
 
 
@@ -83,15 +89,37 @@ ALT = "outline"                # the sequencer's rows: every other one in a teal
 
 HEAD_COLOURS = [(240, 196, 40), (70, 190, 200), (225, 90, 120), (130, 200, 90)]      # the playheads
 MODES = ["PIANO ROLL", "PLAYHEADS"]
-# the picked playhead's other settings, down the right side
-PANEL = ["chance", "pitch", "offset", "invert", "vel", "len", "repeats", "gap", "fade"]
-DRUM_PANEL = ["chance", "pitch", "move", "offset", "invert", "vel", "repeats", "gap", "fade"]
-PANEL_WORDS = {"move": "DRUM", "offset": "START", "vel": "VELOCITY", "len": "LENGTH", "gap": "SPACING"}
-COL_NUMBER, COL_BOX, COL_WAY, COL_SPEED, COL_CURVE = range(5)
+# the picked playhead's other settings, down the right side, under three tabs
+TABS = ["PLAY", "NOTE", "ECHO"]
+PANEL = [["chance", "offset", "invert"], ["pitch", "oct", "stack", "level", "gate"], ["repeats", "gap", "fade", "ec", "er"]]
+DRUM_PANEL = [["chance", "offset", "invert"], ["pitch", "move", "level"], ["repeats", "gap", "fade", "ec", "er"]]
+PANEL_WORDS = {"move": "DRUM", "offset": "START", "level": "VELOCITY", "oct": "OCTAVE", "gap": "SPACING", "ec": "CURVE", "er": "CYCLE"}
+COL_NUMBER, COL_BOX, COL_WAY, COL_SPEED, COL_C1, COL_R1, COL_C2, COL_R2 = range(8)
+COL_KEYS = {COL_WAY: "way", COL_SPEED: "speed", COL_C1: "c1", COL_R1: "r1", COL_C2: "c2", COL_R2: "r2"}
+# where each column of a playhead's row stands: (left, wide, title)
+COLUMNS = [(40, 90, ""), (150, 100, "BOX"), (260, 90, "WAY"), (360, 100, "SPEED"), (478, 96, "CURVE 1"), (580, 66, "CYCLE"),
+           (668, 96, "CURVE 2"), (770, 66, "CYCLE")]
+# the curve picker: the four families slow-fast order as Fugue lists them, then off and the others
+PICKER = [[1 + family * curves.STRENGTHS + i for i in range(curves.STRENGTHS)] for family in range(curves.FAMILIES)]
+PICKER.append([curves.OFF] + list(range(curves.FIRST_SPECIAL, curves.COUNT)))
+
+
+def pick_move(shape, x, y):
+    """The d-pad in the picker (up is y = 1): the shape next door."""
+    row = next(r for r, line in enumerate(PICKER) if shape in line)
+    col = PICKER[row].index(shape)
+    if y:
+        to = max(0, min(len(PICKER) - 1, row - y))
+        if to != row:                                        # (rows of different lengths: the one underneath)
+            col = int(round(col * (len(PICKER[to]) - 1) / (len(PICKER[row]) - 1)))
+        row = to
+    col = max(0, min(len(PICKER[row]) - 1, col + x))
+    return PICKER[row][col]
 
 
 class Roll:
-    zone, head, col, item, pick = "grid", 0, 1, 0, 0        # where the cursor is: grid, heads, panel, top, menu, warn
+    zone, head, col, item, pick, tab = "grid", 0, 1, 0, 0, 0        # where the cursor is: grid, heads, panel, top, menu, warn
+                                                             # (item -1: on the panel's tabs)
     last = None                                              # (row, step) last worked on: where the grid goes back to
     view = (0, 10)                                           # (with playheads: the rows on screen, first and how many)
 
@@ -99,7 +127,14 @@ class Roll:
         return self.s.get("heads")
 
     def panel(self):
-        return PANEL if self.s["kind"] == "synth" else DRUM_PANEL
+        return (PANEL if self.s["kind"] == "synth" else DRUM_PANEL)[self.tab]
+
+    def picking(self):
+        """The curve the picker is open for while A is held ("c1", "c2", "ec"), else None."""
+        if self.hold_a is None:
+            return None
+        key = COL_KEYS.get(self.col) if self.zone == "heads" else self.panel()[self.item] if self.zone == "panel" else None
+        return key if key in ("c1", "c2", "ec") else None
 
     def home_row(self):
         """The row to show while the cursor is off the grid: the one last worked on, else the middle of the notes."""
@@ -170,18 +205,19 @@ class Roll:
         held = self.hold_a
         h = self.heads()[self.head]
         d = y or x                                     # up or right: more
-        if what == "curve":                            # left / right: the bend, up / down: how long one bend lasts
-            key, d = ("curve", x) if x else ("cycle", y)
-        else:
-            key = what
+        key = what
         now = held.get(key, h[key])
-        step = 10 if key in ("chance", "fade") else 1
-        lo, hi = {"chance": (0, 100), "fade": (0, 90), "offset": (0, h["size"] - 1), "curve": (-5, 5), "cycle": (0, 5),
-                  "way": (0, 3), "speed": (0, 10), "pitch": (-14, 14), "move": (-15, 15), "invert": (0, 1),
-                  "vel": (0, 4), "len": (0, 4), "repeats": (0, 8), "gap": (1, 16)}[key]
-        held[key] = max(lo, min(hi, now + step * d))
-        if held[key] != now:
-            self.head_send(key, held[key], undo=not held.get("saved"))
+        if key in ("c1", "c2", "ec"):                  # a curve: the d-pad goes round the picker
+            to = pick_move(now, x, y)
+        else:
+            step = 10 if key in ("chance", "fade", "level") else 1
+            lo, hi = {"chance": (0, 100), "fade": (0, 90), "offset": (0, h["size"] - 1), "r1": (0, 5), "r2": (0, 5), "er": (0, 5),
+                      "way": (0, 3), "speed": (0, 10), "pitch": (-14, 14), "move": (-15, 15), "invert": (0, 1), "oct": (-3, 3),
+                      "stack": (1, 4), "level": (10, 200), "gate": (0, 7), "repeats": (0, 8), "gap": (1, 16)}[key]
+            to = max(lo, min(hi, now + step * d))
+        if to != now:
+            held[key] = to
+            self.head_send(key, to, undo=not held.get("saved"))
             held["saved"] = True
 
     def zone_move(self, x, y):
@@ -194,24 +230,30 @@ class Roll:
                 self.box_change(x, y)
             elif self.hold_a is not None:
                 if self.col != COL_NUMBER:
-                    self.value_change({COL_WAY: "way", COL_SPEED: "speed", COL_CURVE: "curve"}[self.col], x, y)
-            elif x > 0 and self.col == COL_CURVE:
+                    self.value_change(COL_KEYS[self.col], x, y)
+            elif x > 0 and self.col == COL_R2:
                 self.zone = "panel"
             elif x:
-                self.col = max(COL_NUMBER, min(COL_CURVE, self.col + x))
+                self.col = max(COL_NUMBER, min(COL_R2, self.col + x))
             elif y > 0 and self.head == 0:
                 self.zone = "top"
             elif y:
                 self.head = max(0, min(len(hs) - 1, self.head - y))
         elif self.zone == "panel":
             if self.hold_a is not None:
-                self.value_change(self.panel()[self.item], x, y)
+                if self.item >= 0:
+                    self.value_change(self.panel()[self.item], x, y)
+            elif x and self.item < 0:                        # on the tabs: left / right
+                if x < 0 and self.tab == 0:
+                    self.zone, self.col = "heads", COL_R2
+                else:
+                    self.tab = max(0, min(len(TABS) - 1, self.tab + x))
             elif x < 0:
-                self.zone, self.col = "heads", COL_CURVE
-            elif y > 0 and self.item == 0:
+                self.zone, self.col = "heads", COL_R2
+            elif y > 0 and self.item < 0:
                 self.zone = "top"
             elif y:
-                self.item = max(0, min(len(self.panel()) - 1, self.item - y))
+                self.item = max(-1, min(len(self.panel()) - 1, self.item - y))
         elif self.zone == "top":
             if y < 0:
                 if hs:
@@ -236,7 +278,8 @@ class Roll:
                 else:
                     self.hold_a = {}
             elif self.zone == "panel":
-                self.hold_a = {}
+                if self.item >= 0:
+                    self.hold_a = {}
             elif self.zone == "top":
                 self.zone, self.pick = "menu", 1 if hs else 0
             elif self.zone == "menu":
@@ -675,9 +718,9 @@ class Roll:
         found = self.note_here() if zone == "grid" else None
         if found:                                                        # the cursor's note
             n = found[1]
-            for k, line in enumerate(("VELOCITY: %d" % (n[1] or 127), "CHANCE: %s" % (n[3] if len(n) > 3 else "100%"),
+            for k, line in enumerate(("VEL: %d" % (n[1] or 127), "CHANCE: %s" % (n[3] if len(n) > 3 else "100%"),
                                       "RATCHET: %d" % (n[4] if len(n) > 4 else 1))):
-                words(790, 504 + k * 30, line, (200, 200, 200), 2)          # (the empty corner beside the curves)
+                words(852, 504 + k * 30, line, (200, 200, 200), 1.7)          # (the empty corner beside the curves)
 
         # ---- the notes: 16 steps, ten rows (Y: twenty, half as high)
         COLS_, TOP_Y = 16, 38
@@ -762,23 +805,32 @@ class Roll:
             if r1 - r0 + 1 < len(rows):
                 used += [r0, r1]
         low_row, high_row = (min(used), max(used)) if used and len(rows) > count else (0, len(rows) - 1)
-        for x, title in ((245, "BOX"), (395, "WAY"), (545, "SPEED"), (695, "CURVE")):
-            words(x, 470, title, (130, 130, 130), 2, centre=True)
+
+        def curve(rect, shape, colour, wide=2, parts=36):
+            pygame.draw.lines(screen, colour, False, [(rect.x + j * rect.w / parts,
+                              rect.bottom - max(0.0, min(1.2, curves.value(shape, j / parts))) * rect.h) for j in range(parts + 1)], wide)
+
+        def cycle(ph, c, r):
+            return (str(curves.CYCLES[ph[r]]) if curves.CYCLES[ph[r]] else "BOX") if ph[c] else "-"
+
+        for x, wide, title in COLUMNS[1:]:
+            words(x + wide // 2, 470, title, (130, 130, 130), 2 if wide > 80 else 1.6, centre=True)
         for i, ph in enumerate(hs):
             y, colour = 490 + i * 54, HEAD_COLOURS[i]
             here_row = zone == "heads" and self.head == i
-            number = pygame.Rect(40, y, 100, 46)
-            pygame.draw.rect(screen, colour, number, 0 if ph["on"] else 3)
-            words(number.centerx, y + 12, str(i + 1), (0, 0, 0) if ph["on"] else colour, 3, centre=True)
-            if here_row and self.col == COL_NUMBER:
-                pygame.draw.rect(screen, MENU_WHITE, number.inflate(10, 10), 3)
             ink = MENU_WHITE if ph["on"] else (90, 90, 90)
-            for col in (COL_BOX, COL_WAY, COL_SPEED, COL_CURVE):
-                box = pygame.Rect(180 + (col - 1) * 150, y, 130, 46)
+            for col, (x, wide, _title) in enumerate(COLUMNS):
+                box = pygame.Rect(x, y, wide, 46)
                 sel = here_row and self.col == col
+                if col == COL_NUMBER:
+                    pygame.draw.rect(screen, colour, box, 0 if ph["on"] else 3)
+                    words(box.centerx, y + 12, str(i + 1), (0, 0, 0) if ph["on"] else colour, 3, centre=True)
+                    if sel:
+                        pygame.draw.rect(screen, MENU_WHITE, box.inflate(10, 10), 3)
+                    continue
                 pygame.draw.rect(screen, MENU_WHITE if sel else (100, 100, 100), box, 4 if sel else 2)
                 if col == COL_BOX:                                       # a small picture of the box in the whole pattern
-                    mini = pygame.Rect(box.x + 31, y + 7, 68, 32)
+                    mini = pygame.Rect(box.x + 16, y + 7, 68, 32)
                     pygame.draw.rect(screen, (60, 60, 60), mini, 1)
                     r0, r1 = self.box_rows(ph)
                     r0, r1 = max(r0, low_row), min(r1, high_row)
@@ -790,39 +842,69 @@ class Roll:
                     words(box.centerx, y + 12, ph["way_text"], ink, 3, centre=True)
                 elif col == COL_SPEED:
                     words(box.centerx, y + 12, ph["speed_text"], ink, 3, centre=True)
+                elif col in (COL_C1, COL_C2):
+                    curve(box.inflate(-28, -18), ph[COL_KEYS[col]], ink)
                 else:
-                    g = 2.0 ** (ph["curve"] / 4)
-                    pygame.draw.lines(screen, ink, False,
-                                      [(box.x + 20 + j * 5, box.bottom - 8 - int(30 * (j / 18) ** g)) for j in range(19)], 3)
+                    words(box.centerx, y + 12, cycle(ph, "c1", "r1") if col == COL_R1 else cycle(ph, "c2", "r2"), ink, 3, centre=True)
 
-        # ---- the picked playhead's other settings
-        values = {"chance": "%d%%" % h["chance"], "offset": "+%d" % h["offset"] if h["offset"] else "0",
-                  "pitch": "%+d" % h["pitch"] if h["pitch"] else "0", "move": "%+d" % h["move"] if h["move"] else "0",
-                  "invert": "ON" if h["invert"] else "OFF", "vel": h["vel_text"], "len": h["len_text"],
-                  "repeats": str(h["repeats"]), "gap": str(h["gap"]), "fade": "%d%%" % h["fade"]}
+        # ---- the picked playhead's other settings, under their tabs
         screen.fill(HEAD_COLOURS[self.head], (690, 34, 316, 4))
+        for k, title in enumerate(TABS):
+            box = pygame.Rect(690 + k * 107, 42, 102, 36)
+            if k == self.tab:
+                pygame.draw.rect(screen, MENU_WHITE, box)
+            else:
+                pygame.draw.rect(screen, (100, 100, 100), box, 2)
+            if zone == "panel" and self.item < 0 and k == self.tab:
+                pygame.draw.rect(screen, MENU_WHITE, box.inflate(8, 8), 3)
+            words(box.centerx, box.y + 10, title, (0, 0, 0) if k == self.tab else MENU_WHITE, 2, centre=True)
         for i, what in enumerate(self.panel()):
-            box = pygame.Rect(690, 42 + i * 45, 316, 41)
+            box = pygame.Rect(690, 88 + i * 45, 316, 41)
             sel = zone == "panel" and self.item == i
             pygame.draw.rect(screen, MENU_WHITE if sel else (100, 100, 100), box, 4 if sel else 2)
             words(box.x + 14, box.y + 13, PANEL_WORDS.get(what, what.upper()), (140, 140, 140), 2)
-            words(box.right - 14, box.y + 10, values[what], MENU_WHITE, 3, right=True)
+            if what == "ec":
+                curve(pygame.Rect(box.right - 90, box.y + 9, 76, 23), h["ec"], MENU_WHITE)
+                continue
+            if what in ("pitch", "move", "oct", "offset"):
+                value = "%+d" % h[what] if h[what] else "0"
+            elif what in ("chance", "fade", "level"):
+                value = "%d%%" % h[what]
+            elif what == "invert":
+                value = "ON" if h["invert"] else "OFF"
+            elif what == "gate":
+                value = h["gate_text"]
+            elif what == "er":
+                value = cycle(h, "ec", "er").replace("BOX", "ALL")
+            else:
+                value = str(h[what])
+            words(box.right - 14, box.y + 10, value, MENU_WHITE, 3, right=True)
 
-        if zone == "heads" and self.col == COL_CURVE and self.hold_a is not None:     # A held on a curve: it big
-            big = pygame.Rect(X, TOP_Y, COLS_ * W, 418)
-            screen.fill((0, 0, 0), big.inflate(12, 12))
-            pygame.draw.rect(screen, HEAD_COLOURS[self.head], big, 3)
-            g = 2.0 ** (h["curve"] / 4)
-            pygame.draw.lines(screen, MENU_WHITE, False, [(big.x + 30 + j * (big.w - 60) / 60,
-                                                           big.bottom - 30 - (big.h - 100) * (j / 60) ** g) for j in range(61)], 5)
-            words(big.x + 20, big.y + 18, "CYCLE: %s" % (h["cycle_steps"] or "BOX"), MENU_WHITE, 3)
+        picking = self.picking()
+        if picking:                                              # A held on a curve: every shape, over the notes
+            colour = HEAD_COLOURS[self.head]
+            screen.fill((0, 0, 0), (0, 31, 682, 432))
+            pygame.draw.rect(screen, colour, (8, 34, 668, 426), 3)
+            now = self.hold_a.get(picking, h[picking])
+            for r, line in enumerate(PICKER):
+                for c, shape in enumerate(line):
+                    last = r == len(PICKER) - 1
+                    cell = pygame.Rect(20 + c * 93, 290, 88, 52) if last else pygame.Rect(20 + c * 59, 46 + r * 59, 55, 55)
+                    on = shape == now
+                    pygame.draw.rect(screen, MENU_WHITE if on else (70, 70, 70), cell, 0 if on else 2)
+                    ink = (0, 0, 0) if on else MENU_WHITE
+                    if shape == curves.OFF:
+                        words(cell.centerx, cell.y + 16, "OFF", ink, 2.5, centre=True)
+                    else:
+                        curve(cell.inflate(-20, -22), shape, ink, 3 if on else 2)
+            curve(pygame.Rect(150, 372, 390, 68), now, MENU_WHITE, 4, 72)
 
+        col_hint = {COL_NUMBER: "A: ON / OFF", COL_BOX: "HOLD A: MOVE THE BOX   HOLD X: SIZE   HOLD X + Y: TOP / LEFT",
+                    COL_C1: "HOLD A + D-PAD: PICK A CURVE", COL_C2: "HOLD A + D-PAD: PICK A CURVE"}
         hint = {"grid": ("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X: LENGTH / RATCHET   X: PLAYHEADS",
                          "HOLD B: VELOCITY / CHANCE   Y: ZOOM   SELECT + L3 / R3: UNDO / REDO   START: PLAY"),
-                "heads": ("B / X: BACK TO THE NOTES",
-                          ("A: ON / OFF", "HOLD A: MOVE THE BOX   HOLD X: SIZE   HOLD X + Y: TOP / LEFT", "HOLD A + D-PAD: CHANGE",
-                           "HOLD A + D-PAD: CHANGE", "HOLD A + L / R: CURVE   U / D: CYCLE")[self.col]),
-                "panel": ("B / X: BACK TO THE NOTES", "HOLD A + D-PAD: CHANGE"),
+                "heads": ("B / X: BACK TO THE NOTES", col_hint.get(self.col, "HOLD A + D-PAD: CHANGE")),
+                "panel": ("B / X: BACK TO THE NOTES", "LEFT / RIGHT: PLAY, NOTE, ECHO" if self.item < 0 else "HOLD A + D-PAD: CHANGE"),
                 }.get(zone, ("A: OPEN", "B: BACK TO THE NOTES"))
         for k, line in enumerate(hint[::-1] if zone in ("heads", "panel") else hint):
             _bitmap(screen, 12, 716 + k * 26, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)

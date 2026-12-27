@@ -751,7 +751,7 @@ def changed():
         return ("wave", wave.text, wave.zone, shift)
     if roll.read():
         return ("roll", roll.text, roll.row, roll.pos, roll.hold_b and roll.hold_b["start"], roll.zoom,
-                roll.zone, roll.head, roll.col, roll.item, roll.pick, roll.hold_a is None, roll.hold_x is None, rollview.top_bar())
+                roll.zone, roll.head, roll.col, roll.item, roll.tab, roll.pick, roll.hold_a is None, roll.hold_x is None, rollview.top_bar())
     if auto.read():
         return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure, round(auto.level, 3), rollview.top_bar())
     if song.read():

@@ -559,13 +559,13 @@ class Sequencer:
             size = notes.head_section(h, p.length)[1]
             low, high = h["low"], min(h["high"], kit - 1)
             for echo in range(h["repeats"] + 1):
-                late = echo * h["gap"] * step_frames
+                late = notes.curves.echo_time(h, echo * h["gap"], h["repeats"] * h["gap"]) * step_frames
                 quieter = (1 - h["fade"] / 100) ** echo
-                first = max(0, notes.head_k(h, max(0.0, (a - late - self.anchor) / step_frames), size) - 1)
-                last = notes.head_k(h, max(0.0, (b - late - self.anchor) / step_frames), size) + 1
-                for k in range(first, last + 1):
-                    t0 = self.anchor + notes.head_time(h, k, size) * step_frames + late
-                    dur = (notes.head_time(h, k + 1, size) - notes.head_time(h, k, size)) * step_frames
+                since = (a - late - self.anchor) / step_frames
+                until = (b - late - self.anchor) / step_frames
+                for t, k, steps in notes.curves.crossings(h, since - 4, until, size):
+                    t0 = self.anchor + t * step_frames + late
+                    dur = steps * step_frames
                     if t0 >= b or t0 + dur <= a:
                         continue
                     at = notes.head_step(h, k, p.length)[0]
@@ -580,7 +580,7 @@ class Sequencer:
                         to = (to + h["move"]) % kit
                         rng = random.Random(hash((self.seed, li, k, number)))
                         hits = s.ratchet if s.ratchet else rng.randint(1, MAX_RATCHET)
-                        vel = max(1, int(round(notes.head_velocity(s.vel or rng.randint(1, 127), h["vel"]) * quieter)))
+                        vel = max(1, int(round(notes.head_velocity(s.vel or rng.randint(1, 127), h["level"]) * quieter)))
                         locks = dict(s.locks) if to == li else {}      # (locks belong to their own drum's settings)
                         if h["pitch"] and PITCH:
                             try:

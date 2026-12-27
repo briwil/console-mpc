@@ -22,6 +22,8 @@ import threading
 import random
 
 import arp
+import curves
+from curves import CYCLES, head_k
 import sequencer
 from sequencer import (next_rate, CHANCES, DEFAULT_VELOCITY, MAX_RATCHET, MAX_STEPS, PATTERNS, RATES, UNDO_STEPS, bar_steps,
                        chance_index, chance_passes)
@@ -45,43 +47,26 @@ ONE_SPEED = 5
 WAYS = [">>", "<<", "><", "<>"]      # forward, back, there and back, back and there
 
 
-HEAD_VELS = ["SAME", "LOUDER", "SOFTER", "SQUASH", "FLIP"]
-HEAD_LENGTHS = [("1/4X", 0.25), ("1/2X", 0.5), ("1X", 1.0), ("2X", 2.0), ("4X", 4.0)]     # note length, times
+# a note's length set by the playhead, in parts of a whole note (0: the note's own)
+GATES = [("NOTE", 0), ("1/64", 1 / 64), ("1/32", 1 / 32), ("1/16", 1 / 16), ("1/8", 1 / 8), ("1/4", 1 / 4), ("1/2", 1 / 2), ("1/1", 1)]
 HEAD_SETTINGS = {                    # (lowest, highest, as new)
     "way": (0, len(WAYS) - 1, 0), "speed": (0, len(SPEEDS) - 1, ONE_SPEED),
     "chance": (0, 100, 100),         # % of the notes it comes to that it plays
     "offset": (0, 127, 0),           # steps into its section that it starts from
     "pitch": (-14, 14, 0),           # scale steps up or down
     "invert": (0, 1, 0),             # high notes low, low notes high
-    "vel": (0, len(HEAD_VELS) - 1, 0), "len": (0, len(HEAD_LENGTHS) - 1, 2),
+    "oct": (-3, 3, 0),               # octaves up or down
+    "stack": (1, 4, 1),              # played in this many octaves at once
+    "level": (10, 200, 100),         # velocity, % of the note's own
+    "gate": (0, len(GATES) - 1, 0),
     "repeats": (0, 8, 0), "gap": (1, 16, 3),      # echoes: how many, and the steps between them
     "fade": (0, 90, 20),             # % quieter each echo
+    "ec": (0, curves.COUNT - 1, 0), "er": (0, len(curves.CYCLES) - 1, 0),     # the echoes' own curve and its cycle
     "low": (0, 127, 0), "high": (0, 127, 127),     # its box: the pitches (drums: the rows) it plays
-    "curve": (-5, 5, 0),             # time: 0 even, above: slow then fast, below: fast then slow
-    "cycle": (0, 5, 0),              # steps one bend of the curve lasts (CYCLES)
+    "c1": (0, curves.COUNT - 1, 0), "r1": (0, len(curves.CYCLES) - 1, 0),     # two time curves, each its shape
+    "c2": (0, curves.COUNT - 1, 0), "r2": (0, len(curves.CYCLES) - 1, 0),     # and how many steps it lasts
     "move": (-15, 15, 0),            # drums only: play the drum this many rows along (pitch retunes the same drum)
 }
-
-
-CYCLES = [0, 4, 8, 16, 32, 64]      # (0: the box's width)
-
-
-def head_time(h, k, size):
-    """When a playhead comes to its step k, counted in its own (even) steps: the curve bends this inside each cycle."""
-    if not h.get("curve"):
-        return k
-    n = CYCLES[h["cycle"]] or size
-    c, r = divmod(k, n)
-    return n * (c + (r / n) ** (2.0 ** (-h["curve"] / 4)))
-
-
-def head_k(h, u, size):
-    """The other way round: the step it is on at time u."""
-    if not h.get("curve"):
-        return math.floor(u)
-    n = CYCLES[h["cycle"]] or size
-    c, f = divmod(u / n, 1.0)
-    return int(n * c) + min(n - 1, math.floor(n * f ** (2.0 ** (h["curve"] / 4)) + 1e-9))
 
 
 def set_head(h, what, value, length):
@@ -121,8 +106,8 @@ def positions(heads, since, spb, frames_per_beat, length):
     """The step each playhead is on, `since` frames from PLAY (-1: off)."""
     out = []
     for h in heads:
-        k = head_k(h, since / (frames_per_beat / (spb * SPEEDS[h["speed"]][1])), head_section(h, length)[1])
-        out.append(head_step(h, max(0, k), length)[0] if h["on"] else -1)
+        k = head_k(h, max(0.0, since / (frames_per_beat / (spb * SPEEDS[h["speed"]][1]))), head_section(h, length)[1])
+        out.append(head_step(h, k, length)[0] if h["on"] else -1)
     return out
 
 
@@ -132,10 +117,8 @@ def new_head(n, length):
     return h
 
 
-def head_velocity(vel, mode):
-    vel = vel or DEFAULT_VELOCITY
-    to = (vel, vel + 25, vel - 35, 100 + (vel - 100) // 3, 128 - vel)[mode]
-    return max(1, min(127, to))
+def head_velocity(vel, level):
+    return max(1, min(127, int(round((vel or DEFAULT_VELOCITY) * level / 100))))
 
 
 def new_heads(length):
@@ -620,15 +603,15 @@ class NoteSequencer:
             mirror = min(rows) + max(rows) if rows else 0          # (turned upside down within its own box)
             step_frames = fpb / (spb * SPEEDS[h["speed"]][1])
             start, size = head_section(h, p.length)
-            stretch = HEAD_LENGTHS[h["len"]][1]
+            gate_frames = GATES[h["gate"]][1] * 4 * fpb          # (a whole note is four beats)
             for echo in range(h["repeats"] + 1):
-                late = echo * h["gap"] * step_frames
+                late = curves.echo_time(h, echo * h["gap"], h["repeats"] * h["gap"]) * step_frames
                 quieter = (1 - h["fade"] / 100) ** echo
-                first = max(0, head_k(h, max(0.0, (a - late - self.anchor) / step_frames), size) - 1)
-                last = head_k(h, max(0.0, (b - late - self.anchor) / step_frames), size) + 1
-                for k in range(first, last + 1):
-                    t0 = self.anchor + head_time(h, k, size) * step_frames + late
-                    dur = (head_time(h, k + 1, size) - head_time(h, k, size)) * step_frames
+                since = (a - late - self.anchor) / step_frames
+                until = (b - late - self.anchor) / step_frames
+                for t, k, steps in curves.crossings(h, since - 4, until, size):     # (-4: a ratchet's later hits)
+                    t0 = self.anchor + t * step_frames + late
+                    dur = steps * step_frames
                     if t0 >= b or t0 + dur <= a:
                         continue
                     at, back = head_step(h, k, p.length)
@@ -652,7 +635,8 @@ class NoteSequencer:
                             row = (mirror - row if h["invert"] else row) + h["pitch"]
                             row = max(0, min(self.note_row_floor(127), row))
                             out_pitch = max(0, min(127, self.row_note(row)))
-                        vel = max(1, int(round(head_velocity(n.vel, h["vel"]) * quieter)))
+                        vel = max(1, int(round(head_velocity(n.vel, h["level"]) * quieter)))
+                        out_pitch += 12 * h["oct"]
                         nh = max(1, n.ratchet)
                         each = dur / nh
                         for r in range(nh):
@@ -661,12 +645,17 @@ class NoteSequencer:
                                 key = (pitch, k, number)
                                 if key not in self._decided:
                                     self._decided[key] = chance_passes(n.chance, loop, n.comp.get("chance_p", 100))
-                                if self._decided[key]:
-                                    gate = each * 0.9 if r < nh - 1 else max(each * 0.9 * min(1.0, stretch),
-                                                                              n.length * dur * stretch - r * each - 1)
-                                    locks = dict(n.locks)
-                                    locks["gate"] = max(1, int(gate))
-                                    out.append((int(t - block_start), out_pitch, vel, locks))
+                                if not self._decided[key]:
+                                    continue
+                                if gate_frames:
+                                    gate = min(gate_frames, each * 0.9) if nh > 1 else gate_frames
+                                else:
+                                    gate = each * 0.9 if r < nh - 1 else max(each * 0.9, n.length * dur - r * each - 1)
+                                locks = dict(n.locks)
+                                locks["gate"] = max(1, int(gate))
+                                for up in range(h["stack"]):
+                                    if 0 <= out_pitch + 12 * up <= 127:
+                                        out.append((int(t - block_start), out_pitch + 12 * up, vel, dict(locks)))
         out.sort(key=lambda e: e[0])
         return out
 

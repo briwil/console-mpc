@@ -14,6 +14,9 @@ echo "getting autom.py"
 curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/console/pi-app/autom.py -o $T/autom.py.new
 cp $T/*.py $T/*.sh $B/brick/
 cp $T/autom.py.new $B/pi-app/autom.py
+echo "getting curves.py"
+curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/console/pi-app/curves.py -o $T/curves.py.new
+cp $T/curves.py.new $B/pi-app/curves.py
 echo "getting notes.py"
 curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/console/pi-app/notes.py -o $T/notes.py.new
 cp $T/notes.py.new $B/pi-app/notes.py
