@@ -455,7 +455,7 @@ class Roll:
         synth = self.s["kind"] == "synth"
         ROWS_, COLS_, TOP_, PITCH_, CELL_ = SMALL if synth else (ROWS, COLS, TOP, PITCH, CELL)
         zone = self.zone
-        extra = 52                                    # (the mode box)
+        extra = 0
         TOP_ += BARH + extra                          # (Console's strip of words, INSTR SONG MIX TAPE ..., is along the top)
         small, name, big, tiny, mid, flat = self.fonts
         if synth:
@@ -616,18 +616,19 @@ class Roll:
 
     def draw_modebox(self, screen):
         here = self.zone == "top"
-        box = pygame.Rect(16, 34, 300, 38)
+        box = pygame.Rect(852, 1, 166, 27)          # (small, at the right end of the strip of words)
+        screen.fill((0, 0, 0), box)
         if here:
             pygame.draw.rect(screen, MENU_WHITE, box)
         else:
             pygame.draw.rect(screen, MENU_WHITE, box, 2)
         ink = (0, 0, 0) if here else MENU_WHITE
-        cw(screen, box.x + 12, box.y + 9, MODES[1 if self.heads() else 0], ink, 8, 3)
-        pygame.draw.polygon(screen, ink, [(box.right - 34, box.y + 14), (box.right - 16, box.y + 14), (box.right - 25, box.y + 26)])
+        cw(screen, box.x + 9, box.y + 6, MODES[1 if self.heads() else 0], ink, 8, 2)
+        pygame.draw.polygon(screen, ink, [(box.right - 20, box.y + 10), (box.right - 8, box.y + 10), (box.right - 14, box.y + 18)])
 
     def draw_menus(self, screen):
         if self.zone == "menu":
-            box = pygame.Rect(16, 76, 300, 112)
+            box = pygame.Rect(718, 30, 300, 112)
             screen.fill((0, 0, 0), box)
             pygame.draw.rect(screen, (110, 110, 110), box, 2)
             for k, word in enumerate(MODES):
@@ -663,18 +664,19 @@ class Roll:
         which, queued = "P%d" % (self.s["pattern"] + 1), self.s["queued"]
         if queued is not None and queued != self.s["pattern"]:
             which += " > %d" % (queued + 1)
-        words(330, 44, which, PILL, 3)
+        words(840, 8, which, PILL, 2, right=True)
         found = self.note_here() if zone == "grid" else None
         if found:                                                        # the cursor's note
             n = found[1]
-            words(1006, 46, "VELOCITY: %d   CHANCE: %s   RATCHET: %d" %
-                  (n[1] or 127, n[3] if len(n) > 3 else "100%", n[4] if len(n) > 4 else 1), (200, 200, 200), 2, right=True)
+            for k, line in enumerate(("VELOCITY: %d" % (n[1] or 127), "CHANCE: %s" % (n[3] if len(n) > 3 else "100%"),
+                                      "RATCHET: %d" % (n[4] if len(n) > 4 else 1))):
+                words(790, 504 + k * 30, line, (200, 200, 200), 2)          # (the empty corner beside the curves)
 
         # ---- the notes: 16 steps, ten rows (Y: twenty, half as high)
-        X, W, TOP_Y, COLS_ = 120, 34, 80, 16
+        X, W, TOP_Y, COLS_ = 120, 34, 38, 16
         VP = 19 if self.zoom else 38
         CH = VP - (3 if self.zoom else 4)
-        count = min(len(rows), 380 // VP)
+        count = min(len(rows), 418 // VP)
         h = hs[self.head]
         if zone == "grid":
             keep = self.row
@@ -786,16 +788,16 @@ class Roll:
                   "pitch": "%+d" % h["pitch"] if h["pitch"] else "0", "move": "%+d" % h["move"] if h["move"] else "0",
                   "invert": "ON" if h["invert"] else "OFF", "vel": h["vel_text"], "len": h["len_text"],
                   "repeats": str(h["repeats"]), "gap": str(h["gap"]), "fade": "%d%%" % h["fade"]}
-        screen.fill(HEAD_COLOURS[self.head], (690, 76, 316, 4))
+        screen.fill(HEAD_COLOURS[self.head], (690, 34, 316, 4))
         for i, what in enumerate(self.panel()):
-            box = pygame.Rect(690, 84 + i * 41, 316, 37)
+            box = pygame.Rect(690, 42 + i * 45, 316, 41)
             sel = zone == "panel" and self.item == i
             pygame.draw.rect(screen, MENU_WHITE if sel else (100, 100, 100), box, 4 if sel else 2)
-            words(box.x + 14, box.y + 11, PANEL_WORDS.get(what, what.upper()), (140, 140, 140), 2)
-            words(box.right - 14, box.y + 8, values[what], MENU_WHITE, 3, right=True)
+            words(box.x + 14, box.y + 13, PANEL_WORDS.get(what, what.upper()), (140, 140, 140), 2)
+            words(box.right - 14, box.y + 10, values[what], MENU_WHITE, 3, right=True)
 
         if zone == "heads" and self.col == COL_CURVE and self.hold_a is not None:     # A held on a curve: it big
-            big = pygame.Rect(X, TOP_Y, 544, 380)
+            big = pygame.Rect(X, TOP_Y, 544, 418)
             screen.fill((0, 0, 0), big.inflate(12, 12))
             pygame.draw.rect(screen, HEAD_COLOURS[self.head], big, 3)
             g = 2.0 ** (h["curve"] / 4)
