@@ -1,5 +1,6 @@
 - Volume: a thin bar down the left while the volume buttons are used, on any page.
 
+- Playheads screen: the hint lines change while A, B, X or X + Y are held; pattern switch and copy listed.
 - Playheads screen: notes drawn as in the piano roll (start white, rest grey, velocity, chance); the playhead lines follow Console's clock and draw much faster.
 - Playheads: two time curves each, 50 shapes (Fugue's), with a picker; PLAY / NOTE / ECHO tabs with octave, stack, finer velocity, note gate and an echo curve.
 - Playheads on one screen: each has a box on the grid (which steps and which notes), way, speed and a time curve in a row below, and the rest down the right.\n- Playheads (synths and drums; on drums PITCH retunes and DRUM moves hits to another drum): a box above the piano roll switches a pattern to four playheads, each with its own section, direction and speed, plus chance, start, pitch, invert, velocity, note length and repeats.

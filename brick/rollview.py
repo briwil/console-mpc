@@ -726,7 +726,7 @@ class Roll:
         """The playheads screen: everything that stands still is drawn once and kept; while playing only the top strip
         and the playhead lines are drawn afresh, so they keep up with the sound."""
         key = (self.text, self.row, self.pos, self.zone, self.head, self.col, self.item, self.tab, self.pick, self.zoom,
-               repr(self.hold_a), repr(self.hold_b), repr(self.hold_x))
+               repr(self.hold_a), repr(self.hold_b), repr(self.hold_x), self.y_held[0])
         fresh = key != self.still_key
         began = time.monotonic()
         if fresh:
@@ -753,6 +753,23 @@ class Roll:
         self.draw_menus(screen)
         if not fresh:                                    # (how long a playhead's move takes to draw: it looks that far ahead)
             self.lead += (min(0.08, time.monotonic() - began + 0.02) - self.lead) * 0.2
+
+    def holding_hint(self, zone):
+        if zone == "heads" and self.col == COL_BOX:
+            if self.hold_x is not None and self.y_held[0]:
+                return ("D-PAD: MOVE THE TOP / LEFT", "LET GO OF Y: BOTTOM / RIGHT")
+            if self.hold_x is not None:
+                return ("D-PAD: MOVE THE BOTTOM / RIGHT", "ALSO HOLD Y: TOP / LEFT")
+            if self.hold_a is not None:
+                return ("D-PAD: MOVE THE BOX", "")
+        if zone == "grid":
+            if self.hold_x is not None:
+                return ("L / R: LENGTH   U / D: RATCHET" if self.s["kind"] == "synth" else "UP / DOWN: RATCHET", "")
+            if self.hold_b is not None:
+                return ("U / D: VELOCITY   L / R: CHANCE" + ("   L1 / R1: RANDOM" if self.s["kind"] == "synth" else ""), "")
+            if self.hold_a is not None:
+                return ("D-PAD: MOVE THE NOTE", "")
+        return None
 
     def draw_still(self, screen):
         """With playheads, everything on one screen: the notes and each playhead's box, a row per playhead under them
@@ -968,13 +985,16 @@ class Roll:
                         curve(cell.inflate(-20, -22), shape, ink, 3 if on else 2)
             curve(pygame.Rect(150, 372, 390, 68), now, MENU_WHITE, 4, 72)
 
-        col_hint = {COL_NUMBER: "A: ON / OFF", COL_BOX: "HOLD A: MOVE THE BOX   HOLD X: SIZE   HOLD X + Y: TOP / LEFT",
+        col_hint = {COL_NUMBER: "A: ON / OFF", COL_BOX: "HOLD A: MOVE THE BOX   HOLD X: SIZE",
                     COL_C1: "HOLD A + D-PAD: PICK A CURVE", COL_C2: "HOLD A + D-PAD: PICK A CURVE"}
         hint = {"grid": ("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X: LENGTH / RATCHET   X: PLAYHEADS",
-                         "HOLD B: VELOCITY / CHANCE   Y: ZOOM   SELECT + L3 / R3: UNDO / REDO   START: PLAY"),
+                         "HOLD B: VEL / CHANCE  Y: ZOOM  SELECT + L/R: PATTERN  UP: COPY  L3/R3: UNDO"),
                 "heads": ("B / X: BACK TO THE NOTES", col_hint.get(self.col, "HOLD A + D-PAD: CHANGE")),
                 "panel": ("B / X: BACK TO THE NOTES", "LEFT / RIGHT: PLAY, NOTE, ECHO" if self.item < 0 else "HOLD A + D-PAD: CHANGE"),
                 }.get(zone, ("A: OPEN", "B: BACK TO THE NOTES"))
+        held = self.holding_hint(zone)                   # something held: the lines say what the d-pad does now
+        if held:
+            hint = held[::-1] if zone in ("heads", "panel") else held
         for k, line in enumerate(hint[::-1] if zone in ("heads", "panel") else hint):
             _bitmap(screen, 12, 716 + k * 26, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
 
