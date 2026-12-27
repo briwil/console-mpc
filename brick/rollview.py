@@ -149,6 +149,7 @@ class Roll:
         return next((i for i, r in enumerate(rows) if r["id"] == self.s["home"]), 0)
 
     def to_grid(self):
+        self.hold_a = self.hold_x = None          # (something held off the grid, a box or a setting, is let go)
         self.zone = "grid"
         self.row = self.home_row()
         if self.last is not None:
@@ -505,7 +506,7 @@ class Roll:
         new length (before Console has said so, so the line and the cursor move together)."""
         on = {int(s): v for s, v in r["notes"].items()}
         x = self.hold_x
-        if x and n_row == x["row"] and x["start"] in on:
+        if x and "row" in x and n_row == x["row"] and x["start"] in on:    # (no row: it is the box being held)
             on[x["start"]] = [x["len"]] + on[x["start"]][1:]
         h = self.hold_a if self.zone == "grid" else None
         if h:
@@ -775,6 +776,7 @@ class Roll:
         """With playheads, everything on one screen: the notes and each playhead's box, a row per playhead under them
         (number, box, way, speed, curve), and the picked one's other settings down the right."""
         hs, rows, zone, length = self.heads(), self.s["rows"], self.zone, self.s["length"]
+        tiny = self.fonts[3]                                      # (for a note's chance)
         self.head = max(0, min(len(hs) - 1, self.head))
         screen.fill((0, 0, 0))
 

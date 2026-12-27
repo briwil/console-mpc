@@ -1,5 +1,6 @@
 - Volume: a thin bar down the left while the volume buttons are used, on any page.
 
+- Fixed: resizing a playhead box with X, or a note with a chance under 100%, closed Console on the playheads screen.
 - Playheads screen: the hint lines change while A, B, X or X + Y are held; pattern switch and copy listed.
 - Playheads screen: notes drawn as in the piano roll (start white, rest grey, velocity, chance); the playhead lines follow Console's clock and draw much faster.
 - Playheads: two time curves each, 50 shapes (Fugue's), with a picker; PLAY / NOTE / ECHO tabs with octave, stack, finer velocity, note gate and an echo curve.
