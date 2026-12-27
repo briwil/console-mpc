@@ -83,21 +83,23 @@ ALT = "outline"                # the sequencer's rows: every other one in a teal
 
 HEAD_COLOURS = [(240, 196, 40), (70, 190, 200), (225, 90, 120), (130, 200, 90)]      # the playheads
 MODES = ["PIANO ROLL", "PLAYHEADS"]
-DRAWER = ["on", "section", "way", "speed", "chance", "offset", "pitch", "invert", "vel", "len", "repeats", "gap", "fade"]
-DRUM_DRAWER = ["on", "section", "way", "speed", "chance", "offset", "pitch", "move", "invert", "vel", "repeats", "gap", "fade"]
-DRAWER_WORDS = {"move": "DRUM", "offset": "START", "vel": "VELOCITY", "len": "LENGTH", "gap": "SPACING"}     # (else the key, in capitals)
-WAYS_SHOWN = 4
+# the picked playhead's other settings, down the right side
+PANEL = ["chance", "pitch", "offset", "invert", "vel", "len", "repeats", "gap", "fade"]
+DRUM_PANEL = ["chance", "pitch", "move", "offset", "invert", "vel", "repeats", "gap", "fade"]
+PANEL_WORDS = {"move": "DRUM", "offset": "START", "vel": "VELOCITY", "len": "LENGTH", "gap": "SPACING"}
+COL_NUMBER, COL_BOX, COL_WAY, COL_SPEED, COL_CURVE = range(5)
 
 
 class Roll:
-    zone, head, top_at, box, pick = "grid", 0, 0, 0, 0       # where the cursor is: grid, bars, top, drawer, menu, warn
+    zone, head, col, item, pick = "grid", 0, 1, 0, 0        # where the cursor is: grid, heads, panel, top, menu, warn
     last = None                                              # (row, step) last worked on: where the grid goes back to
+    view = (0, 10)                                           # (with playheads: the rows on screen, first and how many)
 
     def heads(self):
         return self.s.get("heads")
 
-    def drawer(self):
-        return DRAWER if self.s["kind"] == "synth" else DRUM_DRAWER
+    def panel(self):
+        return PANEL if self.s["kind"] == "synth" else DRUM_PANEL
 
     def home_row(self):
         """The row to show while the cursor is off the grid: the one last worked on, else the middle of the notes."""
@@ -115,75 +117,104 @@ class Roll:
         if self.last is not None:
             self.pos = self.last[1]
 
-    def to_bars(self, head):
-        self.zone, self.head = "bars", head
-
     def to_top(self):
-        """X tapped: straight up to the section bars, or to the mode box on a piano roll."""
+        """X tapped: to the playheads, or to the mode box on a piano roll."""
         self.hold_a = self.hold_b = self.hold_x = None
         if self.zone == "grid":
             self.last = (self.row, self.pos)         # (another tap comes back to this note)
-        if self.heads():
-            self.to_bars(self.head)
-        else:
-            self.zone, self.top_at = "top", 0
+        self.zone = "heads" if self.heads() else "top"
 
     def head_send(self, what, to, undo=True):
         self.send("head", n=self.head, what=what, to=to, undo=undo)
 
+    def box_rows(self, h):
+        """The first and last row (of the notes) a playhead's box covers."""
+        rows = self.s["rows"]
+        inside = [i for i, r in enumerate(rows) if h["low"] <= r["id"] <= h["high"]]
+        return (inside[0], inside[-1]) if inside else (0, len(rows) - 1)
+
+    def box_change(self, x, y):
+        """A held: the box moves. X held: its bottom right corner does (down: taller, right: wider)."""
+        held, moving = (self.hold_a, True) if self.hold_a is not None else (self.hold_x, False)
+        h, rows, length = self.heads()[self.head], self.s["rows"], self.s["length"]
+        if "c0" not in held:
+            first, last = self.box_rows(h)
+            held.update(c0=h["start"], cn=h["size"], r0=first, rn=last - first + 1)
+        if y and held["rn"] >= len(rows) > self.view[1]:    # a box as tall as every note first shrinks to what is on screen
+            held["r0"], held["rn"] = self.view[0], min(self.view[1], len(rows))
+        elif moving:
+            held["c0"] = max(0, min(length - held["cn"], held["c0"] + x))
+            held["r0"] = max(0, min(len(rows) - held["rn"], held["r0"] - y))
+        else:
+            held["cn"] = max(1, min(length - held["c0"], held["cn"] + x))
+            held["rn"] = max(1, min(len(rows) - held["r0"], held["rn"] - y))
+        r0, r1 = held["r0"], held["r0"] + held["rn"] - 1
+        ids = [rows[i]["id"] for i in (r0, r1)]
+        for i, edge in ((r0, 0), (r1, len(rows) - 1)):   # (a box on the first or last row stays open that way, for new notes)
+            if i == edge:
+                ids.append((127 if rows[0]["id"] > rows[-1]["id"] else 0) if edge == 0 else
+                           (0 if rows[0]["id"] > rows[-1]["id"] else 127))
+        self.head_send("span", [held["c0"], held["c0"] + held["cn"]], undo=not held.get("saved"))
+        self.head_send("rows", [min(ids), max(ids)], undo=False)
+        held["saved"] = True
+        held["edge"] = r1 if (y < 0) else r0 if (y > 0 and moving) else r1      # (the row to keep on screen)
+
+    def value_change(self, what, x, y):
+        held = self.hold_a
+        h = self.heads()[self.head]
+        d = y or x                                     # up or right: more
+        if what == "curve":                            # left / right: the bend, up / down: how long one bend lasts
+            key, d = ("curve", x) if x else ("cycle", y)
+        else:
+            key = what
+        now = held.get(key, h[key])
+        step = 10 if key in ("chance", "fade") else 1
+        lo, hi = {"chance": (0, 100), "fade": (0, 90), "offset": (0, h["size"] - 1), "curve": (-5, 5), "cycle": (0, 5),
+                  "way": (0, 3), "speed": (0, 10), "pitch": (-14, 14), "move": (-15, 15), "invert": (0, 1),
+                  "vel": (0, 4), "len": (0, 4), "repeats": (0, 8), "gap": (1, 16)}[key]
+        held[key] = max(lo, min(hi, now + step * d))
+        if held[key] != now:
+            self.head_send(key, held[key], undo=not held.get("saved"))
+            held["saved"] = True
+
     def zone_move(self, x, y):
         """The d-pad while the cursor is off the grid (up is y = 1)."""
         hs = self.heads()
-        if self.zone == "bars":
-            h = hs[self.head]
-            if self.hold_a or self.hold_x:                   # A held: slide the section; X held: longer / shorter
-                if x:
-                    held = self.hold_a or self.hold_x
-                    what, key = ("slide", "start") if self.hold_a else ("size", "size")
-                    to = held.setdefault(what, h[key]) + x
-                    lowest, most = (0, self.s["length"] - h["size"]) if self.hold_a else (1, self.s["length"] - h["start"])
-                    held[what] = max(lowest, min(most, to))
-                    self.head_send(what, held[what], undo=not held.get("saved"))
-                    held["saved"] = True
-            elif y > 0:
-                if self.head == 0:
-                    self.zone, self.top_at = "top", 1
-                else:
-                    self.head -= 1
-            elif y < 0:
-                if self.head == len(hs) - 1:
-                    self.to_grid()
-                    self.row = 0
-                else:
-                    self.head += 1
+        if not (x or y):
+            return
+        if self.zone == "heads":
+            if self.col == COL_BOX and (self.hold_a is not None or self.hold_x is not None):
+                self.box_change(x, y)
+            elif self.hold_a is not None:
+                if self.col != COL_NUMBER:
+                    self.value_change({COL_WAY: "way", COL_SPEED: "speed", COL_CURVE: "curve"}[self.col], x, y)
+            elif x > 0 and self.col == COL_CURVE:
+                self.zone = "panel"
+            elif x:
+                self.col = max(COL_NUMBER, min(COL_CURVE, self.col + x))
+            elif y > 0 and self.head == 0:
+                self.zone = "top"
+            elif y:
+                self.head = max(0, min(len(hs) - 1, self.head - y))
+        elif self.zone == "panel":
+            if self.hold_a is not None:
+                self.value_change(self.panel()[self.item], x, y)
+            elif x < 0:
+                self.zone, self.col = "heads", COL_CURVE
+            elif y > 0 and self.item == 0:
+                self.zone = "top"
+            elif y:
+                self.item = max(0, min(len(self.panel()) - 1, self.item - y))
         elif self.zone == "top":
-            if x:
-                self.top_at = max(0, min(len(hs) if hs else 0, self.top_at + x))
-                if self.top_at:
-                    self.head = self.top_at - 1
-            elif y < 0:
+            if y < 0:
                 if hs:
-                    self.to_bars(0)
+                    self.zone = "heads"
                 else:
                     self.to_grid()
                     self.row = 0
         elif self.zone == "menu":
             if y:
                 self.pick = max(0, min(len(MODES) - 1, self.pick - y))
-        elif self.zone == "drawer":
-            h = hs[self.head]
-            if x:
-                self.box = max(0, min(len(self.drawer()) - 1, self.box + x))
-            elif y:
-                what = self.drawer()[self.box]
-                if what == "on":
-                    self.head_send("on", 1 if y > 0 else 0)
-                elif what == "chance" or what == "fade":
-                    self.head_send(what, h[what] + 10 * y)
-                elif what == "offset":
-                    self.head_send(what, max(0, min(h["size"] - 1, h[what] + y)))
-                elif what != "section":
-                    self.head_send(what, h[what] + y)
 
     def zone_button(self, which, down):
         """A, B or X while the cursor is off the grid."""
@@ -192,13 +223,15 @@ class Roll:
             if not down:
                 self.hold_a = None
                 return
-            if self.zone == "bars":
-                self.hold_a = {"bar": True}
-            elif self.zone == "top":
-                if self.top_at == 0:
-                    self.zone, self.pick = "menu", 1 if hs else 0
+            if self.zone == "heads":
+                if self.col == COL_NUMBER:
+                    self.head_send("on", 0 if hs[self.head]["on"] else 1)
                 else:
-                    self.zone, self.head, self.box = "drawer", self.top_at - 1, 0
+                    self.hold_a = {}
+            elif self.zone == "panel":
+                self.hold_a = {}
+            elif self.zone == "top":
+                self.zone, self.pick = "menu", 1 if hs else 0
             elif self.zone == "menu":
                 if self.pick == (1 if hs else 0):
                     self.zone = "top"
@@ -208,20 +241,18 @@ class Roll:
                     self.switch()
             elif self.zone == "warn":
                 self.switch()
-            elif self.zone == "drawer" and self.drawer()[self.box] == "section":
-                self.to_bars(self.head)
         elif which == "x":
-            self.hold_x = {"bar": True} if down and self.zone == "bars" else None
+            self.hold_x = {} if down and self.zone == "heads" and self.col == COL_BOX else None
         elif which == "b" and down:
             if self.zone in ("menu", "warn"):
-                self.zone, self.top_at = "top", 0
+                self.zone = "top"
             else:
                 self.to_grid()
 
     def switch(self):
         self.send("seqmode", heads=self.pick == 1)
         self.last = None
-        self.zone, self.top_at = "top", 0
+        self.zone = "top"
 
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -256,7 +287,7 @@ class Roll:
             self.row = next((i for i, r in enumerate(rows) if r["id"] == self.s["home"]), 0)
             self.pos = 1
             self.zone, self.last = "grid", None
-        if self.zone in ("bars", "drawer") and not self.s.get("heads"):
+        if self.zone in ("heads", "panel") and not self.s.get("heads"):
             self.zone = "top"
         self.row = max(0, min(len(self.s["rows"]) - 1, self.row))
         if self.s["rows"]:
@@ -278,10 +309,7 @@ class Roll:
             self.zone_move(x, y)
             return False
         if y > 0 and self.row == 0 and not (self.hold_a or self.hold_b or self.hold_x):
-            if self.heads():                        # up past the top note: the section bars, then the row above them
-                self.to_bars(len(self.heads()) - 1)
-            else:
-                self.zone, self.top_at = "top", 0
+            self.zone = "top"                       # up past the top note: the mode box
             return False
         if self.hold_a:                             # A held: the note goes where the d-pad goes
             return self.carry(x, y)
@@ -421,10 +449,13 @@ class Roll:
     def draw(self, screen):
         if self.fonts is None:
             self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48, 34)]
+        if self.heads():
+            self.draw_heads(screen)
+            return
         synth = self.s["kind"] == "synth"
         ROWS_, COLS_, TOP_, PITCH_, CELL_ = SMALL if synth else (ROWS, COLS, TOP, PITCH, CELL)
-        heads, zone = self.heads(), self.zone
-        extra = 100 if heads else 52                  # (the mode box, and with playheads their section bars)
+        zone = self.zone
+        extra = 52                                    # (the mode box)
         TOP_ += BARH + extra                          # (Console's strip of words, INSTR SONG MIX TAPE ..., is along the top)
         small, name, big, tiny, mid, flat = self.fonts
         if synth:
@@ -438,7 +469,7 @@ class Roll:
         ROWS_ = ROWS_ * 2 if low else ROWS_
         VP, CH = (PITCH_ // 2, CELL_ // 2) if low else (PITCH_, CELL_)      # a row's pitch and a box's height
         GAP = 36 if zone == "grid" else 0       # the black space under the cursor's row, for the note's values
-        limit = 520 if zone == "drawer" else 656        # (the drawer takes the bottom of the screen)
+        limit = 656
         ROWS_ = max(1, min(ROWS_, (limit - GAP - TOP_) // VP))
         rad, line = (6, 3) if low else (12, 4)
         if low:
@@ -558,16 +589,7 @@ class Roll:
                                 screen.set_clip(None)
                 if here and p == pos:
                     pygame.draw.rect(screen, WHITE, box.inflate(*((8, 8) if synth or low else (12, 12))), 4 if low else 5 if synth else 6, border_radius=8 if low else 14 if synth else 18)
-        shown = min(ROWS_, len(rows) - top)
-        for i, h in enumerate(heads or []):                  # where each playhead is
-            c = h["at"] - off
-            if h["on"] and h["at"] >= 0 and 0 <= c < cols:
-                x = first_x + c * PITCH_ + CELL_ // 2
-                pygame.draw.line(screen, HEAD_COLOURS[i], (x, TOP_ - 4), (x, TOP_ + shown * VP + GAP - 8), 7 if i == self.head else 3)
-        self.draw_header(screen, heads, off, cols, first_x, PITCH_)
-        if zone == "drawer" and heads:
-            self.draw_drawer(screen, heads)
-            return
+        self.draw_modebox(screen)
         wide = COLS_ * PITCH_ - (PITCH_ - CELL_)                       # the thin bar: the whole row, and the part on screen
         each = wide / long
         bar = TOP_ + min(ROWS_, len(rows)) * VP + GAP + 14
@@ -587,13 +609,25 @@ class Roll:
                                   ("HOLD B + U/D: VELOCITY  L/R: CHANCE  L1/R1: RANDOM  SELECT + L3/R3: UNDO / REDO" if synth else
                                   "HOLD B + UP / DOWN: VELOCITY  HOLD B + L / R: CHANCE  SELECT + L3 / R3: UNDO / REDO"),
                                   "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY")):
-            if zone == "bars":
-                line = ("HOLD A + LEFT / RIGHT: SLIDE THE SECTION", "HOLD X + LEFT / RIGHT: LONGER / SHORTER", "B: BACK TO THE NOTES")[k]
-            elif zone in ("top", "menu"):
+            if zone in ("top", "menu"):
                 line = ("A: OPEN", "B: BACK TO THE NOTES", "")[k]
             _bitmap(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
-        if zone == "menu":
-            box = pygame.Rect(16, 80 + BARH, 300, 112)
+        self.draw_menus(screen)
+
+    def draw_modebox(self, screen):
+        here = self.zone == "top"
+        box = pygame.Rect(16, 34, 300, 38)
+        if here:
+            pygame.draw.rect(screen, MENU_WHITE, box)
+        else:
+            pygame.draw.rect(screen, MENU_WHITE, box, 2)
+        ink = (0, 0, 0) if here else MENU_WHITE
+        cw(screen, box.x + 12, box.y + 9, MODES[1 if self.heads() else 0], ink, 8, 3)
+        pygame.draw.polygon(screen, ink, [(box.right - 34, box.y + 14), (box.right - 16, box.y + 14), (box.right - 25, box.y + 26)])
+
+    def draw_menus(self, screen):
+        if self.zone == "menu":
+            box = pygame.Rect(16, 76, 300, 112)
             screen.fill((0, 0, 0), box)
             pygame.draw.rect(screen, (110, 110, 110), box, 2)
             for k, word in enumerate(MODES):
@@ -601,7 +635,7 @@ class Roll:
                 if k == self.pick:
                     pygame.draw.rect(screen, MENU_WHITE, row)
                 cw(screen, row.x + 10, row.y + 13, word, (0, 0, 0) if k == self.pick else MENU_WHITE, 8, 3)
-        if zone == "warn":
+        if self.zone == "warn":
             box = pygame.Rect(312, 230, 400, 250)
             screen.fill((0, 0, 0), box)
             pygame.draw.rect(screen, MENU_WHITE, box, 4)
@@ -610,63 +644,175 @@ class Roll:
                 wide = cw(screen, 0, 0, word, 0, 8, 3, draw=False)
                 cw(screen, 512 - wide // 2, y, word, colour, 8, 3)
 
-    def draw_header(self, screen, heads, off, cols, first_x, pitch):
-        """The mode box, and with playheads their squares and section bars."""
-        zone = self.zone
-        box = pygame.Rect(16, 36, 300, 42)
-        here = zone == "top" and self.top_at == 0
-        if here:
-            pygame.draw.rect(screen, MENU_WHITE, box)
-        else:
-            pygame.draw.rect(screen, MENU_WHITE, box, 2)
-        ink = (0, 0, 0) if here else MENU_WHITE
-        cw(screen, box.x + 12, box.y + 11, MODES[1 if heads else 0], ink, 8, 3)
-        pygame.draw.polygon(screen, ink, [(box.right - 34, box.y + 16), (box.right - 16, box.y + 16), (box.right - 25, box.y + 28)])
-        for i, h in enumerate(heads or []):
-            colour = HEAD_COLOURS[i]
-            square = pygame.Rect(760 + i * 62, box.y, 46, 42)
-            pygame.draw.rect(screen, colour, square, 0 if h["on"] else 3)
-            label = str(i + 1)
-            _words(screen, square.centerx - 7, square.centery - 10, label, (0, 0, 0) if h["on"] else colour, 3)
-            if (zone == "top" and self.top_at == i + 1) or (zone == "drawer" and self.head == i):
-                pygame.draw.rect(screen, MENU_WHITE, square.inflate(10, 10), 3)
-            y = 84 + i * 13
-            a, b = max(0, h["start"] - off), min(cols, h["start"] + h["size"] - off)
-            here = zone == "bars" and self.head == i
-            if b > a:
-                bar = pygame.Rect(first_x + a * pitch, y, (b - a) * pitch - 4, 9)
-                pygame.draw.rect(screen, colour, bar, 0 if h["on"] else 1)
-                if here:
-                    pygame.draw.rect(screen, MENU_WHITE, bar.inflate(8, 8), 3)
+    def draw_heads(self, screen):
+        """With playheads, everything on one screen: the notes and each playhead's box, a row per playhead under them
+        (number, box, way, speed, curve), and the picked one's other settings down the right."""
+        hs, rows, zone, length = self.heads(), self.s["rows"], self.zone, self.s["length"]
+        self.head = max(0, min(len(hs) - 1, self.head))
+        screen.fill((0, 0, 0))
+        draw_top_bar(screen)
 
-    def draw_drawer(self, screen, heads):
-        h = heads[self.head]
-        colour = HEAD_COLOURS[self.head]
-        screen.fill((0, 0, 0), (0, 532, 1024, 236))
-        pygame.draw.rect(screen, colour, (0, 532, 1024, 4))
-        values = {"on": "ON" if h["on"] else "OFF", "section": "%d-%d" % (h["start"] + 1, h["start"] + h["size"]),
-                  "way": h["way_text"], "speed": h["speed_text"], "chance": "%d%%" % h["chance"],
-                  "offset": "+%d" % h["offset"] if h["offset"] else "0", "pitch": "%+d" % h["pitch"] if h["pitch"] else "0",
-                  "invert": "ON" if h["invert"] else "OFF", "move": "%+d" % h["move"] if h["move"] else "0", "vel": h["vel_text"], "len": h["len_text"],
+        def words(x, y, text, colour, k=2.0, right=False, centre=False, most=None):
+            text = str(text)
+            while most and len(text) > 1 and cw(screen, 0, 0, text, 0, 8, k, draw=False) > most:
+                text = text[:-1]
+            wide = cw(screen, 0, 0, text, 0, 8, k, draw=False)
+            cw(screen, x - wide if right else x - wide // 2 if centre else x, y, text, colour, 8, k)
+
+        self.draw_modebox(screen)
+        which, queued = "P%d" % (self.s["pattern"] + 1), self.s["queued"]
+        if queued is not None and queued != self.s["pattern"]:
+            which += " > %d" % (queued + 1)
+        words(330, 44, which, PILL, 3)
+        found = self.note_here() if zone == "grid" else None
+        if found:                                                        # the cursor's note
+            n = found[1]
+            words(1006, 46, "VELOCITY: %d   CHANCE: %s   RATCHET: %d" %
+                  (n[1] or 127, n[3] if len(n) > 3 else "100%", n[4] if len(n) > 4 else 1), (200, 200, 200), 2, right=True)
+
+        # ---- the notes: 16 steps, ten rows (Y: twenty, half as high)
+        X, W, TOP_Y, COLS_ = 120, 34, 80, 16
+        VP = 19 if self.zoom else 38
+        CH = VP - (3 if self.zoom else 4)
+        count = min(len(rows), 380 // VP)
+        h = hs[self.head]
+        if zone == "grid":
+            keep = self.row
+        else:
+            held = self.hold_a if self.hold_a is not None else self.hold_x
+            keep = held.get("edge") if held else None
+        first = self.view[0]
+        if keep is None:                                                 # off the grid: show the picked box
+            r0, r1 = self.box_rows(h)
+            keep = None if r1 - r0 + 1 > count else (r0 + r1) // 2
+            first = max(0, min(len(rows) - count, (self.home_row() if keep is None else keep) - count // 2))
+        elif zone == "grid":
+            first = max(0, min(len(rows) - count, keep - count // 2))
+        else:
+            first = max(0, min(len(rows) - count, min(max(first, keep - count + 1), keep)))
+        self.view = (first, count)
+        step = self.at() - 1 if self.pos < LESS else 0
+        off = max(0, min(step - COLS_ // 2, length - COLS_))
+        shown = min(COLS_, length - off)
+        for i in range(count):
+            r, y = rows[first + i], TOP_Y + i * VP
+            here = zone == "grid" and first + i == self.row
+            if here:                                                     # its name gives room to its - and +
+                for k, (pos, sign) in enumerate(((LESS, "-"), (MORE, "+"))):
+                    pill = pygame.Rect(76 + k * 21, y, 18, CH)
+                    pygame.draw.rect(screen, PILL, pill, border_radius=5)
+                    _bitmap(screen, pill.x + 4, pill.centery - 7, sign, (0, 0, 0), 2)
+                    if self.pos == pos:
+                        pygame.draw.rect(screen, MENU_WHITE, pill.inflate(6, 6), 3, border_radius=7)
+            if not self.zoom or i % 2 == 0 or here:
+                words(8, y + max(0, CH // 2 - 7), r["name"].upper(), WHITE if here else (150, 150, 150), 2, most=64)
+            for c in range(shown):
+                pygame.draw.rect(screen, (120, 120, 120) if (off + c) % 4 == 0 else (60, 60, 60),
+                                 (X + c * W, y, W - 4, CH), 2, border_radius=4 if self.zoom else 6)
+            for start, n in r["notes"].items():
+                a, b = max(0, int(start) - off), min(shown, int(start) + n[0] - off)
+                if b > a:
+                    pygame.draw.rect(screen, MENU_WHITE if not (len(n) > 2 and n[2]) else (170, 170, 170),
+                                     (X + a * W, y, (b - a) * W - 4, CH), border_radius=4 if self.zoom else 6)
+
+        # ---- the boxes and where each playhead is
+        for i, ph in enumerate(hs):
+            if not (ph["on"] or (i == self.head and zone != "grid")):
+                continue
+            r0, r1 = self.box_rows(ph)
+            r0, r1 = max(r0, first), min(r1, first + count - 1)
+            a, b = max(ph["start"], off), min(ph["start"] + ph["size"], off + shown)
+            if r1 < r0 or b <= a:
+                continue
+            inset = i * 3
+            area = pygame.Rect(X + (a - off) * W - 5 + inset, TOP_Y + (r0 - first) * VP - 5 + inset,
+                               (b - a) * W + 6 - 2 * inset, (r1 - r0 + 1) * VP + 6 - 2 * inset)
+            thick = 6 if i == self.head and zone != "grid" else 3
+            pygame.draw.rect(screen, HEAD_COLOURS[i], area, thick, border_radius=8)
+            c = ph["at"] - off
+            if ph["on"] and ph["at"] >= 0 and 0 <= c < shown:
+                x = X + c * W + (W - 4) // 2
+                pygame.draw.line(screen, HEAD_COLOURS[i], (x, area.y), (x, area.bottom - 1), 4)
+        if zone == "grid":
+            if self.pos < LESS and first <= self.row < first + count:
+                c = self.at() - 1 - off
+                if 0 <= c < shown:
+                    cell = pygame.Rect(X + c * W, TOP_Y + (self.row - first) * VP, W - 4, CH)
+                    pygame.draw.rect(screen, (0, 0, 0), cell.inflate(2, 2), 3, border_radius=6)
+                    pygame.draw.rect(screen, WHITE, cell.inflate(10, 10), 4, border_radius=9)
+
+        # ---- a row for each playhead
+        used = [i for i, r in enumerate(rows) if r["notes"]]             # (their little pictures: the rows in use)
+        for ph in hs:
+            r0, r1 = self.box_rows(ph)
+            if r1 - r0 + 1 < len(rows):
+                used += [r0, r1]
+        low_row, high_row = (min(used), max(used)) if used and len(rows) > count else (0, len(rows) - 1)
+        for x, title in ((245, "BOX"), (395, "WAY"), (545, "SPEED"), (695, "CURVE")):
+            words(x, 470, title, (130, 130, 130), 2, centre=True)
+        for i, ph in enumerate(hs):
+            y, colour = 490 + i * 54, HEAD_COLOURS[i]
+            here_row = zone == "heads" and self.head == i
+            number = pygame.Rect(40, y, 100, 46)
+            pygame.draw.rect(screen, colour, number, 0 if ph["on"] else 3)
+            words(number.centerx, y + 12, str(i + 1), (0, 0, 0) if ph["on"] else colour, 3, centre=True)
+            if here_row and self.col == COL_NUMBER:
+                pygame.draw.rect(screen, MENU_WHITE, number.inflate(10, 10), 3)
+            ink = MENU_WHITE if ph["on"] else (90, 90, 90)
+            for col in (COL_BOX, COL_WAY, COL_SPEED, COL_CURVE):
+                box = pygame.Rect(180 + (col - 1) * 150, y, 130, 46)
+                sel = here_row and self.col == col
+                pygame.draw.rect(screen, MENU_WHITE if sel else (100, 100, 100), box, 4 if sel else 2)
+                if col == COL_BOX:                                       # a small picture of the box in the whole pattern
+                    mini = pygame.Rect(box.x + 31, y + 7, 68, 32)
+                    pygame.draw.rect(screen, (60, 60, 60), mini, 1)
+                    r0, r1 = self.box_rows(ph)
+                    r0, r1 = max(r0, low_row), min(r1, high_row)
+                    tall = high_row - low_row + 1
+                    part = pygame.Rect(mini.x + ph["start"] * mini.w // length, mini.y + (r0 - low_row) * mini.h // tall,
+                                       max(3, ph["size"] * mini.w // length), max(3, (r1 - r0 + 1) * mini.h // tall))
+                    pygame.draw.rect(screen, colour if ph["on"] else (90, 90, 90), part)
+                elif col == COL_WAY:
+                    words(box.centerx, y + 12, ph["way_text"], ink, 3, centre=True)
+                elif col == COL_SPEED:
+                    words(box.centerx, y + 12, ph["speed_text"], ink, 3, centre=True)
+                else:
+                    g = 2.0 ** (ph["curve"] / 4)
+                    pygame.draw.lines(screen, ink, False,
+                                      [(box.x + 20 + j * 5, box.bottom - 8 - int(30 * (j / 18) ** g)) for j in range(19)], 3)
+
+        # ---- the picked playhead's other settings
+        values = {"chance": "%d%%" % h["chance"], "offset": "+%d" % h["offset"] if h["offset"] else "0",
+                  "pitch": "%+d" % h["pitch"] if h["pitch"] else "0", "move": "%+d" % h["move"] if h["move"] else "0",
+                  "invert": "ON" if h["invert"] else "OFF", "vel": h["vel_text"], "len": h["len_text"],
                   "repeats": str(h["repeats"]), "gap": str(h["gap"]), "fade": "%d%%" % h["fade"]}
-        names = self.drawer()
-        first = max(0, min(len(names) - 4, self.box - 1))           # four boxes show; the row slides sideways
-        for i, what in enumerate(names[first:first + 4]):
-            box = pygame.Rect(16 + i * 252, 560, 236, 150)
-            pygame.draw.rect(screen, colour if i + first == self.box else (110, 110, 110), box, 5 if i + first == self.box else 2)
-            word = DRAWER_WORDS.get(what, what.upper())
-            cw(screen, box.centerx - cw(screen, 0, 0, word, 0, 8, 3, draw=False) // 2, box.y + 26, word, (130, 130, 130), 8, 3)
-            value, k = values[what], 6
-            while k > 3 and cw(screen, 0, 0, value, 0, 8, k, draw=False) > box.w - 20:
-                k -= 1
-            cw(screen, box.centerx - cw(screen, 0, 0, value, 0, 8, k, draw=False) // 2, box.y + 78, value, MENU_WHITE, 8, k)
-        step = 992 / len(names)                                     # where in the row these four are
-        pygame.draw.rect(screen, (60, 60, 60), (16, 716, 992, 6))
-        pygame.draw.rect(screen, (150, 150, 150), (16 + int(first * step), 716, int(4 * step), 6))
-        line = "LEFT / RIGHT: PICK   UP / DOWN: CHANGE   B: CLOSE"
-        if names[self.box] == "section":
-            line = "A: GO TO ITS BAR   B: CLOSE"
-        _bitmap(screen, 16, 730, line, (150, 150, 150), 2)
+        screen.fill(HEAD_COLOURS[self.head], (690, 76, 316, 4))
+        for i, what in enumerate(self.panel()):
+            box = pygame.Rect(690, 84 + i * 41, 316, 37)
+            sel = zone == "panel" and self.item == i
+            pygame.draw.rect(screen, MENU_WHITE if sel else (100, 100, 100), box, 4 if sel else 2)
+            words(box.x + 14, box.y + 11, PANEL_WORDS.get(what, what.upper()), (140, 140, 140), 2)
+            words(box.right - 14, box.y + 8, values[what], MENU_WHITE, 3, right=True)
+
+        if zone == "heads" and self.col == COL_CURVE and self.hold_a is not None:     # A held on a curve: it big
+            big = pygame.Rect(X, TOP_Y, 544, 380)
+            screen.fill((0, 0, 0), big.inflate(12, 12))
+            pygame.draw.rect(screen, HEAD_COLOURS[self.head], big, 3)
+            g = 2.0 ** (h["curve"] / 4)
+            pygame.draw.lines(screen, MENU_WHITE, False, [(big.x + 30 + j * (big.w - 60) / 60,
+                                                           big.bottom - 30 - (big.h - 100) * (j / 60) ** g) for j in range(61)], 5)
+            words(big.x + 20, big.y + 18, "CYCLE: %s" % (h["cycle_steps"] or "BOX"), MENU_WHITE, 3)
+
+        hint = {"grid": ("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X: LENGTH / RATCHET   X: PLAYHEADS",
+                         "HOLD B: VELOCITY / CHANCE   Y: ZOOM   SELECT + L3 / R3: UNDO / REDO   START: PLAY"),
+                "heads": ("B / X: BACK TO THE NOTES",
+                          ("A: ON / OFF", "HOLD A + D-PAD: MOVE THE BOX   HOLD X + D-PAD: SIZE", "HOLD A + D-PAD: CHANGE",
+                           "HOLD A + D-PAD: CHANGE", "HOLD A + L / R: CURVE   U / D: CYCLE")[self.col]),
+                "panel": ("B / X: BACK TO THE NOTES", "HOLD A + D-PAD: CHANGE"),
+                }.get(zone, ("A: OPEN", "B: BACK TO THE NOTES"))
+        for k, line in enumerate(hint[::-1] if zone in ("heads", "panel") else hint):
+            _bitmap(screen, 12, 716 + k * 26, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
+        self.draw_menus(screen)
 
 
 class Auto:

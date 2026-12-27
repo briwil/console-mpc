@@ -99,7 +99,7 @@ def state(T):
                 extra["heads"] = [dict(h, at=at[i], start=notes.head_section(h, seq.pattern.length)[0],
                                        size=notes.head_section(h, seq.pattern.length)[1], speed_text=notes.SPEEDS[h["speed"]][0],
                                        way_text=notes.WAYS[h["way"]],
-                                       len_text=notes.HEAD_LENGTHS[h["len"]][0], vel_text=notes.HEAD_VELS[h["vel"]]) for i, h in enumerate(heads)]
+                                       cycle_steps=notes.CYCLES[h["cycle"]], len_text=notes.HEAD_LENGTHS[h["len"]][0], vel_text=notes.HEAD_VELS[h["vel"]]) for i, h in enumerate(heads)]
     return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows, **extra}
 
 
@@ -519,7 +519,8 @@ def command(T, c):
             if op == "seqmode":
                 seq.set_mode(bool(c["heads"])) if synth else seq.set_mode(bool(c["heads"]), e.drums.lanes)
             else:
-                seq.change_head(int(c["n"]), str(c["what"]), int(c["to"]))
+                what = str(c["what"])
+                seq.change_head(int(c["n"]), what, c["to"] if what in ("span", "rows") else int(c["to"]))
             e.seq_changed()
         return
     if op == "move":

@@ -557,24 +557,26 @@ class Sequencer:
                 continue
             step_frames = fpb / (spb * notes.SPEEDS[h["speed"]][1])
             size = notes.head_section(h, p.length)[1]
+            low, high = h["low"], min(h["high"], kit - 1)
             for echo in range(h["repeats"] + 1):
                 late = echo * h["gap"] * step_frames
                 quieter = (1 - h["fade"] / 100) ** echo
-                first = max(0, math.floor((a - late - self.anchor) / step_frames) - 1)
-                last = math.floor((b - late - self.anchor) / step_frames) + 1
+                first = max(0, notes.head_k(h, max(0.0, (a - late - self.anchor) / step_frames), size) - 1)
+                last = notes.head_k(h, max(0.0, (b - late - self.anchor) / step_frames), size) + 1
                 for k in range(first, last + 1):
-                    t0 = self.anchor + k * step_frames + late
-                    if t0 >= b or t0 + step_frames <= a:
+                    t0 = self.anchor + notes.head_time(h, k, size) * step_frames + late
+                    dur = (notes.head_time(h, k + 1, size) - notes.head_time(h, k, size)) * step_frames
+                    if t0 >= b or t0 + dur <= a:
                         continue
                     at = notes.head_step(h, k, p.length)[0]
                     loop = (k + h["offset"]) // size
                     for li, ln in enumerate(p.lanes[:kit]):
                         s = ln.steps[at]
-                        if not s.on:
+                        if not s.on or not low <= li <= high:
                             continue
                         if h["chance"] < 100 and random.Random(hash((self.seed, li, k, number, "h"))).random() * 100 >= h["chance"]:
                             continue
-                        to = kit - 1 - li if h["invert"] else li
+                        to = low + high - li if h["invert"] else li
                         to = (to + h["move"]) % kit
                         rng = random.Random(hash((self.seed, li, k, number)))
                         hits = s.ratchet if s.ratchet else rng.randint(1, MAX_RATCHET)
@@ -586,7 +588,7 @@ class Sequencer:
                             except Exception:                           # noqa: BLE001
                                 pass
                         for r in range(hits):
-                            t = t0 + r * step_frames / hits
+                            t = t0 + r * dur / hits
                             if a <= t < b:
                                 key = (li, k, number)
                                 if key not in self._decided:

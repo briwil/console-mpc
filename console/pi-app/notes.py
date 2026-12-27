@@ -56,13 +56,42 @@ HEAD_SETTINGS = {                    # (lowest, highest, as new)
     "vel": (0, len(HEAD_VELS) - 1, 0), "len": (0, len(HEAD_LENGTHS) - 1, 2),
     "repeats": (0, 8, 0), "gap": (1, 16, 3),      # echoes: how many, and the steps between them
     "fade": (0, 90, 20),             # % quieter each echo
+    "low": (0, 127, 0), "high": (0, 127, 127),     # its box: the pitches (drums: the rows) it plays
+    "curve": (-5, 5, 0),             # time: 0 even, above: slow then fast, below: fast then slow
+    "cycle": (0, 5, 0),              # steps one bend of the curve lasts (CYCLES)
     "move": (-15, 15, 0),            # drums only: play the drum this many rows along (pitch retunes the same drum)
 }
 
 
+CYCLES = [0, 4, 8, 16, 32, 64]      # (0: the box's width)
+
+
+def head_time(h, k, size):
+    """When a playhead comes to its step k, counted in its own (even) steps: the curve bends this inside each cycle."""
+    if not h.get("curve"):
+        return k
+    n = CYCLES[h["cycle"]] or size
+    c, r = divmod(k, n)
+    return n * (c + (r / n) ** (2.0 ** (-h["curve"] / 4)))
+
+
+def head_k(h, u, size):
+    """The other way round: the step it is on at time u."""
+    if not h.get("curve"):
+        return math.floor(u)
+    n = CYCLES[h["cycle"]] or size
+    c, f = divmod(u / n, 1.0)
+    return int(n * c) + min(n - 1, math.floor(n * f ** (2.0 ** (h["curve"] / 4)) + 1e-9))
+
+
 def set_head(h, what, value, length):
     """One playhead setting changed (kept in range)."""
-    if what == "on":
+    if what == "span":                                     # the box, sideways: [first step, one past the last]
+        h["start"] = max(0, min(length - 1, int(value[0])))
+        h["end"] = max(h["start"] + 1, min(length, int(value[1])))
+    elif what == "rows":                                   # up and down: [lowest, highest]
+        h["low"], h["high"] = sorted(max(0, min(127, int(v))) for v in value)
+    elif what == "on":
         h["on"] = 1 if value else 0
     elif what in HEAD_SETTINGS:
         lo, hi, _new = HEAD_SETTINGS[what]
@@ -92,7 +121,7 @@ def positions(heads, since, spb, frames_per_beat, length):
     """The step each playhead is on, `since` frames from PLAY (-1: off)."""
     out = []
     for h in heads:
-        k = math.floor(since / (frames_per_beat / (spb * SPEEDS[h["speed"]][1])))
+        k = head_k(h, since / (frames_per_beat / (spb * SPEEDS[h["speed"]][1])), head_section(h, length)[1])
         out.append(head_step(h, max(0, k), length)[0] if h["on"] else -1)
     return out
 
@@ -584,22 +613,23 @@ class NoteSequencer:
         out = []
         p = self.pattern
         spb = p.steps_per_beat() * self._tf()
-        rows = [self._row_of(pitch) for ns in p.notes.values() for pitch in ns]
-        mirror = min(rows) + max(rows) if rows else 0
         for number, h in enumerate(p.heads):
             if not h["on"]:
                 continue
+            rows = [self._row_of(pitch) for ns in p.notes.values() for pitch in ns if h["low"] <= pitch <= h["high"]]
+            mirror = min(rows) + max(rows) if rows else 0          # (turned upside down within its own box)
             step_frames = fpb / (spb * SPEEDS[h["speed"]][1])
             start, size = head_section(h, p.length)
             stretch = HEAD_LENGTHS[h["len"]][1]
             for echo in range(h["repeats"] + 1):
                 late = echo * h["gap"] * step_frames
                 quieter = (1 - h["fade"] / 100) ** echo
-                first = max(0, math.floor((a - late - self.anchor) / step_frames) - 1)
-                last = math.floor((b - late - self.anchor) / step_frames) + 1
+                first = max(0, head_k(h, max(0.0, (a - late - self.anchor) / step_frames), size) - 1)
+                last = head_k(h, max(0.0, (b - late - self.anchor) / step_frames), size) + 1
                 for k in range(first, last + 1):
-                    t0 = self.anchor + k * step_frames + late
-                    if t0 >= b or t0 + step_frames <= a:
+                    t0 = self.anchor + head_time(h, k, size) * step_frames + late
+                    dur = (head_time(h, k + 1, size) - head_time(h, k, size)) * step_frames
+                    if t0 >= b or t0 + dur <= a:
                         continue
                     at, back = head_step(h, k, p.length)
                     if back:
@@ -609,6 +639,8 @@ class NoteSequencer:
                         hits = list(p.at(at).items())
                     loop = (k + h["offset"]) // size
                     for pitch, n in hits:
+                        if not h["low"] <= pitch <= h["high"]:
+                            continue
                         seed = hash((self.seed, pitch, k, number))
                         if h["chance"] < 100 and random.Random(seed ^ 0x77).random() * 100 >= h["chance"]:
                             continue
@@ -622,7 +654,7 @@ class NoteSequencer:
                             out_pitch = max(0, min(127, self.row_note(row)))
                         vel = max(1, int(round(head_velocity(n.vel, h["vel"]) * quieter)))
                         nh = max(1, n.ratchet)
-                        each = step_frames / nh
+                        each = dur / nh
                         for r in range(nh):
                             t = t0 + r * each
                             if a <= t < b:
@@ -631,7 +663,7 @@ class NoteSequencer:
                                     self._decided[key] = chance_passes(n.chance, loop, n.comp.get("chance_p", 100))
                                 if self._decided[key]:
                                     gate = each * 0.9 if r < nh - 1 else max(each * 0.9 * min(1.0, stretch),
-                                                                              n.length * step_frames * stretch - r * each - 1)
+                                                                              n.length * dur * stretch - r * each - 1)
                                     locks = dict(n.locks)
                                     locks["gate"] = max(1, int(gate))
                                     out.append((int(t - block_start), out_pitch, vel, locks))
