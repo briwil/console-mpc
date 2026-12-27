@@ -59,6 +59,19 @@ def _playhead(e, seq, synth, rid):
         return -1
 
 
+_epoch = [0.0]
+
+
+def _clock(e, seq, synth):
+    """When PLAY's step 0 sounded, on this machine's own clock: the viewer moves the playheads by it, so they don't wait
+    for this file to be written and read."""
+    spb = seq.pattern.steps_per_beat() * seq._tf() if synth else seq.spb(seq.pattern.lanes[0])
+    epoch = time.monotonic() - (e._heard_frame() - seq.anchor) / float(e.rate)
+    if abs(epoch - _epoch[0]) > 0.03:             # (the audio's clock moves a block at a time: small wobbles are not news)
+        _epoch[0] = epoch
+    return {"epoch": round(_epoch[0], 3), "spb": spb, "fpb": e.frames_per_beat(), "rate": e.rate}
+
+
 def state(T):
     """The rows, top one first: {name, id, len, notes: {step: [steps it lasts, velocity, chance]}, at: playing}."""
     from sequencer import CHANCES
@@ -95,11 +108,11 @@ def state(T):
             import notes
             extra = {"length": seq.pattern.length, "heads": None}
             if heads:
-                at = seq.head_positions(e._heard_frame(), e.frames_per_beat()) if e.playing else [-1] * len(heads)
-                extra["heads"] = [dict(h, at=at[i], start=notes.head_section(h, seq.pattern.length)[0],
+                extra["clock"] = _clock(e, seq, synth) if e.playing else None
+                extra["heads"] = [dict(h, mult=notes.SPEEDS[h["speed"]][1], start=notes.head_section(h, seq.pattern.length)[0],
                                        size=notes.head_section(h, seq.pattern.length)[1], speed_text=notes.SPEEDS[h["speed"]][0],
                                        way_text=notes.WAYS[h["way"]],
-                                       gate_text=notes.GATES[h["gate"]][0]) for i, h in enumerate(heads)]
+                                       gate_text=notes.GATES[h["gate"]][0]) for h in heads]
     return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows, **extra}
 
 

@@ -128,3 +128,22 @@ def echo_time(h, late, span):
     x = late / n
     whole = math.ceil(x - 1e-9) - 1
     return n * (whole + value(shape, x - whole))
+
+
+def head_section(h, length):
+    """(first step, steps) of a playhead's section, kept inside a pattern of `length` steps."""
+    start = max(0, min(length - 1, h["start"]))
+    return start, max(1, min(length, h["end"]) - start)
+
+
+def head_step(h, k, length):
+    """(the step a playhead is on after k steps of its own, whether it is going backwards)."""
+    start, n = head_section(h, length)
+    k += h.get("offset", 0)
+    way = h["way"]
+    if way == 0:
+        return start + k % n, False
+    if way == 1:
+        return start + n - 1 - k % n, True
+    j = (k + (n if way == 3 else 0)) % (2 * n)
+    return (start + j, False) if j < n else (start + 2 * n - 1 - j, True)

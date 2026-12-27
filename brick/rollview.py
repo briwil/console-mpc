@@ -122,6 +122,8 @@ class Roll:
                                                              # (item -1: on the panel's tabs)
     last = None                                              # (row, step) last worked on: where the grid goes back to
     view = (0, 10)                                           # (with playheads: the rows on screen, first and how many)
+    still = still_key = geometry = text = None
+    lead = 0.04                                              # seconds a playhead is drawn ahead: the drawing and the screen
 
     def heads(self):
         return self.s.get("heads")
@@ -322,8 +324,10 @@ class Roll:
                 if fh.read() != "seq":                   # left over from the last run is not shown
                     raise ValueError
             with open(STATE) as fh:
-                self.text = fh.read()
-            self.s = json.loads(self.text)
+                text = fh.read()
+            if text != self.text or self.s is None:       # (read often while playing: parsed only when it changes)
+                self.s = json.loads(text)
+                self.text = text
         except (OSError, ValueError):
             self.s = None
             return False
@@ -496,6 +500,41 @@ class Roll:
         self.send(op, step=h["start"], to=to, undo=not h.get("saved"))
         h["saved"] = h["used"] = True
 
+    def shown_notes(self, n_row, r):
+        """A row's notes as the screen shows them: a note being carried where it will land, one being stretched at its
+        new length (before Console has said so, so the line and the cursor move together)."""
+        on = {int(s): v for s, v in r["notes"].items()}
+        x = self.hold_x
+        if x and n_row == x["row"] and x["start"] in on:
+            on[x["start"]] = [x["len"]] + on[x["start"]][1:]
+        h = self.hold_a if self.zone == "grid" else None
+        if h:
+            if n_row == h["row"]:
+                on.pop(h["start"], None)
+            if n_row == h["to_row"]:
+                size = min(h["len"], r["len"] - h["to"])
+                for s, v in list(on.items()):            # as it will be once dropped
+                    if s < h["to"] < s + v[0]:
+                        on[s] = [h["to"] - s] + v[1:]
+                    elif h["to"] <= s < h["to"] + size:
+                        del on[s]
+                on[h["to"]] = [size, h["vel"], h["chance"], h.get("text", ""), h.get("ratchet", 1), h.get("wander", 0)]
+        return on
+
+    def playhead_steps(self):
+        """The step each playhead is on right now (-1: off or stopped), worked out here from Console's clock."""
+        hs, c = self.heads() if self.s else None, self.s.get("clock") if self.s else None
+        if not hs:
+            return ()
+        if not c:
+            return (-1,) * len(hs)
+        since = max(0.0, time.monotonic() + self.lead - c["epoch"]) * c["rate"]
+        out = []
+        for h in hs:
+            k = curves.head_k(h, since / (c["fpb"] / (c["spb"] * h["mult"])), h["size"])
+            out.append(curves.head_step(h, k, self.s["length"])[0] if h["on"] else -1)
+        return tuple(out)
+
     def draw(self, screen):
         if self.fonts is None:
             self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48, 34)]
@@ -575,19 +614,7 @@ class Roll:
             y = TOP_ + n_row * VP + (GAP if top + n_row > self.row else 0)       # (the rows under the cursor's row move down)
             here = top + n_row == self.row and zone == "grid"
             drum_name(r["name"], WHITE if here else (150, 150, 150), y + CH // 2)
-            on = {int(s): v for s, v in r["notes"].items()}
-            h = self.hold_a
-            if h:
-                if top + n_row == h["row"]:
-                    on.pop(h["start"], None)
-                if top + n_row == h["to_row"]:
-                    size = min(h["len"], r["len"] - h["to"])
-                    for s, v in list(on.items()):            # as it will be once dropped
-                        if s < h["to"] < s + v[0]:
-                            on[s] = [h["to"] - s] + v[1:]
-                        elif h["to"] <= s < h["to"] + size:
-                            del on[s]
-                    on[h["to"]] = [size, h["vel"], h["chance"], h.get("text", ""), h.get("ratchet", 1), h.get("wander", 0)]
+            on = self.shown_notes(top + n_row, r)
             tails = {s + i: v for s, v in on.items() for i in range(1, v[0])}
             ends(screen, big, LEFT, y, CELL_, pos if here else None, CH)
             if 0 <= r["len"] - off <= cols:
@@ -696,12 +723,43 @@ class Roll:
                 cw(screen, 512 - wide // 2, y, word, colour, 8, 3)
 
     def draw_heads(self, screen):
+        """The playheads screen: everything that stands still is drawn once and kept; while playing only the top strip
+        and the playhead lines are drawn afresh, so they keep up with the sound."""
+        key = (self.text, self.row, self.pos, self.zone, self.head, self.col, self.item, self.tab, self.pick, self.zoom,
+               repr(self.hold_a), repr(self.hold_b), repr(self.hold_x))
+        fresh = key != self.still_key
+        began = time.monotonic()
+        if fresh:
+            if self.still is None:
+                self.still = pygame.Surface(screen.get_size()).convert()
+            self.draw_still(self.still)
+            self.still_key = key
+        screen.blit(self.still, (0, 0))
+        draw_top_bar(screen)
+        self.draw_modebox(screen)
+        which, queued = "P%d" % (self.s["pattern"] + 1), self.s["queued"]
+        if queued is not None and queued != self.s["pattern"]:
+            which += " > %d" % (queued + 1)
+        wide = cw(screen, 0, 0, which, 0, 8, 2, draw=False)
+        cw(screen, 840 - wide, 8, which, PILL, 8, 2)
+        X, W, off, shown, areas = self.geometry
+        if not self.picking():
+            steps = self.playhead_steps()
+            for i, area in areas.items():
+                c = steps[i] - off
+                if steps[i] >= 0 and 0 <= c < shown:
+                    x = X + c * W + (W - 4) // 2
+                    pygame.draw.line(screen, HEAD_COLOURS[i], (x, area.y), (x, area.bottom - 1), 4)
+        self.draw_menus(screen)
+        if not fresh:                                    # (how long a playhead's move takes to draw: it looks that far ahead)
+            self.lead += (min(0.08, time.monotonic() - began + 0.02) - self.lead) * 0.2
+
+    def draw_still(self, screen):
         """With playheads, everything on one screen: the notes and each playhead's box, a row per playhead under them
         (number, box, way, speed, curve), and the picked one's other settings down the right."""
         hs, rows, zone, length = self.heads(), self.s["rows"], self.zone, self.s["length"]
         self.head = max(0, min(len(hs) - 1, self.head))
         screen.fill((0, 0, 0))
-        draw_top_bar(screen)
 
         def words(x, y, text, colour, k=2.0, right=False, centre=False, most=None):
             text = str(text)
@@ -710,11 +768,6 @@ class Roll:
             wide = cw(screen, 0, 0, text, 0, 8, k, draw=False)
             cw(screen, x - wide if right else x - wide // 2 if centre else x, y, text, colour, 8, k)
 
-        self.draw_modebox(screen)
-        which, queued = "P%d" % (self.s["pattern"] + 1), self.s["queued"]
-        if queued is not None and queued != self.s["pattern"]:
-            which += " > %d" % (queued + 1)
-        words(840, 8, which, PILL, 2, right=True)
         found = self.note_here() if zone == "grid" else None
         if found:                                                        # the cursor's note
             n = found[1]
@@ -766,13 +819,31 @@ class Roll:
             for c in range(shown):
                 pygame.draw.rect(screen, (120, 120, 120) if (off + c) % 4 == 0 else (60, 60, 60),
                                  (X + c * W, y, W - 4, CH), 2, border_radius=4 if self.zoom else 6)
-            for start, n in r["notes"].items():
-                a, b = max(0, int(start) - off), min(shown, int(start) + n[0] - off)
-                if b > a:
-                    pygame.draw.rect(screen, MENU_WHITE if not (len(n) > 2 and n[2]) else (170, 170, 170),
-                                     (X + a * W, y, (b - a) * W - 4, CH), border_radius=4 if self.zoom else 6)
+            on = self.shown_notes(first + i, r)                # as the piano roll draws them: the step a note starts on
+            tails = {s + j: v for s, v in on.items() for j in range(1, v[0])}     # white, the rest of it grey,
+            for c in range(shown):                                                # filled as far as its velocity
+                n = on.get(off + c) or tails.get(off + c)
+                if not n:
+                    continue
+                start = off + c in on
+                colour = ((205, 205, 205) if start else (140, 140, 140)) if self.zoom else WHITE if start else (190, 190, 190)
+                box, rad = pygame.Rect(X + c * W, y, W - 4, CH), 4 if self.zoom else 6
+                high = max(4 if self.zoom else 8, round(CH * (n[1] or 127) / 127))
+                screen.set_clip(pygame.Rect(box.x, box.bottom - high, box.w, high))
+                pygame.draw.rect(screen, colour, box, border_radius=rad)
+                screen.set_clip(None)
+                pygame.draw.rect(screen, colour, box, 3, border_radius=rad)
+                if start and n[2] and CH >= 24:                   # (a chance under 100%, small)
+                    img = tiny.render(n[3], True, colour)
+                    tag = img.get_rect(center=box.center)
+                    screen.blit(img, tag)
+                    screen.set_clip(pygame.Rect(box.x, box.bottom - high, box.w, high))
+                    screen.blit(tiny.render(n[3], True, (0, 0, 0)), tag)
+                    screen.set_clip(None)
 
-        # ---- the boxes and where each playhead is
+        # ---- the boxes (and where each playhead's line goes: draw_heads draws those)
+        areas = {}
+        self.geometry = (X, W, off, shown, areas)
         for i, ph in enumerate(hs):
             if not (ph["on"] or (i == self.head and zone != "grid")):
                 continue
@@ -786,10 +857,8 @@ class Roll:
                                (b - a) * W + 6 - 2 * inset, (r1 - r0 + 1) * VP + 6 - 2 * inset)
             thick = 6 if i == self.head and zone != "grid" else 3
             pygame.draw.rect(screen, HEAD_COLOURS[i], area, thick, border_radius=8)
-            c = ph["at"] - off
-            if ph["on"] and ph["at"] >= 0 and 0 <= c < shown:
-                x = X + c * W + (W - 4) // 2
-                pygame.draw.line(screen, HEAD_COLOURS[i], (x, area.y), (x, area.bottom - 1), 4)
+            if ph["on"]:
+                areas[i] = area
         if zone == "grid":
             if self.pos < LESS and first <= self.row < first + count:
                 c = self.at() - 1 - off
@@ -908,7 +977,6 @@ class Roll:
                 }.get(zone, ("A: OPEN", "B: BACK TO THE NOTES"))
         for k, line in enumerate(hint[::-1] if zone in ("heads", "panel") else hint):
             _bitmap(screen, 12, 716 + k * 26, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
-        self.draw_menus(screen)
 
 
 class Auto:
