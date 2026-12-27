@@ -346,7 +346,8 @@ def button(b, down):
         return
     if b == Y and roll.read():                # Y in the sequencer: held + B copies the step, + X pastes it; let go alone: the rows half as high
         if down:
-            roll.y_held = [True, False]
+            roll.y_held = [True, roll.hold_x is not None]      # (with X already held: a playhead box's top left, not the zoom)
+            x_tap[0] = 0
         elif roll.y_held[0]:
             roll.y_held[0] = False
             if not roll.y_held[1]:

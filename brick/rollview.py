@@ -134,7 +134,8 @@ class Roll:
         return (inside[0], inside[-1]) if inside else (0, len(rows) - 1)
 
     def box_change(self, x, y):
-        """A held: the box moves. X held: its bottom right corner does (down: taller, right: wider)."""
+        """A held: the box moves. X held: its bottom right corner does (down: taller, right: wider).
+        X and Y held: its top left corner does (down and right: smaller)."""
         held, moving = (self.hold_a, True) if self.hold_a is not None else (self.hold_x, False)
         h, rows, length = self.heads()[self.head], self.s["rows"], self.s["length"]
         if "c0" not in held:
@@ -142,6 +143,12 @@ class Roll:
             held.update(c0=h["start"], cn=h["size"], r0=first, rn=last - first + 1)
         if y and held["rn"] >= len(rows) > self.view[1]:    # a box as tall as every note first shrinks to what is on screen
             held["r0"], held["rn"] = self.view[0], min(self.view[1], len(rows))
+        elif not moving and self.y_held[0]:            # the top left corner: the other one stays where it is
+            self.y_held[1] = True                      # (so letting Y go does not zoom)
+            end, bottom = held["c0"] + held["cn"], held["r0"] + held["rn"]
+            held["c0"] = max(0, min(end - 1, held["c0"] + x))
+            held["r0"] = max(0, min(bottom - 1, held["r0"] - y))
+            held["cn"], held["rn"] = end - held["c0"], bottom - held["r0"]
         elif moving:
             held["c0"] = max(0, min(length - held["cn"], held["c0"] + x))
             held["r0"] = max(0, min(len(rows) - held["rn"], held["r0"] - y))
@@ -157,7 +164,7 @@ class Roll:
         self.head_send("span", [held["c0"], held["c0"] + held["cn"]], undo=not held.get("saved"))
         self.head_send("rows", [min(ids), max(ids)], undo=False)
         held["saved"] = True
-        held["edge"] = r1 if (y < 0) else r0 if (y > 0 and moving) else r1      # (the row to keep on screen)
+        held["edge"] = r0 if (not moving and self.y_held[0]) else r1 if (y < 0) else r0 if (y > 0 and moving) else r1      # (the row to keep on screen)
 
     def value_change(self, what, x, y):
         held = self.hold_a
@@ -711,7 +718,7 @@ class Roll:
                     _bitmap(screen, pill.x + 4, pill.centery - 7, sign, (0, 0, 0), 2)
                     if self.pos == pos:
                         pygame.draw.rect(screen, MENU_WHITE, pill.inflate(6, 6), 3, border_radius=7)
-            if not on_ends and (not self.zoom or i % 2 == 0 or here):
+            if not on_ends and (VP >= 30 or i % 2 == 0 or here):     # (low rows: every other name)
                 words(6, y + max(0, CH // 2 - 7), r["name"].upper(), WHITE if here else (150, 150, 150), 2, most=X - 12)
             for c in range(shown):
                 pygame.draw.rect(screen, (120, 120, 120) if (off + c) % 4 == 0 else (60, 60, 60),
@@ -813,7 +820,7 @@ class Roll:
         hint = {"grid": ("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X: LENGTH / RATCHET   X: PLAYHEADS",
                          "HOLD B: VELOCITY / CHANCE   Y: ZOOM   SELECT + L3 / R3: UNDO / REDO   START: PLAY"),
                 "heads": ("B / X: BACK TO THE NOTES",
-                          ("A: ON / OFF", "HOLD A + D-PAD: MOVE THE BOX   HOLD X + D-PAD: SIZE", "HOLD A + D-PAD: CHANGE",
+                          ("A: ON / OFF", "HOLD A: MOVE THE BOX   HOLD X: SIZE   HOLD X + Y: TOP / LEFT", "HOLD A + D-PAD: CHANGE",
                            "HOLD A + D-PAD: CHANGE", "HOLD A + L / R: CURVE   U / D: CYCLE")[self.col]),
                 "panel": ("B / X: BACK TO THE NOTES", "HOLD A + D-PAD: CHANGE"),
                 }.get(zone, ("A: OPEN", "B: BACK TO THE NOTES"))
