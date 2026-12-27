@@ -673,8 +673,12 @@ class Roll:
                 words(790, 504 + k * 30, line, (200, 200, 200), 2)          # (the empty corner beside the curves)
 
         # ---- the notes: 16 steps, ten rows (Y: twenty, half as high)
-        X, W, TOP_Y, COLS_ = 120, 34, 38, 16
+        COLS_, TOP_Y = 16, 38
+        X = 52 if self.s["kind"] == "synth" else 76      # (just room for the names: C#4, or a drum's)
+        W = (684 - X) // COLS_
         VP = 19 if self.zoom else 38
+        if len(rows) * VP < 418:                                 # a few drums: taller rows, down to the playheads
+            VP = 418 // len(rows)
         CH = VP - (3 if self.zoom else 4)
         count = min(len(rows), 418 // VP)
         h = hs[self.head]
@@ -699,15 +703,16 @@ class Roll:
         for i in range(count):
             r, y = rows[first + i], TOP_Y + i * VP
             here = zone == "grid" and first + i == self.row
-            if here:                                                     # its name gives room to its - and +
+            on_ends = here and self.pos >= LESS                          # its - and + take the name's place,
+            if on_ends:                                                  # only while the cursor is on them
                 for k, (pos, sign) in enumerate(((LESS, "-"), (MORE, "+"))):
-                    pill = pygame.Rect(76 + k * 21, y, 18, CH)
+                    pill = pygame.Rect(X - 46 + k * 22, y, 18, CH)
                     pygame.draw.rect(screen, PILL, pill, border_radius=5)
                     _bitmap(screen, pill.x + 4, pill.centery - 7, sign, (0, 0, 0), 2)
                     if self.pos == pos:
                         pygame.draw.rect(screen, MENU_WHITE, pill.inflate(6, 6), 3, border_radius=7)
-            if not self.zoom or i % 2 == 0 or here:
-                words(8, y + max(0, CH // 2 - 7), r["name"].upper(), WHITE if here else (150, 150, 150), 2, most=64)
+            if not on_ends and (not self.zoom or i % 2 == 0 or here):
+                words(6, y + max(0, CH // 2 - 7), r["name"].upper(), WHITE if here else (150, 150, 150), 2, most=X - 12)
             for c in range(shown):
                 pygame.draw.rect(screen, (120, 120, 120) if (off + c) % 4 == 0 else (60, 60, 60),
                                  (X + c * W, y, W - 4, CH), 2, border_radius=4 if self.zoom else 6)
@@ -797,7 +802,7 @@ class Roll:
             words(box.right - 14, box.y + 10, values[what], MENU_WHITE, 3, right=True)
 
         if zone == "heads" and self.col == COL_CURVE and self.hold_a is not None:     # A held on a curve: it big
-            big = pygame.Rect(X, TOP_Y, 544, 418)
+            big = pygame.Rect(X, TOP_Y, COLS_ * W, 418)
             screen.fill((0, 0, 0), big.inflate(12, 12))
             pygame.draw.rect(screen, HEAD_COLOURS[self.head], big, 3)
             g = 2.0 ** (h["curve"] / 4)
