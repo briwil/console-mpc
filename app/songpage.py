@@ -15,10 +15,33 @@ PATS = [(168, 198, 144), (112, 140, 90), (210, 232, 190), (82, 105, 50)]     # a
 X, TOP, WIDE = 148, 128, 864
 
 
+def covering(boxes, at):
+    """The box a tick falls in (None: empty)."""
+    return next((b for b in boxes if b[0] <= at < b[0] + b[1]), None)
+
+
+def next_stop(boxes, pos, way, step):
+    """Where left / right takes the cursor. It is never inside a box: a box is one stop, at its start, and right from it
+    goes to its end. Empty space goes by the grid."""
+    here = covering(boxes, pos)
+    if way > 0:
+        if here:
+            return here[0] + here[1]
+        to = (pos // step + 1) * step
+        return min([s for s, _, _ in boxes if pos < s < to] + [to])
+    to = max(0, (pos - 1) // step * step)
+    ends = [s + n for s, n, _ in boxes if to < s + n < pos]
+    if ends:                                        # (a gap narrower than the grid: its start)
+        return max(ends)
+    inside = covering(boxes, to) or next((b for b in boxes if to <= b[0] < pos), None)
+    return inside[0] if inside else to
+
+
 class SongPage:
     def __init__(self, sound):
         self.sound = sound
         self.row, self.col, self.pos = 0, 0, 0       # row -1: the buttons (col); else the instrument; pos: ticks
+        self.want = 0                                # the column kept while going up and down past boxes
         self.first, self.zoom = 0, False             # the first tick on screen; zoomed in (2 measures, not 8)
         self.asking = False                          # BOUNCE pressed: the buttons ask STEMS or TAPE
         self.hold = None                             # {"b": the button, "row", "from": box, "to": box, "used"}
@@ -71,7 +94,7 @@ class SongPage:
         if name == "y":
             self.zoom = not self.zoom
         elif name in ("l1", "r1"):
-            self.pos = max(0, self.pos + (MEASURE if name == "r1" else -MEASURE))
+            self._measure(1 if name == "r1" else -1)
         else:
             box, new = self.box(), False
             if box is None:
@@ -100,6 +123,15 @@ class SongPage:
             self.song.edit("take", h["slots"][h["row"]], h["from"][0])
         self.refresh()
 
+    def _measure(self, way):
+        """L1 / R1: a measure on or back, landing on a box's start rather than inside it."""
+        boxes = self.rows[self.row]["boxes"] if self.row >= 0 and self.rows else []
+        to = max(0, self.pos + way * MEASURE)
+        here = covering(boxes, to)
+        if here:
+            to = here[0] if way < 0 or here[0] > self.pos else here[0] + here[1]
+        self.pos = self.want = to
+
     def move(self, x, y, select=False, repeat=False):
         self.refresh()
         rows = self.rows
@@ -120,7 +152,7 @@ class SongPage:
                     start = max(0, on(start, x))
                 if y:
                     row = max(0, min(len(rows) - 1, row - y))
-                self.row, self.pos = row, start
+                self.row, self.pos, self.want = row, start, start
             elif h["b"] == "x" and x:
                 length = max(on(start, 1) - start, on(start + length, x) - start)
                 self.pos = min(self.pos, start + length - 1)
@@ -134,12 +166,15 @@ class SongPage:
             if y > 0 and self.row == 0:
                 self.col = 0
             self.row = max(-1, min(len(rows) - 1, self.row - y))
+            if self.row >= 0:
+                here = covering(rows[self.row]["boxes"], self.want)
+                self.pos = here[0] if here else self.want
         if x:
             if self.row == -1:
                 last = 1 if self.asking or not b else 2
                 self.col = max(0, min(last, self.col + x))
             else:
-                self.pos = max(0, on(self.pos, x))
+                self.pos = self.want = next_stop(rows[self.row]["boxes"], self.pos, x, step) if rows else 0
 
     def _top(self):
         """A on the buttons: SONG, LOOP, BOUNCE (which then asks: STEMS or TAPE; A on the filling bar stops it)."""
@@ -292,7 +327,7 @@ class SongPage:
 
         if picked:                                   # the white box: round the box, or one grid step of empty row
             row, box = picked
-            start, length = (box[0], box[1]) if box else (self.pos, self.step())
+            start, length = (box[0], box[1]) if box else (self.pos, min([self.step()] + [b[0] - self.pos for b in shown[row] if b[0] > self.pos]))
             left, right = max(X, at(start)), min(X + WIDE, at(start + length))
             rect = pygame.Rect(left + 2, TOP + row * high + 4, max(3, right - left - 6), high - 10)
             pygame.draw.rect(screen, WHITE, rect.inflate(10, 10), 5, border_radius=2)
