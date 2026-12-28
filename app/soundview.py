@@ -134,6 +134,7 @@ class Sounds(Keys):
     HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "X: NEXT ROW   Y: ROW BEFORE   L1 / R1: PAGES")
 
     picker = None                        # (the sample picker: given by main.py)
+    stage = "INSTR"                      # (the section lit along the top)
 
     def __init__(self, sound):
         self.sound, self.s, self.text, self.rows = sound, None, None, []
@@ -349,7 +350,7 @@ class Sounds(Keys):
             self.picker.draw(screen)
             return
         screen.blit(bands(), (0, 0))
-        draw.top_bar(screen, "INSTR")
+        draw.top_bar(screen, self.stage)
         self.under(screen)
         top = self.top()
         rows, view = self.rows, self.BOTTOM - top

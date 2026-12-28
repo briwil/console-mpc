@@ -201,7 +201,7 @@ class ListPage:
                     ink = GREY
             cw(screen, box.x + 16, box.y + 15, words, ink, 8, 3)
         _bitmap(screen, 12, 736, "A: CHOOSE   B: BACK", GREY, 2)
-        draw.top_bar(screen, "INSTR")
+        draw.top_bar(screen, getattr(self, "stage", "INSTR"))
 
     def draw(self, screen, what=None):
         e = self.sound.e

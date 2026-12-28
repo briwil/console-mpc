@@ -75,11 +75,14 @@ class Grid(Sounds):
         return "back" if name == "b" and down else None
 
     def dpad(self, x, y, select=False, repeat=False, times=1):
-        if self.refresh() and self.move(x, y, times if repeat else 1):
-            self.preview[0] = time.time() + 0.3
+        if self.refresh():
+            self.move(x, y, times if repeat else 1)
 
     def let_go(self):
         self.preview = [0.0, 0.0]
+
+    def tick(self):
+        pass                            # (only the sound and envelope pages play what you change)
 
     def state(self):
         if not self.refresh():

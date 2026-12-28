@@ -14,7 +14,7 @@ sys.path.append("/userdata/console-libs")
 import sound                      # noqa: E402
 
 A, B, X, Y, L1, R1, L2, R2, MENU, START, SELECT = 5, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14
-SECTIONS = ("inst", "song")               # L2 / R2 (the mixer and the tape come after these, when they are made)
+SECTIONS = ("inst", "song", "mix")        # L2 / R2 (the tape comes after these, when it is made)
 BACK_TWICE, BACK_LONG = 0.6, 0.6          # B leaves an instrument's page when pressed twice this close, or held this long
 PAGE_BUTTONS = {A: "a", B: "b", X: "x", Y: "y", L1: "l1", R1: "r1"}
 WHITE, GREY = (235, 235, 235), (150, 150, 150)
@@ -64,6 +64,7 @@ class App:
         import envview
         import gridpage
         import listpage
+        import mixpage
         import pianopage
         import presetview
         import samplepage
@@ -81,6 +82,10 @@ class App:
                       "insert1": gridpage.Insert(snd, 0), "insert2": gridpage.Insert(snd, 1), "sends": gridpage.Sends(snd),
                       "arp": gridpage.Arp(snd, False), "arp2": gridpage.Arp(snd, True)}
         self.pages["sound"].picker = picker
+        # the MIX section's pages, in L1 / R1 order
+        self.mix = [mixpage.Mixer(snd), mixpage.Effect(snd, "reverb"), mixpage.Effect(snd, "delay"),
+                    mixpage.SongEffect(snd, 0), mixpage.SongEffect(snd, 1)]
+        self.mixing = 0
         self.section, self.inside = "song", None              # inside: the instrument's page that is up, else its list
         self.last = {}                                        # (slot, instrument) -> the page you were on with it
         self.l3 = self.r3 = None
@@ -94,6 +99,8 @@ class App:
         """The page that is up."""
         if self.section == "song":
             return self.song
+        if self.section == "mix":
+            return self.mix[self.mixing]
         return self.pages[self.inside] if self.inside else self.list
 
     def key(self):
@@ -103,6 +110,8 @@ class App:
     def leave(self):
         """What is held on a page is let go."""
         self.list.let_go()
+        if self.section == "mix":
+            self.mix[self.mixing].let_go()
         if self.inside:
             self.pages[self.inside].let_go()
         self.back_hold = 0.0
@@ -111,7 +120,7 @@ class App:
         """L2 / R2: the next section (the instrument section starts at its list)."""
         self.leave()
         self.section = SECTIONS[(SECTIONS.index(self.section) + way) % len(SECTIONS)]
-        self.inside = None
+        self.inside, self.mixing, self.back_tap = None, 0, 0.0
         if self.section == "inst" and self.sound.e.slot is not None:
             self.list.row = self.sound.e.slot
 
@@ -138,9 +147,16 @@ class App:
         self.inside = names[(at + way) % len(names)]
         self.last[self.key()] = self.inside
 
-    def back(self):
-        """Out of the instrument's pages, to the list."""
+    def turn_mix(self, way):
         self.leave()
+        names = [i for i, page in enumerate(self.mix) if page.available()]
+        self.mixing = names[(names.index(self.mixing) + way) % len(names)] if self.mixing in names else 0
+
+    def back(self):
+        """Out of the instrument's pages (or the MIX section), to the list."""
+        self.leave()
+        if self.section == "mix":
+            self.section = "inst"
         self.inside, self.back_tap = None, 0.0
 
     def back_press(self):
@@ -175,12 +191,28 @@ class App:
                     self.pages[self.inside].undo(redo=b == self.r3)
                 elif b == self.l3:                        # L3: back to the instruments
                     self.back()
+        elif self.section == "mix" and b is not None and b == self.l3:
+            if down:
+                self.back()                               # L3: to the instruments
         elif b in PAGE_BUTTONS:
             self.press(PAGE_BUTTONS[b], down)
 
     def press(self, name, down):
         if self.section == "song":
             self.song.button(name, down)
+        elif self.section == "mix":
+            if name in ("l1", "r1"):
+                if down:
+                    self.turn_mix(1 if name == "r1" else -1)
+                return
+            if name == "b":
+                if down:
+                    self.back_down = time.time()
+                else:
+                    self.back_hold = 0.0
+            if self.mix[self.mixing].button(name, down, self.select) == "back":
+                self.back_hold = self.back_down
+                self.back_press()
         elif not self.inside:
             if self.list.button(name, down) == "open":
                 self.open()
@@ -211,6 +243,8 @@ class App:
             return
         if self.section == "song":
             self.song.move(x, y, self.select, repeat)
+        elif self.section == "mix":
+            self.mix[self.mixing].dpad(x, y, self.select, repeat, min(8, 1 + int((time.time() - self.held_since) / 0.8)))
         elif not self.inside:
             self.list.move(x, y)
         else:
