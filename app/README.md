@@ -22,4 +22,5 @@ Every line of `brick/README.md`'s controls table and its sections has to work he
 - [ ] Pads, MrSample's song screen and radio, KEY / SCALE, record into the pattern (Select + X), locks while recording
 - [x] Mixer, reverb, delay, song inserts
 - [x] Tape (including inputs, recording)
-- [ ] Project menu (projects, names, export, settings, Link, update, missing samples), lag log, radio
+- [x] Project menu (projects, names, export, settings, Link, update, missing samples)
+- [ ] Lag log, radio

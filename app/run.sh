@@ -6,6 +6,7 @@ export CONSOLE_HOME=$B CONSOLE_APP_HOME=$B/app CONSOLE_PIDFILE=/tmp/console.pid
 export CONSOLE_LIBJACK=$B/brick/libjack_brick.so PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1
 mkdir -p $B/app/data
 find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +      # (newer than the code, so nothing tries to rebuild them)
+rm -f /tmp/console-update-wanted
 [ -n "$BRICK_FROM_MENU" ] || killall -STOP emulationstation
 speaker() { amixer -c 0 cset name='HpSpeaker Switch' on >/dev/null 2>&1; }
 speaker
@@ -30,3 +31,14 @@ APP=$!
 KEEP=$!
 wait $APP
 tail -n 25 $B/app/app.log
+# UPDATE CONSOLE in the menu: the app has closed; fetch the new files, then open it again.
+# (all in one { }: the update replaces this very file while it is running)
+{
+  if [ -e /tmp/console-update-wanted ]; then
+    rm -f /tmp/console-update-wanted
+    done_; APP=""; KEEP=""; trap - EXIT
+    CONSOLE_REOPEN=1 python3 $B/brick/updater.py
+    exec sh $B/app/run.sh
+  fi
+  exit 0
+}

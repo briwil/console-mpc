@@ -64,6 +64,7 @@ class App:
         import envview
         import gridpage
         import listpage
+        import menuview
         import mixpage
         import pianopage
         import presetview
@@ -87,6 +88,7 @@ class App:
         self.mix = [mixpage.Mixer(snd), mixpage.Effect(snd, "reverb"), mixpage.Effect(snd, "delay"),
                     mixpage.SongEffect(snd, 0), mixpage.SongEffect(snd, 1)]
         self.mixing = 0
+        self.link = None                                     # Ableton Link, when it is installed
         self.tape, self.tapes = tapeview.pages(snd)          # the TAPE section's pages, in L1 / R1 order
         self.taping = 0
         self.section, self.inside = "song", None              # inside: the instrument's page that is up, else its list
@@ -97,6 +99,7 @@ class App:
         self.quit = False
         self.held, self.again, self.held_since = (0, 0), 0.0, 0.0
         self.back_tap = self.back_down = self.back_hold = 0.0
+        self.menu = menuview.Menu(self)
 
     def page(self):
         """The page that is up."""
@@ -131,6 +134,38 @@ class App:
         self.hears()
         if self.section == "inst" and self.sound.e.slot is not None:
             self.list.row = self.sound.e.slot
+
+    def opened(self, new=False):
+        """Another project is up: nothing of the last one's pages is kept."""
+        self.last.clear()
+        self.inside, self.mixing, self.taping, self.back_tap = None, 0, 0, 0.0
+        if new:
+            self.section, self.list.row = "inst", 0
+        self.hears()
+
+    def presets_changed(self):
+        self.pages["presets"].seen = None
+
+    def menu_y(self):
+        """Whether Y is the menu's here (it has no job of its own on the page)."""
+        if self.section == "mix":
+            return True
+        if self.section == "tape":
+            return self.taping == 2 or self.select
+        if self.section == "inst":
+            return not self.inside or self.inside in ("lfo1", "lfo2", "insert1", "insert2", "sends", "arp", "arp2")
+        return False
+
+    def play_stop(self):
+        linked = self.link and self.sound.e.sync_mode == "link"
+        if self.sound.playing:
+            if linked:
+                self.link.request_play(False)
+            self.sound.stop()
+        elif linked:
+            self.link.request_play(True)                      # everyone starts, on the next bar
+        else:
+            self.sound.play()
 
     def hears(self):
         """What is heard: on the instrument and song pages every instrument and not the tape; on the tape page the tape,
@@ -193,6 +228,19 @@ class App:
             elif down and b == B:
                 self.asking_quit = False
             return
+        if self.menu.open:
+            if b == SELECT:
+                self.select = down
+                self.menu.button("select", down)
+            else:
+                name = {START: "start", self.r3: "r3"}.get(b, PAGE_BUTTONS.get(b))
+                if name:
+                    self.menu.button(name, down)
+            return
+        if down and ((b is not None and b == self.r3 and not self.select) or (b == Y and self.menu_y())):
+            self.menu.select = False
+            self.menu.show(self.section == "inst" and self.inside is not None)
+            return
         if b == SELECT:
             self.select = down
         elif b == START:
@@ -200,7 +248,7 @@ class App:
                 if self.section == "tape" and self.select:
                     self.tape.record()
                 else:
-                    self.sound.stop() if self.sound.playing else self.sound.play()
+                    self.play_stop()
         elif self.section == "tape" and self.select and b in (L1, R1, L2):
             if down:
                 self.tape.point({L1: "in", R1: "out", L2: "clear"}[b])
@@ -276,6 +324,9 @@ class App:
     def dpad(self, x, y, repeat=False):
         if self.asking_quit or not (x or y):
             return
+        if self.menu.open:
+            self.menu.dpad(x, y, self.select)
+            return
         if self.section == "song":
             self.song.move(x, y, self.select, repeat)
         elif self.section == "mix":
@@ -313,12 +364,28 @@ class App:
         import bounce
         bounce.tick(self.sound)
         self.sound.tick()
-        return ("quit",) if self.asking_quit else self.page().state()
+        self.keep_up()
+        if self.asking_quit:
+            return ("quit",)
+        return self.menu.state() if self.menu.open else self.page().state()
+
+    def keep_up(self):
+        """The time signature follows the song; samples that have gone missing are asked about."""
+        import relink
+        import tape
+        sig = tuple(self.sound.e.time_sig)
+        if sig != tape.SIG:
+            tape.set_signature(*sig)
+        if relink.PICKER.active and not self.menu.open:
+            self.menu.show()
+        self.menu.tick()
 
     def draw(self, what):
         import draw
         if what == ("quit",):
             draw.message(self.screen, [("QUIT CONSOLE?", WHITE, 3), ("A: QUIT", WHITE, 3), ("B: NEVER MIND", GREY, 3)], 300)
+        elif what[0] == "menu":
+            self.menu.draw(self.screen, what)
         else:
             self.page().draw(self.screen, what)
 
@@ -345,6 +412,7 @@ def main():
     import song
     snd.song = song.Song(snd)
     app = App(screen, snd)
+    sound.extras(app)
     if pads:
         app.l3, app.r3 = stick_button(pads[0].get_name(), "l3"), stick_button(pads[0].get_name(), "r3")
     volume.install()

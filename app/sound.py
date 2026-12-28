@@ -25,6 +25,11 @@ def _read_json(path):
         return {}
 
 
+def _read_json_list(path):
+    data = _read_json(path)
+    return data if isinstance(data, list) else []
+
+
 # ------------------------------------------------------------ copies of your songs
 
 def _newest(path):
@@ -38,10 +43,13 @@ def _newest(path):
 
 
 def _bring(src, dst):
-    """Copies src over dst when the old Console has changed it since it was last brought over."""
+    """Copies src over dst when the old Console has changed it since it was last brought over. (Something made in the new
+    app, with no note of where it came from, is never written over.)"""
     if not os.path.exists(src):
         return
     mark = dst + ".from"                              # when the original we hold was last written
+    if os.path.exists(dst) and not os.path.exists(mark):
+        return
     when = str(_newest(src))
     try:
         with open(mark) as fh:
@@ -58,17 +66,23 @@ def _bring(src, dst):
         fh.write(when)
 
 
+def bring_project(name):
+    """One of the old Console's projects, copied in (or brought up to date)."""
+    _bring(os.path.join(OLD_DATA, "projects", name), os.path.join(DATA, "projects", name))
+    _bring(os.path.join(OLD_DATA, "songmode", name + ".json"), os.path.join(DATA, "songmode", name + ".json"))
+
+
 def copy_song():
-    """The project the old Console had open last, copied into the new app's own folder."""
+    """The project you had open last (at first: the old Console's), copied into the new app's own folder."""
     for d in (os.path.join(DATA, "projects"), os.path.join(DATA, "songmode")):
         os.makedirs(d, exist_ok=True)
     settings = _read_json(os.path.join(OLD_DATA, "settings.json"))
+    settings.update(_read_json(os.path.join(DATA, "settings.json")))       # (the new app's own choices win)
     name = settings.get("last_song", "Song 1")
     with open(os.path.join(DATA, "settings.json"), "w") as fh:
         json.dump(settings, fh)
-    if name:
-        _bring(os.path.join(OLD_DATA, "projects", name), os.path.join(DATA, "projects", name))
-        _bring(os.path.join(OLD_DATA, "songmode", name + ".json"), os.path.join(DATA, "songmode", name + ".json"))
+    if name and name not in _read_json_list(os.path.join(DATA, "hidden-projects.json")):
+        bring_project(name)
     _bring(os.path.join(OLD_DATA, "kits"), os.path.join(DATA, "kits"))     # your saved presets
     _bring(os.path.join(HOME, "insert-fx.json"), os.path.join(APP_HOME, "insert-fx.json"))
 
@@ -214,6 +228,25 @@ def _engine_fixes(audio):
         _fix(what, do)
 
 
+def extras(app):
+    """What wants the running app: Ableton Link, and finding samples again when a project is opened."""
+    def link():
+        import linksync
+        if linksync.AVAILABLE:
+            app.link = linksync.LinkSync(app.sound.e)
+
+    def samples():
+        import relink
+
+        class T:                                      # what relink asks of Console: its engine, and somewhere to say things
+            engine = app.sound.e
+            say = staticmethod(lambda words, seconds=3: app.menu.say(words.upper(), seconds))
+        relink.install(T)
+
+    _fix("Link", link)
+    _fix("missing samples", samples)
+
+
 # ------------------------------------------------------------ the insert effects (two per instrument, two on the song)
 
 class Inserts:
@@ -342,6 +375,11 @@ class Sound:
             self.e.recording = False
         self.e.rec_ready = False
         self.e.save()
+
+    def clear_effects(self):
+        """A new song has no insert effects."""
+        if self.inserts:
+            _fix("insert effects", lambda: self.inserts.apply({"song": [{}, {}]} if self.inserts.song else {}))
 
     def set_pos(self, beats):
         self.e.set_beats(beats)

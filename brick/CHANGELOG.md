@@ -1,3 +1,5 @@
+- Console New: the menu is in (R3): projects, presets, patterns, settings, export and update.
+
 - Console New: the sequencer (piano roll, playheads) and automation are in. L2 / R2 reaches the instrument boxes; A opens one.
 
 - Console New: choose, change and remove instruments (hold A on one to change or remove it).
