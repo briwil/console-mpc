@@ -1,21 +1,41 @@
 """Console, made for the TrimUI Brick: one program that makes the sound, reads the buttons and draws the screen.
 (run.sh starts it.) MENU asks to quit."""
 import faulthandler
-import os
 import signal
 import subprocess
 import sys
 import time
 import traceback
+from xml.etree import ElementTree
 
 faulthandler.enable(all_threads=True)
 sys.path.append("/userdata/console-libs")
 
 import sound                      # noqa: E402
 
-A, B, X, Y, L1, R1, MENU, START, SELECT = 5, 4, 6, 7, 8, 9, 12, 13, 14
+A, B, X, Y, L1, R1, L2, R2, MENU, START, SELECT = 5, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14
+SECTIONS = ("inst", "song")               # L2 / R2 (the mixer and the tape come after these, when they are made)
+BACK_TWICE, BACK_LONG = 0.6, 0.6          # B leaves an instrument's page when pressed twice this close, or held this long
 PAGE_BUTTONS = {A: "a", B: "b", X: "x", Y: "y", L1: "l1", R1: "r1"}
 WHITE, GREY = (235, 235, 235), (150, 150, 150)
+
+
+def stick_button(name, which, files=("/userdata/system/configs/emulationstation/es_input.cfg",
+                                     "/usr/share/emulationstation/es_input.cfg")):
+    """R3's / L3's number on the controller called name, from the Brick's own button settings (None: not found)."""
+    for path in files:
+        try:
+            for pad in ElementTree.parse(path).getroot().iter("inputConfig"):
+                if pad.get("deviceName") != name:
+                    continue
+                for i in pad.iter("input"):
+                    n = int(i.get("id", -1))
+                    if i.get("name") == which and i.get("type") == "button" and n not in (
+                            A, B, X, Y, L1, R1, L2, R2, MENU, START, SELECT):
+                        return n
+        except (OSError, ValueError, ElementTree.ParseError):
+            pass
+    return None
 
 
 def volume_asker():
@@ -40,13 +60,76 @@ def volume_asker():
 
 class App:
     def __init__(self, screen, snd):
+        import autopage
+        import listpage
+        import pianopage
         import songpage
         self.screen, self.sound = screen, snd
-        self.page = songpage.SongPage(snd)
+        self.song = songpage.SongPage(snd)
+        self.list = listpage.ListPage(snd)
+        self.pages = {"seq": pianopage.Roll(snd), "auto": autopage.Auto(snd)}     # an instrument's pages, in L1 / R1 order
+        self.section, self.inside = "song", None              # inside: the instrument's page that is up, else its list
+        self.last = {}                                        # (slot, instrument) -> the page you were on with it
+        self.l3 = self.r3 = None
         self.select = False
         self.asking_quit = False
         self.quit = False
         self.held, self.again = (0, 0), 0.0
+        self.back_tap = self.back_down = self.back_hold = 0.0
+
+    def page(self):
+        """The page that is up."""
+        if self.section == "song":
+            return self.song
+        return self.pages[self.inside] if self.inside else self.list
+
+    def key(self):
+        e = self.sound.e
+        return (e.slot, e.slots[e.slot]) if e.slot is not None else None
+
+    def leave(self):
+        """What is held on a page is let go."""
+        self.list_a = False
+        if self.inside:
+            self.pages[self.inside].let_go()
+        self.back_hold = 0.0
+
+    def go(self, way):
+        """L2 / R2: the next section (the instrument section starts at its list)."""
+        self.leave()
+        self.section = SECTIONS[(SECTIONS.index(self.section) + way) % len(SECTIONS)]
+        self.inside = None
+        if self.section == "inst" and self.sound.e.slot is not None:
+            self.list.row = self.sound.e.slot
+
+    def open(self):
+        """The picked instrument, on the page you left it on."""
+        e, i = self.sound.e, self.list.row
+        if not e.slots[i]:
+            return
+        e.open_slot(i)
+        if e.slot == i:
+            self.sound.lane = 0
+            self.inside = self.last.get(self.key(), "seq")
+
+    def turn(self, way):
+        """L1 / R1: round the instrument's pages."""
+        self.leave()
+        names = list(self.pages)
+        self.inside = names[(names.index(self.inside) + way) % len(names)]
+        self.last[self.key()] = self.inside
+
+    def back(self):
+        """Out of the instrument's pages, to the list."""
+        self.leave()
+        self.inside, self.back_tap = None, 0.0
+
+    def back_press(self):
+        now = time.time()
+        if now - self.back_tap < BACK_TWICE:
+            self.back()
+        else:
+            self.back_tap = now
 
     def button(self, b, down):
         if b == MENU:
@@ -64,12 +147,58 @@ class App:
         elif b == START:
             if down:
                 self.sound.stop() if self.sound.playing else self.sound.play()
+        elif b in (L2, R2):
+            if down:
+                self.go(1 if b == R2 else -1)
+        elif self.section == "inst" and self.inside and b is not None and b in (self.l3, self.r3):
+            if down:
+                if self.select:                           # Select + L3: undo, Select + R3: redo
+                    self.pages[self.inside].undo(redo=b == self.r3)
+                elif b == self.l3:                        # L3: back to the instruments
+                    self.back()
         elif b in PAGE_BUTTONS:
-            self.page.button(PAGE_BUTTONS[b], down)
+            self.press(PAGE_BUTTONS[b], down)
+
+    def press(self, name, down):
+        if self.section == "song":
+            self.song.button(name, down)
+        elif not self.inside:
+            if name == "a" and not down and self.list_a:  # (opens when you let go)
+                self.open()
+            self.list_a = name == "a" and down
+        else:
+            page = self.pages[self.inside]
+            holding = getattr(page, "hold_b", None)
+            if name in ("l1", "r1") and not holding:
+                if down:
+                    self.turn(1 if name == "r1" else -1)
+                return
+            if name == "b":
+                if down:
+                    self.back_down = time.time()
+                else:
+                    self.back_hold = 0.0
+            result = page.button(name, down, self.select)
+            if result == "back":
+                self.back_hold = self.back_down
+                self.back_press()
+            elif result == "release":                     # B was on a note, and was not used for anything
+                if time.time() - self.back_down >= BACK_LONG:
+                    self.back()
+                else:
+                    self.back_press()
+
+    list_a = False
 
     def dpad(self, x, y, repeat=False):
-        if not self.asking_quit and (x or y):
-            self.page.move(x, y, self.select, repeat)
+        if self.asking_quit or not (x or y):
+            return
+        if self.section == "song":
+            self.song.move(x, y, self.select, repeat)
+        elif not self.inside:
+            self.list.move(x, y)
+        else:
+            self.pages[self.inside].dpad(x, y, self.select, repeat)
 
     def hat(self, x, y):
         self.held, self.again = (x, y), time.time() + 0.35
@@ -80,18 +209,20 @@ class App:
         if self.held != (0, 0) and time.time() > self.again:
             self.again = time.time() + 0.09
             self.dpad(*self.held, repeat=True)
+        if self.back_hold and time.time() - self.back_hold >= BACK_LONG:
+            self.back()                                   # B held: back (the same as two presses)
         self.sound.song.tick()
         import bounce
         bounce.tick(self.sound)
         self.sound.tick()
-        return ("quit",) if self.asking_quit else self.page.state()
+        return ("quit",) if self.asking_quit else self.page().state()
 
     def draw(self, what):
         import draw
         if what == ("quit",):
             draw.message(self.screen, [("QUIT CONSOLE?", WHITE, 3), ("A: QUIT", WHITE, 3), ("B: NEVER MIND", GREY, 3)], 300)
         else:
-            self.page.draw(self.screen, what)
+            self.page().draw(self.screen, what)
 
 
 def main():
@@ -116,6 +247,8 @@ def main():
     import song
     snd.song = song.Song(snd)
     app = App(screen, snd)
+    if pads:
+        app.l3, app.r3 = stick_button(pads[0].get_name(), "l3"), stick_button(pads[0].get_name(), "r3")
     volume.install()
     volume.start()
     stick, shown, redraw = [0, 0], None, 0.0

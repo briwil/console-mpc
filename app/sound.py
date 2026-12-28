@@ -251,6 +251,7 @@ class Sound:
         if getattr(e, "core", None) is None:
             raise RuntimeError("the sound core didn't start (%s)" % e.status)
         self.grid = 2                                 # 1/16 (the same choices as the tape's grid)
+        self.lane = 0                   # the drum picked in the sequencer
         self._dirty, self._checked, self._was = None, 0.0, False
 
     @property

@@ -16,7 +16,8 @@ timeline), `songpage.py`, `bounce.py`, `draw.py`, `volume.py`. The sound engine 
 Every line of `brick/README.md`'s controls table and its sections has to work here before the switch.
 
 - [x] Song page (timeline, SONG, LOOP, BOUNCE), Start to play, MENU to quit, volume bar
-- [ ] Sequencer (piano roll, playheads, ENDLESS, arpeggiator, pads) and automation, punch FX
+- [x] Sequencer (piano roll, playheads) and automation; the instrument boxes (opening one); L2 / R2 sections, L1 / R1 pages
+- [ ] ENDLESS, arpeggiator, pads, punch FX
 - [ ] Sounds (instrument list, sound pages, presets, envelope, LFO, sends and inserts, Sampler pages, MrSample, KEY / SCALE)
 - [ ] Tape (including inputs, recording) and mixer
 - [ ] Project menu (projects, names, export, settings, Link, update, missing samples), lag log, radio
