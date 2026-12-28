@@ -111,8 +111,47 @@ def _fix(what, do):
         print("%s: %s: %s" % (what, type(ex).__name__, ex), flush=True)
 
 
+def _keep_notes(cls):
+    """Swapping a slot's instrument keeps what is in its sequencer: an instrument with no notes of its own takes them (drums
+    to drums, synth to synth), without step locks, automation or LFOs, which name the old one's settings."""
+    set_slot = cls.set_slot
+
+    def has_notes(seq):
+        return any(p.notes if hasattr(p, "notes") else not p.empty() for p in seq.patterns)
+
+    def plain(data):
+        for pattern in data.get("patterns", []):
+            pattern.pop("auto", None)
+            pattern.pop("lfos", None)
+            for lane in pattern["lanes"] if data.get("kind") != "notes" else []:
+                for step in lane.get("steps", {}).values():
+                    step[4] = {}
+            for at in pattern.get("notes", {}).values() if data.get("kind") == "notes" else []:
+                for note in at.values():
+                    note[4] = {}
+        return data
+
+    def keeping(self, i, machine):
+        old = self.slots[i] if 0 <= i < len(self.slots) else None
+        if (old and machine and machine != old and old in self.seqs and self.drums and self.slot_of(machine) is None
+                and self.is_synth(old) == self.is_synth(machine) and self.drums.get(machine) is not None
+                and has_notes(self.seqs[old])):
+            playing = self.seqs[old]
+            data = plain(playing.to_json())
+            mine = self.seqs.get(machine)
+            if mine is None or not has_notes(mine):
+                mine = self._new_seq(machine, data)
+            mine.anchor = playing.anchor
+            with self.lock:
+                self.seqs[machine] = mine
+        return set_slot(self, i, machine)
+
+    cls.set_slot = keeping
+
+
 def _engine_fixes(audio):
     """The changes the Brick's Console makes to the engine that touch the sound, or what gets saved."""
+    _fix("notes kept on a swap", lambda: _keep_notes(audio.Engine))
     def samples():
         import sampler
         import samplecache

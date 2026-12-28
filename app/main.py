@@ -89,7 +89,7 @@ class App:
 
     def leave(self):
         """What is held on a page is let go."""
-        self.list_a = False
+        self.list.let_go()
         if self.inside:
             self.pages[self.inside].let_go()
         self.back_hold = 0.0
@@ -163,9 +163,8 @@ class App:
         if self.section == "song":
             self.song.button(name, down)
         elif not self.inside:
-            if name == "a" and not down and self.list_a:  # (opens when you let go)
+            if self.list.button(name, down) == "open":
                 self.open()
-            self.list_a = name == "a" and down
         else:
             page = self.pages[self.inside]
             holding = getattr(page, "hold_b", None)
@@ -188,8 +187,6 @@ class App:
                 else:
                     self.back_press()
 
-    list_a = False
-
     def dpad(self, x, y, repeat=False):
         if self.asking_quit or not (x or y):
             return
@@ -211,6 +208,8 @@ class App:
             self.dpad(*self.held, repeat=True)
         if self.back_hold and time.time() - self.back_hold >= BACK_LONG:
             self.back()                                   # B held: back (the same as two presses)
+        if self.section == "inst" and not self.inside:
+            self.list.tick()
         self.sound.song.tick()
         import bounce
         bounce.tick(self.sound)
