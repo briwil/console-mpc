@@ -150,8 +150,21 @@ def _keep_notes(cls):
     cls.set_slot = keeping
 
 
+def _mixer_hears_all(cls):
+    """On the MIX pages every instrument that isn't muted is heard: arming tracks is the tape page's business."""
+    own = cls.sounding_slots
+
+    def sounding_slots(e):
+        if getattr(e, "mixing", False):
+            return [i for i in e.loaded_slots() if i not in e.slot_mutes]
+        return own(e)
+
+    cls.sounding_slots = sounding_slots
+
+
 def _engine_fixes(audio):
     """The changes the Brick's Console makes to the engine that touch the sound, or what gets saved."""
+    _fix("the mixer hears all", lambda: _mixer_hears_all(audio.Engine))
     _fix("notes kept on a swap", lambda: _keep_notes(audio.Engine))
     def samples():
         import sampler
@@ -192,8 +205,12 @@ def _engine_fixes(audio):
         freshempty.install(audio)
         tapedefaults.install(audio)
 
+    def redo_():
+        import redo
+        redo.install(audio.Engine)
+
     for what, do in (("sample list", samples), ("sample trims", trims), ("endless", endless), ("insert effects", inserts),
-                     ("SIMIAN names", numbers), ("new songs", songs)):
+                     ("SIMIAN names", numbers), ("new songs", songs), ("redo", redo_)):
         _fix(what, do)
 
 
@@ -296,7 +313,7 @@ class Sound:
         self.e = e = audio.Engine()
         self.inserts = None
         _fix("insert effects", lambda: setattr(self, "inserts", Inserts(e)))
-        e.select_arms = False
+        e.select_arms = True                         # (none armed: the picked track records)
         e.inst_view = True                            # every instrument plays; the tape has its own page
         e.start()
         deadline = time.time() + 15

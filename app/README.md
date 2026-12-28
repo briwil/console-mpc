@@ -21,5 +21,5 @@ Every line of `brick/README.md`'s controls table and its sections has to work he
 - [x] Instrument list (choose, change, remove, show / hide) the sound page (all settings), synth presets, the envelope page, LFOs, insert effects, sends and the arpeggiator, the Sampler's picker and SAMPLE page
 - [ ] Pads, MrSample's song screen and radio, KEY / SCALE, record into the pattern (Select + X), locks while recording
 - [x] Mixer, reverb, delay, song inserts
-- [ ] Tape (including inputs, recording)
+- [x] Tape (including inputs, recording)
 - [ ] Project menu (projects, names, export, settings, Link, update, missing samples), lag log, radio

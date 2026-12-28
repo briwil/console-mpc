@@ -12,6 +12,8 @@
 
 - Console New: the MIX section (mixer, reverb, delay, the two song effects) is in.
 
+- Console New: the TAPE section (tape, zoomed track, inputs, record, cut / copy / drop, in / out points, undo) is in.
+
 - Song page: the cursor never sits inside a box. A box is one stop at its start; right goes to its end.
 
 - Song page: now a timeline. A row per instrument, a box for each pattern, any length, starting anywhere; A puts / takes off and moves, X length, B pattern, L1 / R1 a measure, Y zoom, Select + up / down grid. Old song rows open as boxes.
