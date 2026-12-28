@@ -14,10 +14,11 @@ GOV=/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
 WAS=$(cat $GOV 2>/dev/null)
 governor() { for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo "$1" > $g 2>/dev/null; done; }
 governor performance
-APP=""; KEEP=""
+APP=""; KEEP=""; RADIOD=""
 done_() {
   [ -z "$APP" ] || kill $APP 2>/dev/null
   [ -z "$KEEP" ] || kill $KEEP 2>/dev/null
+  [ -z "$RADIOD" ] || kill $RADIOD 2>/dev/null
   speaker
   [ -z "$WAS" ] || governor "$WAS"
   sync
@@ -25,6 +26,8 @@ done_() {
 }
 trap done_ EXIT
 trap 'exit 0' INT TERM HUP
+python3 $B/brick/radiod.py > /tmp/console-radiod.log 2>&1 &         # (the radio's helper: Console can't start programs itself)
+RADIOD=$!
 PYTHONPATH=/userdata/console-libs python3 $B/app/main.py > $B/app/app.log 2>&1 &
 APP=$!
 (while kill -0 $APP 2>/dev/null; do speaker; sleep 2; done) &

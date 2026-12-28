@@ -7,9 +7,12 @@ import types
 
 import pygame
 
+import songs
 from draw import MENU_WHITE, _words
 from samplebrowse import SampleBrowser
 from sequence import synth_shown
+
+songs.install_cls(SampleBrowser)          # FROM SONG and FROM RADIO, in the list of a drum's samples
 
 WHITE, DIM, ON = (255, 255, 255), (143, 166, 124), (168, 198, 144)
 BEAT, OFF = (52, 66, 31), (34, 43, 22)
@@ -40,9 +43,16 @@ class Picker:
 
     def __init__(self, sound):
         self.sound = sound
-        self.sb = SampleBrowser(types.SimpleNamespace(engine=sound.e, say=lambda *a, **k: None))
+        self.msg, self.msg_until = "", 0.0
+        self.sb = SampleBrowser(types.SimpleNamespace(engine=sound.e, say=self.say))
         self.ask = None                  # the file waiting for A (move it) or B (never mind)
         self.y_held = self.y_used = False
+
+    def say(self, words, seconds=3.0):
+        self.msg, self.msg_until = str(words).upper(), time.monotonic() + seconds
+
+    def message(self):
+        return self.msg if time.monotonic() < self.msg_until else ""
 
     @property
     def active(self):
@@ -88,6 +98,8 @@ class Picker:
             sb.push()
         elif name == "b":
             sb.back()
+        elif name == "x" and sb.stage == "radio":
+            sb._radio_fav()                                   # a favorite, or not
         elif name == "x" and select and mine:
             self.ask = popups._picked_file(mine)
 
@@ -106,7 +118,7 @@ class Picker:
             sb.push() if x > 0 else sb.back()
 
     def state(self):
-        return ("picker", self.sb.title(), self.sb.pick, tuple(e[0] for e in self.sb.entries), self.sb.stage, self.ask)
+        return ("picker", self.sb.title(), self.sb.pick, tuple(e[0] for e in self.sb.entries), self.sb.stage, self.ask, self.message())
 
     def draw(self, screen):
         sb = self.sb
@@ -124,6 +136,10 @@ class Picker:
             name = os.path.splitext(os.path.basename(self.ask))[0].upper()
             for k, line in enumerate((name[:40], "A: MOVE TO _DELETED", "B: NEVER MIND")):
                 _words(screen, 12, 696 + k * 24, line, WHITE if k < 2 else GREY, 2)
+        elif self.message():
+            _words(screen, 12, 744, self.message()[:56], WHITE, 2)
+        elif sb.stage == "radio":
+            _words(screen, 12, 744, "A: OPEN / PLAY   X: FAVORITE   B: BACK", GREY, 2)
         elif not sb.single:
             _words(screen, 12, 744, "Y: TAKE THE SAMPLE OUT" if sb.stage == "which"
                    else "HOLD Y + UP / DOWN: BY LETTER   SELECT + X: DELETE THE FILE", GREY, 2)

@@ -55,11 +55,15 @@ class Menu:
     # ---- opening, closing
 
     def show(self, inst=False):
-        self.app.leave()
+        import songs
+        if songs.DECK.namer is None:
+            self.app.leave()
         self.open, self.mode, self.inst, self.sure, self.editing = True, "list", inst, None, False
         self.msg, self.close_at, self.pick = "", 0.0, 0
 
     def close(self):
+        if self.mode == "name" and self.naming == "piece":
+            self.piece_done("FILE")
         self.open, self.mode, self.close_at, self.sure = False, "list", 0.0, None
 
     def say(self, words, seconds=4.0):
@@ -222,8 +226,18 @@ class Menu:
 
     # ---- typing a name
 
+    def piece_done(self, how):
+        """The name of a piece of a song: OK saves it, CANCEL drops it."""
+        import songs
+        namer = songs.DECK.namer
+        if namer is not None:
+            namer.name = list(self.name)
+            namer.name_key(how)
+        self.naming = ""
+
     def type(self, ch):
-        if ch not in '/\\:*?"<>|' and len(self.name) < projects.MAX_NAME:
+        most = 40 if self.naming == "piece" else projects.MAX_NAME
+        if ch not in '/\\:*?"<>|' and len(self.name) < most:
             self.name.insert(self.cursor, ch)
             self.cursor += 1
             self.sure = None
@@ -240,6 +254,9 @@ class Menu:
             return self.say("GIVE IT A NAME FIRST")
         if name.startswith("."):
             return self.say("A NAME CAN'T START WITH A DOT")
+        if self.naming == "piece":
+            self.piece_done("PLAY")
+            return self.close()
         try:
             if self.naming == "preset":
                 if name.lower() in (n.lower() for n in p.preset_names()) and self.sure != name:
@@ -272,6 +289,8 @@ class Menu:
         elif what == "DELETE":
             self.rub()
         elif what == "CANCEL":
+            if self.naming == "piece":
+                return self.close()
             self.mode, self.msg = "list", ""
         else:
             self.entered()
@@ -540,7 +559,8 @@ class Menu:
             _words(screen, 12, 730, str(foot)[:56], WHITE, 3)
 
     def draw_keys(self, screen):
-        title = {"save": "NAME THIS PROJECT", "rename": "RENAME %s" % self.renaming, "preset": "NAME THIS PRESET"}
+        title = {"save": "NAME THIS PROJECT", "rename": "RENAME %s" % self.renaming, "preset": "NAME THIS PRESET",
+                 "piece": "NAME THE PIECE"}
         title_bar(screen, title[self.naming].upper())
         name, cur = "".join(self.name), self.cursor
         size = 7 if len(name) <= 23 else 4

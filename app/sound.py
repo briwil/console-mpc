@@ -115,7 +115,13 @@ def prepare():
     pi = os.path.join(HOME, "pi-app")
     here = os.path.dirname(os.path.abspath(__file__))
     sys.path[:0] = [here, pi, os.path.join(pi, "core"), os.path.join(pi, "schwung")]
-    sys.path += [os.path.join(HOME, "mpc"), os.path.join(HOME, "brick")]
+    sys.path += [os.path.join(HOME, "brick"), os.path.join(HOME, "mpc")]      # (the Brick's own files win)
+
+    def samples():                                    # the list of samples, kept between runs (walking the card froze the start)
+        import sampler
+        import samplecache
+        samplecache.install(sampler, os.path.join(HOME, "samples-cache.json"))
+    _fix("sample list", samples)
     _no_new_programs()
 
 

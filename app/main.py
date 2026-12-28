@@ -65,6 +65,8 @@ class App:
         import gridpage
         import listpage
         import menuview
+        import songview
+        self.deck = songview
         import mixpage
         import pianopage
         import presetview
@@ -117,6 +119,8 @@ class App:
 
     def leave(self):
         """What is held on a page is let go."""
+        if self.deck.up():
+            self.deck.DECK.leave()
         self.list.let_go()
         if self.section == "mix":
             self.mix[self.mixing].let_go()
@@ -237,6 +241,14 @@ class App:
                 if name:
                     self.menu.button(name, down)
             return
+        if self.deck.up():                                    # the song screen has every button
+            if b == SELECT:
+                self.select = down
+            else:
+                name = {START: "start"}.get(b, PAGE_BUTTONS.get(b))
+                if name:
+                    self.deck.button(name, down, self.select)
+            return
         if down and ((b is not None and b == self.r3 and not self.select) or (b == Y and self.menu_y())):
             self.menu.select = False
             self.menu.show(self.section == "inst" and self.inside is not None)
@@ -327,6 +339,9 @@ class App:
         if self.menu.open:
             self.menu.dpad(x, y, self.select)
             return
+        if self.deck.up():
+            self.deck.dpad(x, y)
+            return
         if self.section == "song":
             self.song.move(x, y, self.select, repeat)
         elif self.section == "mix":
@@ -367,7 +382,9 @@ class App:
         self.keep_up()
         if self.asking_quit:
             return ("quit",)
-        return self.menu.state() if self.menu.open else self.page().state()
+        if self.menu.open:
+            return self.menu.state()
+        return self.deck.state() if self.deck.up() else self.page().state()
 
     def keep_up(self):
         """The time signature follows the song; samples that have gone missing are asked about."""
@@ -378,6 +395,11 @@ class App:
             tape.set_signature(*sig)
         if relink.PICKER.active and not self.menu.open:
             self.menu.show()
+        self.deck.DECK.tick()
+        namer = self.deck.DECK.namer                          # a piece is being saved: type its name
+        if namer is not None and not self.menu.open:
+            self.menu.show()
+            self.menu.name_it("piece", "".join(namer.name))
         self.menu.tick()
 
     def draw(self, what):
@@ -386,6 +408,8 @@ class App:
             draw.message(self.screen, [("QUIT CONSOLE?", WHITE, 3), ("A: QUIT", WHITE, 3), ("B: NEVER MIND", GREY, 3)], 300)
         elif what[0] == "menu":
             self.menu.draw(self.screen, what)
+        elif what[0] == "deck":
+            self.deck.draw(self.screen)
         else:
             self.page().draw(self.screen, what)
 
@@ -418,8 +442,11 @@ def main():
     volume.install()
     volume.start()
     stick, shown, redraw = [0, 0], None, 0.0
+    import lag
+    lag.start()
     try:
         while not (app.quit or stopping):
+            lag.beat("%s %s" % (app.section, app.inside or ""))
             volume.tick()
             for ev in pygame.event.get():
                 try:
@@ -450,6 +477,8 @@ def main():
     finally:
         draw.message(screen, [("CONSOLE IS CLOSING", WHITE, 5)])
         pygame.display.flip()
+        if app.deck.up():                                     # (the drum gets its own sample back before the save)
+            app.deck.DECK.leave()
         snd.close()
 
 
