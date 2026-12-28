@@ -1,6 +1,7 @@
 """The instrument's sound page: every setting on one page, small, in groups, and the picked one drawn big."""
 import json
 import os
+import re
 import time
 
 import pygame
@@ -50,7 +51,82 @@ def bands():
     return _bands[0]
 
 
-class Sounds:
+class Keys:
+    """The face buttons as a synth's keys: each starts on a step of the scale; held, the d-pad moves it (and it stays)."""
+
+    def keys_init(self):
+        self.playing = {}                # a face button held: (its step of the scale, the note sounding)
+        self.pads_file = os.path.join(os.environ.get("CONSOLE_APP_HOME", "/tmp"), "pads.json")
+        try:
+            with open(self.pads_file) as fh:
+                self.pads = json.load(fh)
+        except (OSError, ValueError):
+            self.pads = {}
+
+    def release(self, name):
+        if name in self.playing:
+            self.sound.e.note_off(self.playing.pop(name)[1])
+
+    def release_all(self):
+        for name in list(self.playing):
+            self.release(name)
+
+    def step_keys(self, x, y):
+        """The d-pad with a key held: left / right the next note, up / down 4."""
+        for name in list(self.playing):
+            self.play(name, x or 4 * y)
+
+    def note_of(self, pad):
+        """A synth: step `pad` of its scale."""
+        seq = self.sound.e.seq
+        return seq.row_note(seq.low + pad)
+
+    def play(self, name, step=0):
+        """A face button's note; step moves it on to the next (and it stays that button's)."""
+        e = self.sound.e
+        mine = self.pads.setdefault(str(e.slots[e.slot]), {})
+        pad = mine.get(name, FACE[name])
+        self.release(name)
+        if step:
+            pad = max(0, min(31, pad + step))
+            mine[name] = pad
+            try:
+                with open(self.pads_file, "w") as fh:
+                    json.dump(self.pads, fh)
+            except OSError:
+                pass
+        note = self.note_of(pad)
+        self.playing[name] = (pad, note)
+        e.note_on(note, 100)
+
+
+# what the instruments call their (volume) envelope: A, D, S, R. Filter and pitch envelopes stay where they are.
+NAMES = (
+    ("A", re.compile(r"^(ATTACK|AMP ATTACK|AMP ENV ATTA.*|AATK|ATT|E2 ATK|E1 ATK)$")),
+    ("D", re.compile(r"^(DECAY|AMP DECAY|AMP ENV DECA.*|ADECAY|DEC|E2 DCY|E1 DEC|VCA DECAY|DECAY / RELE.*"
+                     r"|DECAY CLSD|DECAY OPEN|(?!P\.|TONE |REV |ALL |PITCH |FILTER |F )[A-Z ]+ (DECA|DECAY))$")),
+    ("S", re.compile(r"^(SUSTAIN|AMP SUSTAIN|AMP ENV SUST.*|ASUS|E2 SUS)$")),
+    ("R", re.compile(r"^(RELEASE|AMP RELEASE|AMP ENV RELE.*|AREL|E2 REL|AMP REL)$")),
+)
+
+
+def envelope(d, voice):
+    """[(letter, what the instrument calls it, setting)] for the instrument (the drum picked), A D S R in that order."""
+    found = {}
+    # (two instruments call their envelopes by number: MS-20's EG2 is the loud one, FORGE's E1)
+    skip = {"aphex": ("E1 ",), "forge": ("E2 ",)}.get(getattr(d, "id", ""), ())
+    for _name, params in d.pages(voice):
+        for p in params:
+            if p is None:
+                continue
+            label = str(d.label(p)).strip().upper()
+            letter = next((k for k, rx in NAMES if rx.match(label)), None)
+            if letter and not label.startswith(skip) and label not in (x[1] for x in found.values()):
+                found[(letter, label)] = (letter, label, p)
+    return [v for k in "ADSR" for v in found.values() if v[0] == k]
+
+
+class Sounds(Keys):
     """The sound page as one list (soundlist.py writes it): every setting of the instrument, small, six to a row, in groups. The one
     picked is drawn big. Left / right picks along the row and on into the next one, X and Y jump to the next / the row before, up / down change it."""
     PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 146, 72, 318, 704, 26     # (below the green bands, and left of their upright part)
@@ -63,15 +139,9 @@ class Sounds:
         self.key = None                  # the instrument it was last laid out for
         self.fresh = True
         self.looked = 0.0
-        self.playing = {}                # a face button held on a synth: (its step of the scale, the note sounding)
+        self.keys_init()
         self.preview = [0.0, 0.0]        # while a setting changes: it sounds until, and next at
         self.named = (None, [])          # the groups and their settings' names (they stay as they are)
-        self.pads_file = os.path.join(os.environ.get("CONSOLE_APP_HOME", "/tmp"), "pads.json")
-        try:
-            with open(self.pads_file) as fh:
-                self.pads = json.load(fh)
-        except (OSError, ValueError):
-            self.pads = {}
 
     # ---- what there is to draw
     def machine(self):
@@ -97,8 +167,9 @@ class Sounds:
             key = (id(d), tuple((str(n), tuple(p)) for n, p in pages))
             if self.named[0] != key:
                 groups = []
+                gone = {p for _l, _n, p in envelope(d, voice)}
                 for name, params in pages:
-                    items = [(p, str(d.label(p)).upper()) for p in params if p is not None]
+                    items = [(p, str(d.label(p)).upper()) for p in params if p is not None and p not in gone]
                     if items:
                         groups.append((str(name).upper(), items))
                 self.named = (key, groups)
@@ -128,40 +199,13 @@ class Sounds:
 
     # ---- the buttons
     def let_go(self):
-        for _pad, note in self.playing.values():
-            self.sound.e.note_off(note)
-        self.playing = {}
+        self.release_all()
         self.preview = [0.0, 0.0]
         self.fresh = True
 
-    def note_of(self, pad):
-        """A synth: step `pad` of its scale."""
-        seq = self.sound.e.seq
-        return seq.row_note(seq.low + pad)
-
-    def play(self, name, step=0):
-        """A face button's note; step moves it on to the next (and it stays that button's)."""
-        e = self.sound.e
-        mine = self.pads.setdefault(str(e.slots[e.slot]), {})
-        pad = mine.get(name, FACE[name])
-        if name in self.playing:
-            e.note_off(self.playing.pop(name)[1])
-        if step:
-            pad = max(0, min(31, pad + step))
-            mine[name] = pad
-            try:
-                with open(self.pads_file, "w") as fh:
-                    json.dump(self.pads, fh)
-            except OSError:
-                pass
-        note = self.note_of(pad)
-        self.playing[name] = (pad, note)
-        e.note_on(note, 100)
-
     def button(self, name, down, select):
         if not down:
-            if name in self.playing:
-                self.sound.e.note_off(self.playing.pop(name)[1])
+            self.release(name)
             return None
         if not self.refresh():
             return None
@@ -178,9 +222,7 @@ class Sounds:
         if not self.refresh():
             return
         if self.playing:                              # a face button held: left / right the next note, up / down 4
-            step = x or 4 * y
-            for name in list(self.playing):
-                self.play(name, step)
+            self.step_keys(x, y)
             return
         if select:
             if x and self.drums:                      # Select + left / right: the next drum
@@ -199,6 +241,9 @@ class Sounds:
 
     def undo(self, redo=False):
         pass
+
+    def available(self):
+        return True
 
     def tick(self):
         """While a setting is being changed the sound repeats (and stops 0.3 s after the last change)."""

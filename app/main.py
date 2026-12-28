@@ -61,15 +61,18 @@ def volume_asker():
 class App:
     def __init__(self, screen, snd):
         import autopage
+        import envview
         import listpage
         import pianopage
+        import presetview
         import songpage
         import soundview
         self.screen, self.sound = screen, snd
         self.song = songpage.SongPage(snd)
         self.list = listpage.ListPage(snd)
         # an instrument's pages, in L1 / R1 order
-        self.pages = {"sound": soundview.Sounds(snd), "seq": pianopage.Roll(snd), "auto": autopage.Auto(snd)}
+        self.pages = {"presets": presetview.Presets(snd), "sound": soundview.Sounds(snd), "env": envview.Envelope(snd),
+                      "seq": pianopage.Roll(snd), "auto": autopage.Auto(snd)}
         self.section, self.inside = "song", None              # inside: the instrument's page that is up, else its list
         self.last = {}                                        # (slot, instrument) -> the page you were on with it
         self.l3 = self.r3 = None
@@ -104,6 +107,10 @@ class App:
         if self.section == "inst" and self.sound.e.slot is not None:
             self.list.row = self.sound.e.slot
 
+    def there(self):
+        """The pages this instrument has, in order."""
+        return [n for n, page in self.pages.items() if not hasattr(page, "available") or page.available()]
+
     def open(self):
         """The picked instrument, on the page you left it on."""
         e, i = self.sound.e, self.list.row
@@ -112,13 +119,15 @@ class App:
         e.open_slot(i)
         if e.slot == i:
             self.sound.lane = 0
-            self.inside = self.last.get(self.key(), "sound")
+            there, last = self.there(), self.last.get(self.key())
+            self.inside = last if last in there else there[0]
 
     def turn(self, way):
         """L1 / R1: round the instrument's pages."""
         self.leave()
-        names = list(self.pages)
-        self.inside = names[(names.index(self.inside) + way) % len(names)]
+        names = self.there()
+        at = names.index(self.inside) if self.inside in names else 0
+        self.inside = names[(at + way) % len(names)]
         self.last[self.key()] = self.inside
 
     def back(self):
@@ -198,7 +207,7 @@ class App:
             self.list.move(x, y)
         else:
             page = self.pages[self.inside]
-            if self.inside == "sound":                    # held: a setting runs on faster and faster
+            if self.inside in ("sound", "env"):           # held: a setting runs on faster and faster
                 page.dpad(x, y, self.select, repeat, min(8, 1 + int((time.time() - self.held_since) / 0.8)))
             else:
                 page.dpad(x, y, self.select, repeat)
@@ -217,8 +226,8 @@ class App:
             self.back()                                   # B held: back (the same as two presses)
         if self.section == "inst" and not self.inside:
             self.list.tick()
-        if self.section == "inst" and self.inside == "sound":
-            self.pages["sound"].tick()
+        if self.section == "inst" and self.inside and hasattr(self.pages[self.inside], "tick"):
+            self.pages[self.inside].tick()
         self.sound.song.tick()
         import bounce
         bounce.tick(self.sound)

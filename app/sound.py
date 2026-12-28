@@ -69,6 +69,7 @@ def copy_song():
     if name:
         _bring(os.path.join(OLD_DATA, "projects", name), os.path.join(DATA, "projects", name))
         _bring(os.path.join(OLD_DATA, "songmode", name + ".json"), os.path.join(DATA, "songmode", name + ".json"))
+    _bring(os.path.join(OLD_DATA, "kits"), os.path.join(DATA, "kits"))     # your saved presets
     _bring(os.path.join(HOME, "insert-fx.json"), os.path.join(APP_HOME, "insert-fx.json"))
 
 
@@ -256,6 +257,18 @@ class Inserts:
         if songs or self.song is not None:
             for p in (0, 1):
                 self.on_song(p).from_json(songs[p] if p < len(songs) else None, self.loaded())
+
+    def save(self):
+        out = {}
+        for (slot, pos), ins in self.slots.items():
+            if pos < 2:                               # (2-3: the song inserts' copies, saved as the song's)
+                out.setdefault(str(slot), {})[str(pos)] = ins.to_json()
+        try:
+            with open(os.path.join(APP_HOME, "insert-fx.json"), "w") as fh:
+                json.dump({"slots": out}, fh)
+        except OSError:
+            pass
+        self.e.seq_changed()                          # the song keeps its insert effects: save it
 
     def boot(self):
         """The sound core is up: bring back the saved effects."""
