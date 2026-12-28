@@ -53,6 +53,9 @@ def empty_tracks(e):
                                        for c in e.chans(t))]
 
 
+_room = [False]                  # room on the tape, as last looked
+
+
 def state(T):
     """For the screen: can it bounce, can it bounce to tape, how far along (None: not bouncing)."""
     if not T.engine or core_of(T) is None:
@@ -62,18 +65,24 @@ def state(T):
         core = core_of(T)
         done = core.lib.core_bounce_pos() / max(1.0, job["length"]) if job["stage"] == "playing" else 0.0
         return {"can": False, "tape": False, "done": 1.0 if job["stage"] == "writing" else round(min(1.0, done) * 50) / 50}
-    slots = slots_in_song(T.song)
-    can = bool(slots)
+    can = bool(slots_in_song(T.song))
+    return {"can": can, "tape": can and _room[0], "done": None}
+
+
+def check_room(T):
+    """Is there room on the tape for it? Only when asked (BOUNCE pressed): finding the empty tracks reads the whole tape,
+    seconds of work on a Brick, and doing it all the time held up every press on the song page."""
     try:
-        tape = can and len(empty_tracks(T.engine)) >= len(slots) and length(T) <= T.engine.frames
+        slots = slots_in_song(T.song)
+        _room[0] = bool(slots) and len(empty_tracks(T.engine)) >= len(slots) and length(T) <= T.engine.frames
     except Exception:                                      # noqa: BLE001
-        tape = False
-    return {"can": can, "tape": tape, "done": None}
+        _room[0] = False
+    return _room[0]
 
 
 def start(T, to):
     s = state(T)
-    if not s or not s["can"] or (to == "tape" and not s["tape"]):
+    if not s or not s["can"] or (to == "tape" and not check_room(T)):
         return
     import numpy as np
     sg, e = T.song, T.engine

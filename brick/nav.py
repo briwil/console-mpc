@@ -261,6 +261,10 @@ def song(T, c):
             return
         if bounce.busy():                                # (the song's rows stay as they are while it bounces)
             return
+    if do == "room":                                      # (BOUNCE pressed: can it go to tape?)
+        import bounce
+        bounce.check_room(T)
+        return
     if do in ("put", "take", "set"):                     # a box on the timeline (timeline.py)
         import timeline
         timeline.edit(sg, c)

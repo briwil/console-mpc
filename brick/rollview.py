@@ -2211,6 +2211,7 @@ class Song:
             self.send("cancel")
         elif b.get("can"):
             self.asking, self.col = True, 0
+            self.send("room")
 
     # ------------------------------------------------------------ the picture
 
