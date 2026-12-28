@@ -261,6 +261,10 @@ def song(T, c):
             return
         if bounce.busy():                                # (the song's rows stay as they are while it bounces)
             return
+    if do in ("put", "take", "set"):                     # a box on the timeline (timeline.py)
+        import timeline
+        timeline.edit(sg, c)
+        return
     if do == "on":
         sg.toggle()
     elif do == "loop":
@@ -435,6 +439,11 @@ def install():
             print("brick nav:\n" + traceback.format_exc(), flush=True)
 
     cls.cc, g["handle"] = brick_cc, brick_handle
+    try:
+        import timeline                                   # (before lag and bounce: they wrap the tick it replaces)
+        timeline.install()
+    except Exception:                                     # noqa: BLE001
+        print("brick timeline:\n" + traceback.format_exc(), flush=True)
     try:
         import lag
         lag.install()

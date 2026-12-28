@@ -163,6 +163,12 @@ def button(b, down):
     if not down and b in playing:
         send(0x9F, playing.pop(b), 0)
         return
+    if b in (A, B, X, Y, 8, 9) and (song.holding(b) or (down and song.read())):      # the song timeline's own buttons
+        done = song.button(b, down)
+        if done == "back":
+            press(BUTTONS[B])
+        if done:
+            return
     if b == A and (list_a or (down and page() == "make" and not shift)):
         if down:                              # the instrument list and its pickers: A acts when let go, a long hold
             list_a[:] = [time.time()]         # opens CHANGE / REMOVE (a loop below sees the time pass)
@@ -368,9 +374,8 @@ def button(b, down):
     if b in NAV:
         if down:
             roll.hold_a = roll.hold_b = roll.hold_x = auto.hold = auto.pick = None
+            song.drop()
             send(0xBF, 116, NAV[b])
-    elif b == A and (song.hold or (down and song.read())):
-        song.a(down)
     elif b == A and (inputs.hold or (down and inputs.read())):
         inputs.a(down)
     elif b == SELECT:
@@ -519,7 +524,7 @@ def dpad(x, y, repeat=False):
             auto.move(x, y)
         return
     if song.read():
-        song.move(x, y)
+        song.move(x, y, shift, repeat)
         return
     if roll.read():
         if roll.move(x, y) and roll.s["kind"] == "drum" and roll.row < 16:
@@ -755,7 +760,8 @@ def changed():
     if auto.read():
         return ("auto", auto.text, auto.row, auto.pos, auto.pick, auto.sure, round(auto.level, 3), rollview.top_bar())
     if song.read():
-        return ("song", song.text, song.row, song.col, rollview.top_bar())
+        return ("song", song.text, song.row, song.col, song.pos, song.zoom, song.asking,
+                repr(song.hold), song.head(), rollview.top_bar())
     if params.read():
         return ("params", params.text, params.row, params.col, cursor["step"], rollview.top_bar())
     if slist.read():
@@ -958,7 +964,7 @@ def main():
                 os.kill(app, 0)
             except OSError:
                 return
-        pygame.time.wait(8 if roll.s and roll.s.get("clock") else 30)      # (playheads moving: looked at more often)
+        pygame.time.wait(8 if (roll.s and roll.s.get("clock")) or (song.s and song.s.get("clock")) else 30)      # (playheads moving: looked at more often)
 
 if __name__ == "__main__":
     main()

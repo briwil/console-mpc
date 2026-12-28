@@ -58,7 +58,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Project menu: EXPORT SONG | write stems and a mix of the tape to `exports`, at the top of the card |
 
 While Console is open the processor runs at full speed, which uses more battery.
-| Song page | A on + adds a row, on - removes it; hold A + up / down changes a pattern or times played; SONG and LOOP are at the top |
+| Song page | a timeline: a row per instrument, a box per pattern. D-pad: a grid step / a row; L1 / R1: a measure. A puts a box or takes it off; A held + d-pad moves it; X held + left / right: its length; B held + up / down: its pattern; Y zooms; Select + up / down: the grid (the tape's). Up past the top row: SONG, LOOP, BOUNCE. Songs made with the old rows open as boxes |
 | Y | project menu (not in the sequencer or automation) |
 | Select | shift |
 | Menu | save and quit |

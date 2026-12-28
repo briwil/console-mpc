@@ -1,4 +1,4 @@
-"""BOUNCE on the song page. The song plays through once, from row 1, and the sound core keeps every instrument on its own, as
+"""BOUNCE on the song page. The song plays through once, from the start, and the sound core keeps every instrument on its own, as
 it sounds (inserts, punch-ins, its own reverb and delay), all of them at once. Then:
   STEMS  a stereo WAV per instrument, all the same length, in exports/<song> stems <date time>/
   TAPE   the same, placed at the start of the tape, one empty track each (nothing on the tape is written over)
@@ -10,8 +10,10 @@ import threading
 import time
 import traceback
 
+import timeline
+
 LONGEST = 600                  # seconds
-TAIL = 12.0                    # the longest wait for reverb and delay to die away after the last row
+TAIL = 12.0                    # the longest wait for reverb and delay to die away after the song's end
 _job = [None]
 
 
@@ -33,23 +35,17 @@ def core_of(T):
 
 
 def slots_in_song(sg):
-    """The instruments with a pattern in any row."""
-    return [s for s in sg.slots() if any(r["pats"].get(s) is not None for r in sg.rows)]
+    """The instruments with a box on the timeline."""
+    timeline.ensure(sg)
+    return [s for s in sg.slots() if (sg.clips or {}).get(s)]
 
 
 def length(T):
-    """The song's length in frames (its rows, counted by the first instrument's patterns)."""
-    import sequencer
-    sg, fpb = T.song, T.engine.frames_per_beat()
-    m, total = sg.master(), 0.0
-    if m is None:
+    """The song's length in frames."""
+    timeline.ensure(T.song)
+    if T.song.clips is None:
         return 0
-    first = sg.slots()[0]
-    for r in sg.rows:
-        p = r["pats"].get(first)
-        pat = m.patterns[m.current if p is None else p]
-        total += r["repeat"] * max(sequencer.live_len(ln.length, m.trip) * fpb / m.spb(ln) for ln in pat.lanes)
-    return int(total)
+    return int(timeline.total(T.song) * T.engine.frames_per_beat() / timeline.TICKS)
 
 
 def empty_tracks(e):
@@ -66,7 +62,7 @@ def state(T):
         core = core_of(T)
         done = core.lib.core_bounce_pos() / max(1.0, job["length"]) if job["stage"] == "playing" else 0.0
         return {"can": False, "tape": False, "done": 1.0 if job["stage"] == "writing" else round(min(1.0, done) * 50) / 50}
-    slots = slots_in_song(T.song) if T.song.rows else []
+    slots = slots_in_song(T.song)
     can = bool(slots)
     try:
         tape = can and len(empty_tracks(T.engine)) >= len(slots) and length(T) <= T.engine.frames
@@ -102,6 +98,7 @@ def _begin(T, job):
     sg.on, sg.loop, sg._finished, sg._end, sg._queued = True, False, False, False, False
     sg._was_playing, sg.playing_row = False, None
     sg.apply(0, False)
+    timeline.arm(sg)                                       # (from the first block, not from the next frame)
     T.engine.rec_ready = False
     T.playing = True
     job["stage"], job["t"] = "playing", time.monotonic()
@@ -121,8 +118,7 @@ def _release(T, job):
     sg._finished = sg._end = sg._queued = False
     if T.engine:
         T.engine.end_limit = None
-    if sg.rows:
-        sg.apply(0, False)
+    sg.apply(0, False)
     if not sg.on:
         sg.unsilence()
     sg.save()

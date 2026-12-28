@@ -249,15 +249,11 @@ def arp_state(T):
 
 
 def song_state(T):
-    """What the Brick's song page shows: a column per instrument, a line per row."""
+    """What the Brick's song page shows: the timeline (timeline.py)."""
     if nav.section(T) != "song":
         return None
-    sg = T.song
-    slots = sg.slots()
-    rows = [{"pats": [-1 if r["pats"].get(s) is None else r["pats"][s] for s in slots], "repeat": r["repeat"]}
-            for r in list(sg.rows)]
-    return {"names": [sg.short(s) for s in slots], "rows": rows, "on": sg.on, "loop": sg.loop,
-            "playing": sg.playing_row if T.playing else None, "bounce": _bounce(T)}
+    import timeline
+    return dict(timeline.screen_state(T), bounce=_bounce(T))
 
 
 def _bounce(T):

@@ -1,3 +1,5 @@
+- Song page: now a timeline. A row per instrument, a box for each pattern, any length, starting anywhere; A puts / takes off and moves, X length, B pattern, L1 / R1 a measure, Y zoom, Select + up / down grid. Old song rows open as boxes.
+
 - Volume: a thin bar down the left while the volume buttons are used, on any page.
 
 - Fixed: resizing a playhead box with X, or a note with a chance under 100%, closed Console on the playheads screen.
