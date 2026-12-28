@@ -1,0 +1,300 @@
+"""The sound side of the app: finds the sound engine, starts it, and does what a tape machine does around it (play, stop,
+saving, the insert effects). Nothing here draws or reads a button.
+
+The engine itself (and a few fixes to it) is still read from where it is installed; it moves into this folder when the old
+Console is taken off."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+HOME = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
+APP_HOME = os.environ.get("CONSOLE_APP_HOME", os.path.join(HOME, "app"))      # the new app's own songs and files
+DATA = os.path.join(APP_HOME, "data")
+OLD_DATA = os.path.join(HOME, "data")                                         # the old Console's: only ever read
+
+
+def _read_json(path):
+    try:
+        with open(path) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+# ------------------------------------------------------------ copies of your songs
+
+def _newest(path):
+    newest = 0.0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            newest = max(newest, os.path.getmtime(os.path.join(root, name)))
+    if os.path.isfile(path):
+        newest = os.path.getmtime(path)
+    return newest
+
+
+def _bring(src, dst):
+    """Copies src over dst when the old Console has changed it since it was last brought over."""
+    if not os.path.exists(src):
+        return
+    mark = dst + ".from"                              # when the original we hold was last written
+    when = str(_newest(src))
+    try:
+        with open(mark) as fh:
+            if fh.read() == when and os.path.exists(dst):
+                return
+    except OSError:
+        pass
+    if os.path.isdir(src):
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(src, dst)
+    else:
+        shutil.copy2(src, dst)
+    with open(mark, "w") as fh:
+        fh.write(when)
+
+
+def copy_song():
+    """The project the old Console had open last, copied into the new app's own folder."""
+    for d in (os.path.join(DATA, "projects"), os.path.join(DATA, "songmode")):
+        os.makedirs(d, exist_ok=True)
+    settings = _read_json(os.path.join(OLD_DATA, "settings.json"))
+    name = settings.get("last_song", "Song 1")
+    with open(os.path.join(DATA, "settings.json"), "w") as fh:
+        json.dump(settings, fh)
+    if name:
+        _bring(os.path.join(OLD_DATA, "projects", name), os.path.join(DATA, "projects", name))
+        _bring(os.path.join(OLD_DATA, "songmode", name + ".json"), os.path.join(DATA, "songmode", name + ".json"))
+    _bring(os.path.join(HOME, "insert-fx.json"), os.path.join(APP_HOME, "insert-fx.json"))
+
+
+# ------------------------------------------------------------ before the engine is imported
+
+def _no_new_programs():
+    """Starting another program while the sound is running hung the Brick, so none is started."""
+    real = subprocess.Popen
+
+    class NoPrograms(real):
+        def __init__(self, *a, **k):
+            raise OSError("brick: starting programs is off")
+
+    subprocess.Popen = NoPrograms
+    os.system = lambda command: 1
+    start = threading.Thread.start
+    threading.Thread.start = lambda t: None if t.name == "drum builds" else start(t)    # (the background compiling job)
+
+
+def prepare():
+    os.environ["CONSOLE_DATA"] = DATA
+    os.environ["CONSOLE_PLATFORM"] = "move"
+    os.environ.setdefault("CONSOLE_SAMPLES", "/userdata/console-samples:/userdata/music")
+    try:
+        with open(os.path.join(OLD_DATA, "sample-folders.txt")) as fh:
+            os.environ["CONSOLE_SAMPLES"] += "".join(":" + line.strip() for line in fh if line.strip())
+    except OSError:
+        pass
+    pi = os.path.join(HOME, "pi-app")
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path[:0] = [here, pi, os.path.join(pi, "core"), os.path.join(pi, "schwung")]
+    sys.path += [os.path.join(HOME, "mpc"), os.path.join(HOME, "brick")]
+    _no_new_programs()
+
+
+def _fix(what, do):
+    try:
+        do()
+    except Exception as ex:                           # noqa: BLE001 (a missing fix never stops the app)
+        print("%s: %s: %s" % (what, type(ex).__name__, ex), flush=True)
+
+
+def _engine_fixes(audio):
+    """The changes the Brick's Console makes to the engine that touch the sound, or what gets saved."""
+    def samples():
+        import sampler
+        import samplecache
+        samplecache.install(sampler, os.path.join(APP_HOME, "samples-cache.json"))
+
+    def trims():                                      # the SAMPLE page's in / out points and each drum's ATTACK
+        import sampler
+        import wavepage
+        wavepage._load()
+        sampler.MAX_FILES = 60000
+        wavepage._orig[0] = sampler.read_wav
+        sampler.read_wav = wavepage._read
+        wavepage._patch_sampler(sampler)
+
+    def endless():
+        import endless as e
+        e.install_engine()
+
+    def inserts():
+        import insertfx
+        import insertsafe
+        insertsafe.install(insertfx)
+
+    def numbers():                                    # SIMIAN's pads in the order they play
+        import catalog
+        catalog.BY_ID["simian"]["pads"] = ["Kick", "Rim", "Snare", "Snare 2", "Clap", "Lo Tom", "HH Cl", "HH Cl 2",
+                                           "Hi Tom", "Lo Tom 2", "HH Open", "Mid Tom", "Hi Tom 2", "Cymbal",
+                                           "Cymbal 2", "Mid Tom2"]
+
+    def songs():
+        import memtrim
+        import freshempty
+        import tapedefaults
+        memtrim.install(audio)
+        freshempty.install(audio)
+        tapedefaults.install(audio)
+
+    for what, do in (("sample list", samples), ("sample trims", trims), ("endless", endless), ("insert effects", inserts),
+                     ("SIMIAN names", numbers), ("new songs", songs)):
+        _fix(what, do)
+
+
+# ------------------------------------------------------------ the insert effects (two per instrument, two on the song)
+
+class Inserts:
+    def __init__(self, engine):
+        import insertfx
+        self.fx, self.e = insertfx, engine
+        self.slots, self.song, self.waiting = {}, None, None
+        self.saved = _read_json(os.path.join(APP_HOME, "insert-fx.json")).get("slots", {})
+        engine.insert_fx = self.slots
+        engine.insert_boot, engine.insert_apply = self.boot, self.apply
+
+    def one(self, slot, pos):
+        core = getattr(self.e, "core", None)
+        ins = self.slots.get((slot, pos))
+        if ins is None:
+            ins = self.slots[(slot, pos)] = self.fx.Insert(core, slot, pos)
+            if core is not None:
+                saved = self.saved.get(str(slot)) or {}
+                if "fx" in saved:
+                    saved = {"0": saved}
+                try:
+                    ins.from_json(saved.get(str(pos)))
+                except Exception:                     # noqa: BLE001
+                    pass
+        if ins.core is None and core is not None:
+            ins.core = core
+        return ins
+
+    def on_song(self, p):
+        if self.song is None:
+            self.song = [self.fx.SongInsert(i, self.one) for i in (0, 1)]
+            self.e.song_fx = self.song
+        return self.song[p]
+
+    def loaded(self):
+        return [bool(m) for m in self.e.slots]
+
+    def sync(self):
+        if self.song is not None and getattr(self.e, "core", None) is not None:
+            for fx in self.song:
+                fx.sync(self.loaded())
+
+    def apply(self, data):
+        """A song was opened: its effects replace the ones running."""
+        if not isinstance(data, dict):
+            return
+        if getattr(self.e, "core", None) is None:
+            self.waiting = data
+            return
+        self.waiting = None
+        for slot in range(8):
+            for pos in (0, 1):
+                saved = (data.get(str(slot)) or {}).get(str(pos))
+                have = self.slots.get((slot, pos))
+                if saved and saved.get("fx"):
+                    self.one(slot, pos).from_json(saved)
+                elif have is not None and have.h:
+                    have.choose(0)
+        songs = data.get("song") or []
+        if songs or self.song is not None:
+            for p in (0, 1):
+                self.on_song(p).from_json(songs[p] if p < len(songs) else None, self.loaded())
+
+    def boot(self):
+        """The sound core is up: bring back the saved effects."""
+        self.one(0, 0)
+        data = self.waiting if self.waiting is not None else getattr(self.e, "song_inserts", None)
+        if data is not None:
+            self.apply(data)
+            return
+        for k, v in list(self.saved.items()):
+            for pos in (("0", "1") if "fx" not in v else ("0",)):
+                try:
+                    self.one(int(k), int(pos))
+                except Exception:                     # noqa: BLE001
+                    pass
+
+
+# ------------------------------------------------------------ the engine, running
+
+class Sound:
+    def __init__(self):
+        import audio
+        _engine_fixes(audio)
+        self.e = e = audio.Engine()
+        self.inserts = None
+        _fix("insert effects", lambda: setattr(self, "inserts", Inserts(e)))
+        e.select_arms = False
+        e.inst_view = True                            # every instrument plays; the tape has its own page
+        e.start()
+        deadline = time.time() + 15
+        while getattr(e, "core", None) is None and time.time() < deadline:
+            time.sleep(0.05)
+        if getattr(e, "core", None) is None:
+            raise RuntimeError("the sound core didn't start (%s)" % e.status)
+        self.grid = 2                                 # 1/16 (the same choices as the tape's grid)
+        self._dirty, self._checked, self._was = None, 0.0, False
+
+    @property
+    def playing(self):
+        return self.e.playing
+
+    def play(self):
+        e = self.e
+        if getattr(e, "tape_beats", 0) and e.beats() >= e.tape_beats - 0.05:
+            e.set_beats(0.0)                          # (at the end of the tape it would stop at once)
+        with e.lock:
+            e.playing = True
+
+    def stop(self):
+        with self.e.lock:
+            self.e.playing = False
+            self.e.recording = False
+        self.e.rec_ready = False
+        self.e.save()
+
+    def set_pos(self, beats):
+        self.e.set_beats(beats)
+
+    def tick(self):
+        e = self.e
+        while not e.move_midi.empty():                # (the engine queues the Move's own controls; there are none here)
+            e.move_midi.get_nowait()
+        if self._was and not e.playing:               # stopped by the end of the tape
+            self.stop()
+        self._was = e.playing
+        now = time.monotonic()
+        if e.playing or not e.dirty:
+            self._dirty = None
+        elif self._dirty is None:
+            self._dirty = now
+        elif now - self._dirty > 1.0:
+            self._dirty = None
+            e.save()
+        if now - self._checked > 0.5:
+            self._checked = now
+            if self.inserts:
+                _fix("song inserts", self.inserts.sync)
+
+    def close(self):
+        self.e.playing = False
+        self.e.save(wait=True)
+        self.e.stop()

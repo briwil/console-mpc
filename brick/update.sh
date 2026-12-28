@@ -87,6 +87,17 @@ if [ -d /userdata/roms/ports ]; then
   printf '#!/bin/sh\nXDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run} python3 %s/brick/radioapp.py\n' $B > /userdata/roms/ports/Radio.sh
   echo "Console, Radio and Update Console are in the Ports menu."
 fi
+# (the new Console, made only for the Brick: beside the old one, its own songs in app/data)
+mkdir -p $B/app
+for f in main.py sound.py song.py songpage.py bounce.py draw.py volume.py run.sh; do
+  echo "getting app/$f"
+  curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/app/$f -o $T/app-$f
+done
+for f in main.py sound.py song.py songpage.py bounce.py draw.py volume.py run.sh; do cp $T/app-$f $B/app/$f; done
+cp $T/Silkscreen-Regular.ttf $B/app/Silkscreen-Regular.ttf 2>/dev/null || true
+if [ -d /userdata/roms/ports ]; then
+  printf '#!/bin/sh\nBRICK_FROM_MENU=1 sh %s/app/run.sh\n' $B > "/userdata/roms/ports/Console New.sh"
+fi
 echo "finishing"
 rm -rf $T
 sync &                                       # (the card writes it out in its own time: the update does not wait for it)

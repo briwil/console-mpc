@@ -1,0 +1,307 @@
+"""The song page: a timeline, a row per instrument, a box for each pattern on it.
+
+D-pad: a grid step / a row (L1 / R1: a measure). A: put a box / take it off; A held + d-pad moves it. X held + left / right:
+its length. B held + up / down: its pattern. Y: zoom. Select + up / down: the grid. Above the top row: SONG, LOOP, BOUNCE."""
+import time
+
+import pygame
+
+import bounce
+import draw
+from draw import BEAT, DIM, GREY, INK, LIGHT, ON, WHITE
+from song import MEASURE, TICKS, pattern_ticks, place
+
+PATS = [(168, 198, 144), (112, 140, 90), (210, 232, 190), (82, 105, 50)]     # a box's green, by its pattern
+X, TOP, WIDE = 148, 128, 864
+
+
+class SongPage:
+    def __init__(self, sound):
+        self.sound = sound
+        self.row, self.col, self.pos = 0, 0, 0       # row -1: the buttons (col); else the instrument; pos: ticks
+        self.first, self.zoom = 0, False             # the first tick on screen; zoomed in (2 measures, not 8)
+        self.asking = False                          # BOUNCE pressed: the buttons ask STEMS or TAPE
+        self.hold = None                             # {"b": the button, "row", "from": box, "to": box, "used"}
+        self.still = None                            # (what the picture without the playhead shows, that picture)
+        self.rows, self.bounce = [], None
+        self._epoch = 0.0
+        self.refresh()
+
+    @property
+    def song(self):
+        return self.sound.song
+
+    def refresh(self):
+        """What is on the page, from the song as it is now."""
+        rows = []
+        for slot, q in self.song.seqs():
+            with q.lock:
+                lens = tuple(pattern_ticks(q, i) for i in range(len(q.patterns)))
+            rows.append({"slot": slot, "name": self.song.name(slot), "boxes": self.song.clips.get(slot, []),
+                         "lens": lens, "cur": q.current})
+        if self.hold and self.hold["slots"] != [r["slot"] for r in rows]:     # (an instrument came or went)
+            self.hold = None
+        self.rows, self.bounce = rows, bounce.state(self.sound)
+        self.row = max(-1, min(len(rows) - 1, self.row))
+
+    def step(self):
+        return TICKS // (1, 2, 4, 8)[self.sound.grid]
+
+    def box(self):
+        """The box under the cursor."""
+        if not 0 <= self.row < len(self.rows):
+            return None
+        return next((list(b) for b in self.rows[self.row]["boxes"] if b[0] <= self.pos < b[0] + b[1]), None)
+
+    # ------------------------------------------------------------ buttons
+
+    def button(self, name, down):
+        """name: a, b, x, y, l1, r1."""
+        self.refresh()
+        if not down:
+            self._let_go(name)
+            return
+        if self.hold:
+            return
+        rows = self.rows
+        if self.row == -1:
+            if name == "a":
+                self._top()
+            return
+        if name == "y":
+            self.zoom = not self.zoom
+        elif name in ("l1", "r1"):
+            self.pos = max(0, self.pos + (MEASURE if name == "r1" else -MEASURE))
+        else:
+            box, new = self.box(), False
+            if box is None:
+                if name != "a" or not rows:
+                    return
+                r = rows[self.row]                   # a new box: the pattern it is on, as long as that lasts (or up to the next box)
+                after = [s for s, _, _ in r["boxes"] if s > self.pos]
+                box, new = [self.pos, r["lens"][r["cur"]], r["cur"]], True
+                if after:
+                    box[1] = min(box[1], min(after) - self.pos)
+                self.song.edit("put", r["slot"], box[0], length=box[1], pat=box[2])
+            self.hold = {"b": name, "row": self.row, "from": box, "to": [self.row] + box, "used": False, "new": new,
+                         "slots": [r["slot"] for r in rows]}
+        self.refresh()
+
+    def _let_go(self, name):
+        h = self.hold
+        if not h or h["b"] != name:
+            return
+        self.hold = None
+        if h["to"] != [h["row"]] + h["from"]:
+            row, start, length, pat = h["to"]
+            self.song.edit("set", h["slots"][h["row"]], h["from"][0], to_slot=h["slots"][row], to=start, length=length,
+                           pat=pat)
+        elif name == "a" and not h["used"] and not h["new"]:
+            self.song.edit("take", h["slots"][h["row"]], h["from"][0])
+        self.refresh()
+
+    def move(self, x, y, select=False, repeat=False):
+        self.refresh()
+        rows = self.rows
+        if select:
+            if y and not repeat:
+                self.sound.grid = max(0, min(3, self.sound.grid + y))
+            return
+        step = self.step()
+
+        def on(value, way):                          # the next grid line that way
+            return (value // step + 1) * step if way > 0 else ((value - 1) // step) * step
+
+        h = self.hold
+        if h:
+            row, start, length, pat = h["to"]
+            if h["b"] == "a":
+                if x:
+                    start = max(0, on(start, x))
+                if y:
+                    row = max(0, min(len(rows) - 1, row - y))
+                self.row, self.pos = row, start
+            elif h["b"] == "x" and x:
+                length = max(on(start, 1) - start, on(start + length, x) - start)
+                self.pos = min(self.pos, start + length - 1)
+            elif h["b"] == "b" and y:
+                pat = max(0, min(15, pat + y))
+            h["to"], h["used"] = [row, start, length, pat], h["used"] or bool(x or y)
+            return
+        b = self.bounce
+        if y:
+            self.asking = False
+            if y > 0 and self.row == 0:
+                self.col = 0
+            self.row = max(-1, min(len(rows) - 1, self.row - y))
+        if x:
+            if self.row == -1:
+                last = 1 if self.asking or not b else 2
+                self.col = max(0, min(last, self.col + x))
+            else:
+                self.pos = max(0, on(self.pos, x))
+
+    def _top(self):
+        """A on the buttons: SONG, LOOP, BOUNCE (which then asks: STEMS or TAPE; A on the filling bar stops it)."""
+        b = self.bounce or {}
+        if self.asking:
+            do = "stems" if self.col == 0 else "tape"
+            if do == "stems" or b.get("tape"):
+                bounce.start(self.sound, do)
+                self.asking, self.col = False, 2
+        elif self.col == 0:
+            self.song.toggle()
+        elif self.col == 1:
+            self.song.toggle_loop()
+        elif b.get("done") is not None:
+            bounce.cancel(self.sound)
+        elif b.get("can"):
+            self.asking, self.col = True, 0
+            bounce.check_room(self.sound)
+        self.refresh()
+
+    # ------------------------------------------------------------ the picture
+
+    def span(self):
+        return MEASURE * (2 if self.zoom else 8)
+
+    def follow(self):
+        span = self.span()
+        if self.pos < self.first:
+            self.first = self.pos
+        elif self.pos >= self.first + span:
+            self.first = self.pos - span + MEASURE
+        self.first = max(0, self.first // MEASURE * MEASURE)
+
+    def height(self):
+        return min(76, 456 // max(1, len(self.rows)))
+
+    def head(self):
+        """Where the playhead is on screen (None: not playing, or not in this window)."""
+        song, e = self.song, self.sound.e
+        if not (e.playing and song.on and song.any_boxes()):
+            return None
+        epoch = time.monotonic() - e._heard_frame() / float(e.rate)
+        if abs(epoch - self._epoch) > 0.03:          # (steady: the measured start wobbles a little)
+            self._epoch = epoch
+        at = max(0.0, (time.monotonic() - self._epoch) / (e.frames_per_beat() / TICKS / float(e.rate)))
+        end = song.total()
+        if song.loop:
+            at %= end
+        elif at >= end:
+            return None
+        if not self.first <= at < self.first + self.span():
+            return None
+        return int(X + (at - self.first) * WIDE / self.span())
+
+    def state(self):
+        """Everything the picture shows: it is drawn again only when this differs."""
+        self.refresh()
+        self.follow()
+        key = (self.song.changed, self.song.on, self.song.loop, self.row, self.col, self.pos, self.first, self.zoom,
+               self.asking, repr(self.hold and self.hold["to"]), repr(self.bounce),
+               repr([(r["slot"], r["name"], r["lens"]) for r in self.rows]))
+        return key, self.head()
+
+    def draw(self, screen, state):
+        key, head = state
+        if not self.still or self.still[0] != key:
+            surface = pygame.Surface(screen.get_size())
+            self.draw_still(surface)
+            self.still = (key, surface)
+        screen.blit(self.still[1], (0, 0))
+        if head is not None and self.rows:
+            pygame.draw.line(screen, WHITE, (head, TOP - 4), (head, TOP + len(self.rows) * self.height()), 3)
+
+    def draw_still(self, screen):
+        rows, song = self.rows, self.song
+        screen.fill((0, 0, 0))
+        draw.top_bar(screen, "SONG")
+
+        def text(x, y, words, colour=INK, k=2.0, centre=False):
+            draw.text(screen, x, y, words, colour, k, centre)
+
+        b = self.bounce
+        if self.asking:
+            buttons = [("STEMS", False, True), ("TAPE", False, bool(b and b.get("tape")))]
+        else:
+            buttons = [("SONG ON" if song.on else "SONG OFF", song.on, True),
+                       ("LOOP ON" if song.loop else "LOOP OFF", song.loop, True)]
+            if b:
+                buttons.append(("BOUNCE", False, b.get("can") or b.get("done") is not None))
+        for i, (words, lit, ok) in enumerate(buttons):
+            rect = pygame.Rect(12 + i * 190, 42, 178, 44)
+            done = b.get("done") if b and words == "BOUNCE" else None
+            pygame.draw.rect(screen, ON if lit else BEAT, rect, border_radius=2)
+            if done is None:
+                text(rect.centerx, rect.y + 14, words, (0, 0, 0) if lit else INK if ok else DIM, centre=True)
+            else:                                    # bouncing: the button fills as the song goes by
+                pygame.draw.rect(screen, INK, (rect.x, rect.y, max(8, int(rect.w * done)), rect.h), border_radius=2)
+            if self.row == -1 and self.col == i:
+                pygame.draw.rect(screen, WHITE, rect.inflate(10, 10), 5, border_radius=2)
+
+        span, first, high, n = self.span(), self.first, self.height(), len(rows)
+        px = WIDE / span
+        at = lambda tick: int(X + (tick - first) * px)
+        for m in range(span // MEASURE):
+            number = first // MEASURE + m + 1
+            text(at(first + m * MEASURE) + int(MEASURE * px) // 2, 102, str(number),
+                 INK if number % 4 == 1 else GREY, centre=True)
+
+        h = self.hold
+        shown = [[list(box) for box in r["boxes"]] for r in rows]
+        picked = None
+        if h:                                        # the box being moved or resized, over what is there
+            row, start, length, pat = h["to"]
+            shown[h["row"]] = [box for box in shown[h["row"]] if box[0] != h["from"][0]]
+            shown[row] = place(shown[row], start, length, pat)
+            picked = (row, [start, length, pat])
+        elif 0 <= self.row < n:
+            picked = (self.row, self.box())
+
+        for i, r in enumerate(rows):
+            y = TOP + i * high
+            text(12, y + high // 2 - 10, r["name"], (200, 200, 200) if shown[i] or i == self.row else LIGHT, 2.6)
+            pygame.draw.rect(screen, LIGHT, (X + 2, y + 4, WIDE - 6, high - 10), 2, border_radius=2)
+            screen.set_clip(pygame.Rect(X, y, WIDE, high))
+            for start, length, pat in shown[i]:
+                if start + length <= first or start >= first + span:
+                    continue
+                rect = pygame.Rect(at(start) + 2, y + 4, max(3, int(length * px) - 6), high - 10)
+                pygame.draw.rect(screen, PATS[pat % 4], rect, border_radius=2)
+                long = max(1, r["lens"][pat])
+                for k in range(long, length, long):  # where the pattern starts over
+                    pygame.draw.line(screen, (0, 0, 0), (at(start + k) - 1, rect.y), (at(start + k) - 1, rect.bottom), 4)
+                words = "P%d" % (pat + 1)
+                for k in (3, 2.0):
+                    wide = draw.cw(screen, 0, 0, words, 0, 8, k, draw=False)
+                    if wide + 12 <= rect.right - max(rect.x, X):
+                        text(max(rect.x, X) + 8, rect.centery - int(4 * k), words,
+                             INK if pat % 4 in (1, 3) else (0, 0, 0), k)
+                        break
+            screen.set_clip(None)
+        for i in range(n):                           # ticks top and bottom: long for a measure, short for a beat
+            y, tall = TOP + i * high + 4, high - 10
+            every = self.step() if self.zoom else TICKS
+            for t in range(first + every, first + span, every):
+                x = at(t)
+                long, c = ((min(18, tall // 3), (150, 150, 150)) if t % MEASURE == 0 else
+                           (8, (100, 100, 100)) if t % TICKS == 0 else (4, (80, 80, 80)))
+                pygame.draw.line(screen, c, (x, y + 2), (x, y + 2 + long), 2)
+                pygame.draw.line(screen, c, (x, y + tall - 3 - long), (x, y + tall - 3), 2)
+
+        if picked:                                   # the white box: round the box, or one grid step of empty row
+            row, box = picked
+            start, length = (box[0], box[1]) if box else (self.pos, self.step())
+            left, right = max(X, at(start)), min(X + WIDE, at(start + length))
+            rect = pygame.Rect(left + 2, TOP + row * high + 4, max(3, right - left - 6), high - 10)
+            pygame.draw.rect(screen, WHITE, rect.inflate(10, 10), 5, border_radius=2)
+
+        end = max([b[0] + b[1] for row in shown for b in row] + [first + span, self.pos + 1])     # the scroll bar
+        pygame.draw.rect(screen, WHITE, (X, 604, 600, 16), 3, border_radius=1)
+        x0, x1 = X + 6 + 588 * first // end, X + 6 + 588 * (first + span) // end
+        for x in range(x0, x1, 72):
+            pygame.draw.rect(screen, (150, 150, 150), (x, 609, min(62, x1 - x), 6))
+        text(12, 658, "A: PUT / REMOVE   HOLD A + D-PAD: MOVE")
+        text(12, 686, "HOLD X + L / R: LENGTH   HOLD B + UP / DOWN: PATTERN   SELECT + UP / DOWN: GRID")
+        text(12, 714, "L1 / R1: ONE MEASURE   Y: ZOOM   UP PAST TOP: SONG, LOOP, BOUNCE", GREY)
