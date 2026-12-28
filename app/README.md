@@ -18,6 +18,7 @@ Every line of `brick/README.md`'s controls table and its sections has to work he
 - [x] Song page (timeline, SONG, LOOP, BOUNCE), Start to play, MENU to quit, volume bar
 - [x] Sequencer (piano roll, playheads) and automation; the instrument boxes (opening one); L2 / R2 sections, L1 / R1 pages
 - [ ] ENDLESS, arpeggiator, pads, punch FX
-- [ ] Sounds (instrument list, sound pages, presets, envelope, LFO, sends and inserts, Sampler pages, MrSample, KEY / SCALE)
+- [x] Instrument list (choose, change, remove, show / hide) and the sound page (all settings)
+- [ ] Synth presets, envelope page, LFO, sends and inserts, pads, Sampler pages, MrSample, KEY / SCALE, record into the pattern (Select + X), locks while recording
 - [ ] Tape (including inputs, recording) and mixer
 - [ ] Project menu (projects, names, export, settings, Link, update, missing samples), lag log, radio

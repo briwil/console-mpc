@@ -64,17 +64,19 @@ class App:
         import listpage
         import pianopage
         import songpage
+        import soundview
         self.screen, self.sound = screen, snd
         self.song = songpage.SongPage(snd)
         self.list = listpage.ListPage(snd)
-        self.pages = {"seq": pianopage.Roll(snd), "auto": autopage.Auto(snd)}     # an instrument's pages, in L1 / R1 order
+        # an instrument's pages, in L1 / R1 order
+        self.pages = {"sound": soundview.Sounds(snd), "seq": pianopage.Roll(snd), "auto": autopage.Auto(snd)}
         self.section, self.inside = "song", None              # inside: the instrument's page that is up, else its list
         self.last = {}                                        # (slot, instrument) -> the page you were on with it
         self.l3 = self.r3 = None
         self.select = False
         self.asking_quit = False
         self.quit = False
-        self.held, self.again = (0, 0), 0.0
+        self.held, self.again, self.held_since = (0, 0), 0.0, 0.0
         self.back_tap = self.back_down = self.back_hold = 0.0
 
     def page(self):
@@ -110,7 +112,7 @@ class App:
         e.open_slot(i)
         if e.slot == i:
             self.sound.lane = 0
-            self.inside = self.last.get(self.key(), "seq")
+            self.inside = self.last.get(self.key(), "sound")
 
     def turn(self, way):
         """L1 / R1: round the instrument's pages."""
@@ -195,10 +197,15 @@ class App:
         elif not self.inside:
             self.list.move(x, y)
         else:
-            self.pages[self.inside].dpad(x, y, self.select, repeat)
+            page = self.pages[self.inside]
+            if self.inside == "sound":                    # held: a setting runs on faster and faster
+                page.dpad(x, y, self.select, repeat, min(8, 1 + int((time.time() - self.held_since) / 0.8)))
+            else:
+                page.dpad(x, y, self.select, repeat)
 
     def hat(self, x, y):
         self.held, self.again = (x, y), time.time() + 0.35
+        self.held_since = time.time()
         self.dpad(x, y)
 
     def frame(self):
@@ -210,6 +217,8 @@ class App:
             self.back()                                   # B held: back (the same as two presses)
         if self.section == "inst" and not self.inside:
             self.list.tick()
+        if self.section == "inst" and self.inside == "sound":
+            self.pages["sound"].tick()
         self.sound.song.tick()
         import bounce
         bounce.tick(self.sound)

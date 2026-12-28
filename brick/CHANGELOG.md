@@ -2,6 +2,8 @@
 
 - Console New: choose, change and remove instruments (hold A on one to change or remove it).
 
+- Console New: the sound page (every setting of the instrument) is in, for drums and synths.
+
 - Song page: the cursor never sits inside a box. A box is one stop at its start; right goes to its end.
 
 - Song page: now a timeline. A row per instrument, a box for each pattern, any length, starting anywhere; A puts / takes off and moves, X length, B pattern, L1 / R1 a measure, Y zoom, Select + up / down grid. Old song rows open as boxes.
