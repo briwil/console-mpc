@@ -66,7 +66,7 @@ class Keys:
 
     def release(self, name):
         if name in self.playing:
-            self.sound.e.note_off(self.playing.pop(name)[1])
+            self.sound.live.note_off(self.playing.pop(name)[1])
 
     def release_all(self):
         for name in list(self.playing):
@@ -97,8 +97,7 @@ class Keys:
             except OSError:
                 pass
         note = self.note_of(pad)
-        self.playing[name] = (pad, note)
-        e.note_on(note, 100)
+        self.playing[name] = (pad, self.sound.live.note_on(note, 100))
 
 
 # what the instruments call their (volume) envelope: A, D, S, R. Filter and pitch envelopes stay where they are.
@@ -238,12 +237,12 @@ class Sounds(Keys):
         if name == "a" and self.samples() is not None and (select or (has is not None and self.row < 0)):
             self.picker.open(self.voice)
         elif name == "b" and has is not None:
-            self.sound.e.audition(self.voice, 100)
+            self.sound.live.drum(self.voice)
         elif name in ("x", "y"):                        # X: the next row, Y: the row before
             self.jump(1 if name == "x" else -1)
         elif self.drums:
             if name == "a":
-                self.sound.e.audition(self.voice, 100)        # the picked drum, on any row
+                self.sound.live.drum(self.voice)              # the picked drum, on any row
         elif name in ("a", "b") and not select:
             self.play(name)
         return None
@@ -270,6 +269,7 @@ class Sounds(Keys):
 
     def turn(self, param, way):
         self.sound.e.change_drum(param, way)
+        self.sound.live.setting(param)
         self.looked = 0.0
 
     def undo(self, redo=False):

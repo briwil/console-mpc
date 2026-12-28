@@ -1,3 +1,5 @@
+- Console New: Select + X records what you play into the pattern (a red square, top right).
+
 - Console New: FROM SONG and FROM RADIO are in, with the song screen; freezes are noted in app/lag.txt.
 
 - Console New: the menu is in (R3): projects, presets, patterns, settings, export and update.

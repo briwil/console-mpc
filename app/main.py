@@ -253,6 +253,11 @@ class App:
             self.menu.select = False
             self.menu.show(self.section == "inst" and self.inside is not None)
             return
+        if down and b == X and self.select and self.section == "inst" and self.inside in ("sound", "presets", "env"):
+            picking = getattr(self.pages[self.inside], "picking", None)
+            if not (picking and picking()):                    # (in the sample list it deletes a file)
+                self.sound.live.toggle()
+                return
         if b == SELECT:
             self.select = down
         elif b == START:
@@ -369,6 +374,8 @@ class App:
             self.dpad(*self.held, repeat=True)
         if self.back_hold and time.time() - self.back_hold >= BACK_LONG:
             self.back()                                   # B held: back (the same as two presses)
+        if self.sound.live.on and not (self.section == "inst" and self.inside):
+            self.sound.live.off()                              # (it ends when you leave the instrument's pages)
         if self.section == "inst" and not self.inside:
             self.list.tick()
         if self.section == "inst" and self.inside and hasattr(self.pages[self.inside], "tick"):
@@ -384,7 +391,10 @@ class App:
             return ("quit",)
         if self.menu.open:
             return self.menu.state()
-        return self.deck.state() if self.deck.up() else self.page().state()
+        if self.deck.up():
+            return self.deck.state()
+        live = self.sound.live
+        return self.page().state() + ((("live", self.sound.playing),) if live.on else ())
 
     def keep_up(self):
         """The time signature follows the song; samples that have gone missing are asked about."""
@@ -412,6 +422,11 @@ class App:
             self.deck.draw(self.screen)
         else:
             self.page().draw(self.screen, what)
+            if self.sound.live.on:                             # a red square: hollow until it plays, then filled
+                import pygame
+                box = (996, 12, 22, 22)
+                self.screen.fill((0, 0, 0), (box[0] - 4, box[1] - 4, 30, 30))
+                pygame.draw.rect(self.screen, (230, 60, 50), box, 0 if self.sound.playing else 4)
 
 
 def main():

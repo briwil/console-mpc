@@ -17,9 +17,10 @@ Every line of `brick/README.md`'s controls table and its sections has to work he
 
 - [x] Song page (timeline, SONG, LOOP, BOUNCE), Start to play, MENU to quit, volume bar
 - [x] Sequencer (piano roll, playheads) and automation; the instrument boxes (opening one); L2 / R2 sections, L1 / R1 pages
-- [ ] ENDLESS, pads, punch FX
 - [x] Instrument list (choose, change, remove, show / hide) the sound page (all settings), synth presets, the envelope page, LFOs, insert effects, sends and the arpeggiator, the Sampler's picker and SAMPLE page
-- [ ] Pads, record into the pattern (Select + X), locks while recording
+- [x] Face buttons as keys, record into the pattern (Select + X), locks while recording
+
+Not carried over (the old Brick app had no button that reached them): punch FX, ENDLESS, the pad settings page.
 - [x] Mixer, reverb, delay, song inserts
 - [x] Tape (including inputs, recording)
 - [x] Project menu (projects, names, export, settings, Link, update, missing samples)

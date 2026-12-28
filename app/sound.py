@@ -363,6 +363,8 @@ class Sound:
         self.grid = 2                                 # 1/16 (the same choices as the tape's grid)
         self.lane = 0                   # the drum picked in the sequencer
         self._dirty, self._checked, self._was = None, 0.0, False
+        import record
+        self.live = record.Live(self)                 # recording what you play into the pattern
 
     @property
     def playing(self):
@@ -380,6 +382,7 @@ class Sound:
             self.e.playing = False
             self.e.recording = False
         self.e.rec_ready = False
+        self.live.off()
         self.e.save()
 
     def clear_effects(self):
