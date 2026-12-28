@@ -7,6 +7,7 @@ import time
 import pygame
 
 import draw
+import samplepage
 import sequence
 from draw import _font, _words, cw
 from sequence import synth_shown
@@ -132,6 +133,8 @@ class Sounds(Keys):
     PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 146, 72, 318, 704, 26     # (below the green bands, and left of their upright part)
     HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "X: NEXT ROW   Y: ROW BEFORE   L1 / R1: PAGES")
 
+    picker = None                        # (the sample picker: given by main.py)
+
     def __init__(self, sound):
         self.sound, self.s, self.text, self.rows = sound, None, None, []
         self.row = self.col = self.scroll = 0
@@ -198,18 +201,44 @@ class Sounds(Keys):
         return bool(self.rows)
 
     # ---- the buttons
+    def picking(self):
+        return self.picker is not None and self.picker.active
+
+    def samples(self):
+        return samplepage.takes_samples(self.sound.e)
+
+    def filled(self):
+        """The Sampler: which drums have a sample (else None)."""
+        d = samplepage.sampler(self.sound.e)
+        if d is None:
+            return None
+        import sampler
+        return tuple(bool(d.get_param(sampler.sample_param(v))) for v in range(sampler.LANES))
+
     def let_go(self):
+        if self.picker is not None:
+            self.picker.close()
         self.release_all()
         self.preview = [0.0, 0.0]
         self.fresh = True
 
     def button(self, name, down, select):
+        if self.picking():
+            self.picker.button(name, down, select)
+            self.looked = 0.0
+            return None
         if not down:
             self.release(name)
             return None
         if not self.refresh():
             return None
-        if name in ("x", "y"):                        # X: the next row, Y: the row before
+        has = self.filled()
+        # A sample: Select + A from anywhere; on the Sampler also A on its drum boxes. B hears the picked drum there.
+        if name == "a" and self.samples() is not None and (select or (has is not None and self.row < 0)):
+            self.picker.open(self.voice)
+        elif name == "b" and has is not None:
+            self.sound.e.audition(self.voice, 100)
+        elif name in ("x", "y"):                        # X: the next row, Y: the row before
             self.jump(1 if name == "x" else -1)
         elif self.drums:
             if name == "a":
@@ -219,6 +248,9 @@ class Sounds(Keys):
         return None
 
     def dpad(self, x, y, select=False, repeat=False, times=1):
+        if self.picking():
+            self.picker.dpad(x, y, select, repeat)
+            return
         if not self.refresh():
             return
         if self.playing:                              # a face button held: left / right the next note, up / down 4
@@ -253,9 +285,11 @@ class Sounds(Keys):
             sequence.command(self.sound, {"op": "preview"})
 
     def state(self):
+        if self.picking():
+            return self.picker.state()
         if not self.refresh():
             return ("sound", None)
-        return ("sound", self.text, self.row, self.col, self.voice)
+        return ("sound", self.text, self.row, self.col, self.voice, self.filled())
 
     def top(self):
         return self.TOP
@@ -311,6 +345,9 @@ class Sounds(Keys):
                 self.col = min(self.col, self.rows[self.row]["n"] - 1)
 
     def draw(self, screen, _what=None):
+        if self.picking():
+            self.picker.draw(screen)
+            return
         screen.blit(bands(), (0, 0))
         draw.top_bar(screen, "INSTR")
         self.under(screen)
@@ -352,14 +389,17 @@ class Sounds(Keys):
         cap = (_font(px).cap_h if _font(px) else 7) * 3.2
         cw(screen, self.X0, int((29 + 150) // 2 - cap / 2), title, (255, 255, 255), px, 3.2, tr)
         if self.drums:                                                         # the drums along the top: the picked one filled
+            has = self.filled()                                                # (the Sampler: a bright outline = a sample in it)
             for i in range(self.drums):
                 box = pygame.Rect(self.X0 + i * 60, 156, 54, 40)
                 here = i == self.voice
                 pygame.draw.rect(screen, MENU_WHITE if here else (0, 0, 0), box, border_radius=6)
-                pygame.draw.rect(screen, (120, 120, 120), box, 2, border_radius=6)
+                full = has is not None and has[i]
+                pygame.draw.rect(screen, (168, 198, 144) if full else (120, 120, 120), box, 4 if full else 2, border_radius=6)
                 label = str(i + 1)
                 lw = cw(screen, 0, 0, label, 0, 8, 2.4, draw=False)
-                cw(screen, box.centerx - lw // 2, box.centery - 9, label, (0, 0, 0) if here else (150, 150, 150), 8, 2.4)
+                cw(screen, box.centerx - lw // 2, box.centery - 9, label,
+                   (0, 0, 0) if here else (168, 198, 144) if full else (150, 150, 150), 8, 2.4)
                 if here and self.row < 0:
                     pygame.draw.rect(screen, (255, 255, 255), box.inflate(10, 10), 4, border_radius=9)
         for k, line in enumerate(self.HINTS):

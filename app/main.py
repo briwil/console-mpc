@@ -66,17 +66,21 @@ class App:
         import listpage
         import pianopage
         import presetview
+        import samplepage
         import songpage
         import soundview
         self.screen, self.sound = screen, snd
         self.song = songpage.SongPage(snd)
         self.list = listpage.ListPage(snd)
+        picker = samplepage.Picker(snd)
         # an instrument's pages, in L1 / R1 order
-        self.pages = {"presets": presetview.Presets(snd), "sound": soundview.Sounds(snd), "env": envview.Envelope(snd),
+        self.pages = {"presets": presetview.Presets(snd), "sound": soundview.Sounds(snd),
+                      "sample": samplepage.SamplePage(snd, picker), "env": envview.Envelope(snd),
                       "seq": pianopage.Roll(snd), "auto": autopage.Auto(snd),
                       "lfo1": gridpage.Lfo(snd, 0), "lfo2": gridpage.Lfo(snd, 1),
                       "insert1": gridpage.Insert(snd, 0), "insert2": gridpage.Insert(snd, 1), "sends": gridpage.Sends(snd),
                       "arp": gridpage.Arp(snd, False), "arp2": gridpage.Arp(snd, True)}
+        self.pages["sound"].picker = picker
         self.section, self.inside = "song", None              # inside: the instrument's page that is up, else its list
         self.last = {}                                        # (slot, instrument) -> the page you were on with it
         self.l3 = self.r3 = None

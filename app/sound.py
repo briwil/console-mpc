@@ -157,6 +157,8 @@ def _engine_fixes(audio):
         import sampler
         import samplecache
         samplecache.install(sampler, os.path.join(APP_HOME, "samples-cache.json"))
+        import popups
+        popups.install_trash()                        # (files moved to _deleted are left out of the lists)
 
     def trims():                                      # the SAMPLE page's in / out points and each drum's ATTACK
         import sampler
