@@ -33,7 +33,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Tape: Select + L1 / R1 | set the in / out point at the head |
 | Tape: Select + L2 | clear the in and out points |
 | Tape: Select + up / down | finer / coarser grid (1/4 to 1/32) |
-| Tape: Select + X / B / Start | loop on/off / undo / record |
+| Tape: Select + X / Start | loop on/off / record |
 | L3 on the tape | arm / disarm the picked track (none armed: the picked one records) |
 | R3 (or Y away from the tape, sound pages and sequencer, Select + Y on the tape) | project menu |
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
@@ -48,7 +48,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Automation: A on - / + | that row shorter / longer (with Select: every row) |
 | Automation: Select + X, twice | remove the row |
 | Envelope page (just before the sequencer) | left / right picks attack, decay, sustain or release; up / down changes it (Select + left / right: the next drum) |
-| Sequencer and automation: Select + B | undo |
+| Sequencer, automation and tape: Select + L3 / Select + R3 | undo / redo |
 | Sampler sound page: A | pick a sample (A opens / takes, B goes back). `.wav` files go in `/userdata/music` or `/userdata/console-samples` |
 | Typing a name | A types, B deletes, X space, L1 / R1 move, Start OK |
 | Synth presets page: left / right | previous / next preset (with Select: the bank) |

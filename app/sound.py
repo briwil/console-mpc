@@ -219,6 +219,10 @@ def _engine_fixes(audio):
         import tapemem
         tapemem.install(audio, core)
 
+    def saving():
+        import safesave
+        safesave.install(audio)
+
     def songs():
         import memtrim
         import freshempty
@@ -246,7 +250,7 @@ def _engine_fixes(audio):
         import catchlink
         catchlink.install(audio)
 
-    for what, do in (("tape memory", memory), ("sample list", samples), ("sample trims", trims), ("endless", endless), ("insert effects", inserts),
+    for what, do in (("tape memory", memory), ("saving", saving), ("sample list", samples), ("sample trims", trims), ("endless", endless), ("insert effects", inserts),
                      ("SIMIAN names", numbers), ("new songs", songs), ("redo", redo_),
                      ("record timing", timing), ("CATCH", takes)):
         _fix(what, do)

@@ -92,11 +92,11 @@ if [ -d /userdata/roms/ports ]; then
 fi
 # (the new Console, made only for the Brick: beside the old one, its own songs in app/data)
 mkdir -p $B/app
-for f in main.py sound.py song.py songpage.py bounce.py draw.py volume.py sequence.py pianopage.py autopage.py listpage.py soundview.py envview.py presetview.py gridpage.py samplebrowse.py samplepage.py mixpage.py canvas.py tapedraw.py tapeview.py redo.py relink.py tapemem.py projects.py menuview.py songview.py lag.py record.py run.sh; do
+for f in main.py sound.py song.py songpage.py bounce.py draw.py volume.py sequence.py pianopage.py autopage.py listpage.py soundview.py envview.py presetview.py gridpage.py samplebrowse.py samplepage.py mixpage.py canvas.py tapedraw.py tapeview.py redo.py relink.py tapemem.py safesave.py projects.py menuview.py songview.py lag.py record.py run.sh; do
   echo "getting app/$f"
   curl -fsSL --connect-timeout 10 --retry 2 --max-time 40 https://raw.githubusercontent.com/briwil/console-mpc/${1:-main}/app/$f -o $T/app-$f
 done
-for f in main.py sound.py song.py songpage.py bounce.py draw.py volume.py sequence.py pianopage.py autopage.py listpage.py soundview.py envview.py presetview.py gridpage.py samplebrowse.py samplepage.py mixpage.py canvas.py tapedraw.py tapeview.py redo.py relink.py tapemem.py projects.py menuview.py songview.py lag.py record.py run.sh; do cp $T/app-$f $B/app/$f; done
+for f in main.py sound.py song.py songpage.py bounce.py draw.py volume.py sequence.py pianopage.py autopage.py listpage.py soundview.py envview.py presetview.py gridpage.py samplebrowse.py samplepage.py mixpage.py canvas.py tapedraw.py tapeview.py redo.py relink.py tapemem.py safesave.py projects.py menuview.py songview.py lag.py record.py run.sh; do cp $T/app-$f $B/app/$f; done
 cp $T/Silkscreen-Regular.ttf $B/app/Silkscreen-Regular.ttf 2>/dev/null || true
 if [ -d /userdata/roms/ports ]; then
   printf '#!/bin/sh\nBRICK_FROM_MENU=1 sh %s/app/run.sh\n' $B > "/userdata/roms/ports/Console New.sh"
