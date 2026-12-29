@@ -507,7 +507,7 @@ def flacs():
 
 
 def install(T):
-    install_cls(type(T.sbrowse))
+    install_cls(type(vars(T.sbrowse).get("browser", T.sbrowse)))
 
 
 def _station_row(st):
