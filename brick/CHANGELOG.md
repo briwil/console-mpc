@@ -1,3 +1,5 @@
+- Console New: fixed crashes (taking an instrument out while it plays, quitting, a new song while recording), redo in the sequencer, pitch on drums, preset names, recording keeps your timing. The sequencer does much less work while playing.
+
 - Console New: Select + X records what you play into the pattern (a red square, top right).
 
 - Console New: FROM SONG and FROM RADIO are in, with the song screen; freezes are noted in app/lag.txt.

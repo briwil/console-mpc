@@ -187,9 +187,6 @@ def _engine_fixes(audio):
     _fix("the mixer hears all", lambda: _mixer_hears_all(audio.Engine))
     _fix("notes kept on a swap", lambda: _keep_notes(audio.Engine))
     def samples():
-        import sampler
-        import samplecache
-        samplecache.install(sampler, os.path.join(APP_HOME, "samples-cache.json"))
         import popups
         popups.install_trash()                        # (files moved to _deleted are left out of the lists)
 
@@ -228,10 +225,52 @@ def _engine_fixes(audio):
     def redo_():
         import redo
         redo.install(audio.Engine)
+        import notes
+        import sequencer
+        redo.install_seq(sequencer.Sequencer, sequencer.UNDO_STEPS)
+        redo.install_seq(notes.NoteSequencer, notes.UNDO_STEPS)
+
+    def timing():                                     # recording into a pattern keeps your timing (each step's NUDGE)
+        import freerec
+        import notes
+        import sequencer
+        freerec.load()
+        freerec.install(sequencer.Sequencer, notes.NoteSequencer, sequencer)
+
+    def takes():                                      # CATCH keeps its takes in the project's folder
+        import catchlink
+        catchlink.install(audio)
 
     for what, do in (("sample list", samples), ("sample trims", trims), ("endless", endless), ("insert effects", inserts),
-                     ("SIMIAN names", numbers), ("new songs", songs), ("redo", redo_)):
+                     ("SIMIAN names", numbers), ("new songs", songs), ("redo", redo_),
+                     ("record timing", timing), ("CATCH", takes)):
         _fix(what, do)
+
+
+class DrumPitch:
+    """A drum moved by semitones (a playhead's PITCH, a step's random or ramped pitch): its own pitch setting, locked."""
+    WORDS = ("TUNE", "PITCH", "COARSE", "FREQ", "NOTE")
+    CLICKS = 2                                        # of a drum's pitch setting for a semitone
+
+    def __init__(self, e):
+        self.e, self.found = e, {}
+
+    def param(self, d, machine, voice):
+        if (machine, voice) not in self.found:
+            self.found[(machine, voice)] = next((p for _name, params in d.pages(voice) for p in params if p is not None
+                                                 and any(w in d.label(p).upper() for w in self.WORDS)), None)
+        return self.found[(machine, voice)]
+
+    def locks(self, lane, locks, semitones, seq=None):
+        e = self.e
+        machine = next((m for m, q in list(e.seqs.items()) if q is seq), None)
+        d = e.drums.get(machine) if machine and e.drums else None
+        if d is None or not semitones:
+            return locks
+        p = self.param(d, machine, d.lane_voice[min(len(d.lane_voice) - 1, lane)])
+        if p is None:
+            return locks
+        return {**locks, p: d.stepped(p, locks.get(p, d.get_param(p)), semitones * self.CLICKS)}
 
 
 def extras(app):
@@ -352,6 +391,8 @@ class Sound:
         self.e = e = audio.Engine()
         self.inserts = None
         _fix("insert effects", lambda: setattr(self, "inserts", Inserts(e)))
+        import sequencer
+        sequencer.PITCH = DrumPitch(e).locks
         e.select_arms = True                         # (none armed: the picked track records)
         e.inst_view = True                            # every instrument plays; the tape has its own page
         e.start()

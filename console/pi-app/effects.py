@@ -7,6 +7,7 @@ effects are simply off and AVAILABLE is False.
 import ctypes
 import os
 import subprocess
+import time
 
 import numpy as np
 
@@ -86,10 +87,18 @@ class _Effect:
             self._process(self.h, base, base + step, base + 2 * step, base + 3 * step, n)
         return buf[2:].T                              # (frames, 2) view: no copy
 
+    _old = []                                         # [(when, free, handle)] effects no longer wanted
+
     def __del__(self):
+        """Not freed at once: the sound core may be in the middle of using it (taking an instrument out crashed). The ones
+        put aside more than two seconds ago are freed now."""
         try:
             if self.h:
-                self._free(self.h)
+                now, old = time.monotonic(), _Effect._old
+                while old and now - old[0][0] > 2.0:
+                    _when, free, handle = old.pop(0)
+                    free(handle)
+                old.append((now, self._free, self.h))
                 self.h = None
         except Exception:
             pass

@@ -73,3 +73,51 @@ def install(Engine):
         return ok
 
     Engine.undo, Engine.redo = undo, redo
+
+
+def install_seq(cls, steps):
+    """Undo and redo for the sequencers (drums and synths). The copies are packed and unpacked, which is several times
+    quicker than copying Python's way: that made playback stutter on the Brick."""
+    import pickle
+
+    def same(pattern):
+        return pickle.loads(pickle.dumps(pattern, -1))
+
+    own_undo = cls.undo
+
+    def where(self, n):
+        if isinstance(n, tuple) and n and n[0] == "punch":
+            import punch
+            return punch.state(self).patterns, n[1]
+        return self.patterns, n
+
+    def snapshot(self):
+        with self.lock:
+            self.undo_stack.append((self.current, same(self.pattern)))
+            del self.undo_stack[:-steps]
+            self._redo = []                                    # (a new edit ends the redo)
+
+    def undo(self):
+        with self.lock:
+            now = None
+            if self.undo_stack:
+                n = self.undo_stack[-1][0]
+                patterns, i = where(self, n)
+                now = (n, same(patterns[i]))
+            done = own_undo(self)
+            if done is not None and now is not None:
+                self._redo = (getattr(self, "_redo", None) or [])[-19:] + [now]
+            return done
+
+    def redo(self):
+        """Puts back what the last undo took away. Returns the pattern's number, or None."""
+        with self.lock:
+            if not getattr(self, "_redo", None):
+                return None
+            n, pattern = self._redo.pop()
+            patterns, i = where(self, n)
+            self.undo_stack.append((n, same(patterns[i])))     # (so undo takes it away again)
+            patterns[i] = pattern
+            return self.current if isinstance(n, tuple) else n
+
+    cls.snapshot, cls.undo, cls.redo = snapshot, undo, redo

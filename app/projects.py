@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import shutil
+import time
 
 import sound
 
@@ -64,8 +65,16 @@ class Projects:
             n += 1
         return "Song %d" % n
 
+    def settle(self):
+        """Stops, and waits for a recording that is still being taken in: it belongs to the song that is closing."""
+        self.sound.stop()
+        until = time.monotonic() + 1.0
+        while getattr(self.e, "_undo_src", None) and time.monotonic() < until:
+            time.sleep(0.01)
+
     def new(self):
         """An empty, unnamed song."""
+        self.settle()
         self.e.new_song(None)
         for path in (_songmode("song"),):
             if os.path.exists(path):
@@ -74,6 +83,7 @@ class Projects:
         self.sound.song.load()
 
     def open(self, name):
+        self.settle()
         if name not in hidden():
             sound.bring_project(name)
         self.e.open_song(name)

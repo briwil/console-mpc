@@ -164,7 +164,7 @@ class Sounds(Keys):
         if d is None:
             self.s, self.rows = None, []
             return False
-        if now or self.s is None or time.monotonic() - self.looked > 0.05:
+        if now or self.s is None or time.monotonic() - self.looked > 0.05 or (e.slot, e.slots[e.slot]) != self.key:
             self.looked = time.monotonic()
             pages = d.pages(voice)
             key = (id(d), tuple((str(n), tuple(p)) for n, p in pages))
@@ -234,7 +234,7 @@ class Sounds(Keys):
             return None
         has = self.filled()
         # A sample: Select + A from anywhere; on the Sampler also A on its drum boxes. B hears the picked drum there.
-        if name == "a" and self.samples() is not None and (select or (has is not None and self.row < 0)):
+        if name == "a" and self.picker is not None and self.samples() is not None and (select or (has is not None and self.row < 0)):
             self.picker.open(self.voice)
         elif name == "b" and has is not None:
             self.sound.live.drum(self.voice)

@@ -1,6 +1,7 @@
 """Console, made for the TrimUI Brick: one program that makes the sound, reads the buttons and draws the screen.
 (run.sh starts it.) MENU asks to quit."""
 import faulthandler
+import os
 import signal
 import subprocess
 import sys
@@ -456,7 +457,7 @@ def main():
         app.l3, app.r3 = stick_button(pads[0].get_name(), "l3"), stick_button(pads[0].get_name(), "r3")
     volume.install()
     volume.start()
-    stick, shown, redraw = [0, 0], None, 0.0
+    stick, shown, redraw, drawn = [0, 0], None, 0.0, 0.0
     import lag
     lag.start()
     try:
@@ -481,8 +482,9 @@ def main():
                     print(traceback.format_exc(), flush=True)
             try:
                 what = app.frame()
-                if what != shown or time.time() > redraw:
-                    shown, redraw = what, time.time() + 0.5
+                now = time.time()
+                if (what != shown and now - drawn >= 0.015) or now > redraw:      # (60 times a second at most: the screen's own rate)
+                    shown, redraw, drawn = what, now + 0.5, now
                     app.draw(what)
                     pygame.display.flip()
             except Exception:                         # noqa: BLE001
@@ -495,6 +497,11 @@ def main():
         if app.deck.up():                                     # (the drum gets its own sample back before the save)
             app.deck.DECK.leave()
         snd.close()
+    # Everything is saved. Python's own tidying up would free what the sound thread is still playing (it never stops on the
+    # Brick), which crashed on the way out: so out at once.
+    pygame.quit()                                             # (the screen is given back)
+    sys.stdout.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":

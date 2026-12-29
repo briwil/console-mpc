@@ -14,13 +14,27 @@ from soundview import Keys, bands, words
 NAME_WAIT = 0.25                        # the synth needs a moment after a preset before its name is read
 
 
+def kept_names():
+    """The synths' own preset names (read from a synth only once you land on a preset, so they were read beforehand)."""
+    names, home = {}, os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
+    for path in (os.path.join(home, "mpc", "preset-names.json"), os.path.join(home, "data", "preset-names.json")):
+        try:
+            with open(path) as fh:
+                for key, name in json.load(fh).items():
+                    machine, bank, n = key.split("|")
+                    names[(machine, int(bank), int(n))] = name
+        except (OSError, ValueError, AttributeError):
+            pass
+    return names
+
+
 class Presets(Keys):
     X0 = 60
 
     def __init__(self, sound):
         self.sound = sound
         self.pos, self.landed, self.seen = 0, 0.0, None
-        self.names = {}                  # (machine, bank, n) -> name, as they're read
+        self.names = kept_names()        # (machine, bank, n) -> name: those that come with Console, then as they're read
         self.mine, self.ours = [], []
         self.looked = 0.0
         self.s = None
@@ -88,6 +102,11 @@ class Presets(Keys):
             found = d.preset_name()
             if found:
                 self.names[key] = found
+        info = d.preset_info or {}
+        if key not in self.names and info.get("menu"):               # (a synth whose presets are a menu: every name is known)
+            options = d.params[d.preset_param()]["options"]
+            if n < len(options):
+                self.names[key] = str(options[n]).title()
         return ("%d %s" % (n + 1, self.names[key])).upper() if key in self.names else "PRESET %d" % (n + 1), False
 
     def bank_label(self):

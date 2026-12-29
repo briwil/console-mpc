@@ -18,6 +18,7 @@ class Envelope(Sounds):
     TOP, BOTTOM = 596, 704
     HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "SELECT + LEFT / RIGHT: NEXT DRUM   L1 / R1: PAGES")
     fr = {}
+    of = None
 
     def available(self):
         d, voice = self.machine()
@@ -30,7 +31,9 @@ class Envelope(Sounds):
         if not rows:
             self.s, self.text, self.rows = None, None, []
             return False
-        if now or self.s is None or time.monotonic() - self.looked > 0.05:
+        of = (e.slot, id(d), voice)                                       # (another instrument or drum: its own settings at once)
+        if now or self.s is None or time.monotonic() - self.looked > 0.05 or of != self.of:
+            self.of = of
             self.looked = time.monotonic()
             items, fr = [], {}
             for letter, name, p in rows:                                  # (the same words on every instrument)

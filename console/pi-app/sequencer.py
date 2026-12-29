@@ -520,11 +520,20 @@ class Sequencer:
             i = nxt
         return path or [(0, True)]
 
+    @staticmethod
+    def _winds(ln):
+        """Whether a lane has steps that repeat, hold or jump (most have none: this is asked hundreds of times a second)."""
+        for s in ln.steps[:ln.length]:
+            c = s.comp
+            if c and ("pulse" in c or "hold" in c or "jump" in c):
+                return True
+        return False
+
     def _slot(self, li, ln, k):
         """Slot k (counting from PLAY) of a lane: (step, plays, time round the lane)."""
         L = ln.length
         trip = getattr(self, "trip", False)
-        if not any(ln.steps[i].comp.keys() & {"pulse", "hold", "jump"} for i in range(L)):
+        if not self._winds(ln):
             self._cyc.pop(li, None)
             n = live_len(L, trip) or 1
             return phys(k % n, trip), True, k // n
@@ -646,10 +655,17 @@ class Sequencer:
             step_frames = fpb / self.spb(ln)
             first = math.floor((a - self.anchor) / step_frames)
             last = math.floor((b - self.anchor) / step_frames)
+            winds = self._winds(ln)
+            if not winds:
+                self._cyc.pop(li, None)
+                round_ = live_len(ln.length, self.trip) or 1
             for k in range(first - 1, last + 2):        # (a nudged step can land in a neighbour's time)
                 if k < 0:
                     continue
-                i, plays, cycle = self._slot(li, ln, k)
+                if winds:
+                    i, plays, cycle = self._slot(li, ln, k)
+                else:
+                    i, plays, cycle = phys(k % round_, self.trip), True, k // round_
                 s = ln.steps[i]
                 if not s.on or not plays:
                     continue
@@ -658,9 +674,11 @@ class Sequencer:
                         self._skip.discard((li, k))
                     continue
                 t0 = self.anchor + k * step_frames
-                crng = random.Random(hash((self.seed, li, k, "c")))
+                crng = random.Random(hash((self.seed, li, k, "c"))) if s.comp else None
                 if "nudge" in s.comp and cpass(s.comp, "nudge", cycle, crng):
                     t0 += float(COMPONENTS["nudge"][s.comp["nudge"]].rstrip("%")) / 100 * step_frames
+                if t0 >= b or t0 + step_frames <= a:
+                    continue                                  # (none of it falls in this stretch)
                 rng = random.Random(hash((self.seed, li, k)))
                 hits = s.ratchet if s.ratchet else rng.randint(1, MAX_RATCHET)
                 if hits > 1 and not cpass(s.comp, "ratchet", cycle, crng):
