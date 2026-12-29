@@ -118,7 +118,7 @@ def _put(e, where, number):
 def restore(e, raw, side):
     """After opening: every number that meant a file in side now means that file here. raw: {where: the number the
     project was saved with} (read before Console trimmed them to the list it has here). Returns what's missing."""
-    if not e.drums or not raw:
+    if not e.drums or not (raw or side.get("missing")):    # (every sample missing: no numbers, but the names are still wanted)
         return {}
     if e.drums.get("sampler") is None:
         return {}
