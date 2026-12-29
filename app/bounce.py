@@ -11,6 +11,7 @@ import time
 import traceback
 
 import song as timeline
+import tapemem
 
 LONGEST = 600                  # seconds
 TAIL = 12.0                    # the longest wait for reverb and delay to die away after the song's end
@@ -215,7 +216,6 @@ def _stems(e, job, end):
 def _to_tape(e, job, end):
     """Each instrument onto an empty track, from the start of the tape, made stereo. One UNDO takes them all off."""
     import audio
-    import numpy as np
     with e.lock:
         if e.recording:
             return
@@ -225,7 +225,7 @@ def _to_tape(e, job, end):
             r = t + audio.RIGHT
             if t not in e.stereo:
                 entries.append(("stereo", t, False, e.tracks[r], [list(x) for x in e.regions[r]], e.inputs[t]))
-                e.tracks[r] = np.zeros(e.frames, np.float32)
+                e.tracks[r] = tapemem.track(e.frames)
                 e.regions[r] = []
                 e.stereo.add(t)
                 if not isinstance(e.inputs[t], (list, tuple)):

@@ -214,6 +214,11 @@ def _engine_fixes(audio):
                                            "Hi Tom", "Lo Tom 2", "HH Open", "Mid Tom", "Hi Tom 2", "Cymbal",
                                            "Cymbal 2", "Mid Tom2"]
 
+    def memory():
+        import core
+        import tapemem
+        tapemem.install(audio, core)
+
     def songs():
         import memtrim
         import freshempty
@@ -241,7 +246,7 @@ def _engine_fixes(audio):
         import catchlink
         catchlink.install(audio)
 
-    for what, do in (("sample list", samples), ("sample trims", trims), ("endless", endless), ("insert effects", inserts),
+    for what, do in (("tape memory", memory), ("sample list", samples), ("sample trims", trims), ("endless", endless), ("insert effects", inserts),
                      ("SIMIAN names", numbers), ("new songs", songs), ("redo", redo_),
                      ("record timing", timing), ("CATCH", takes)):
         _fix(what, do)

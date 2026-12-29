@@ -1,3 +1,5 @@
+- Console New: the tape no longer holds about 400 MB of memory for empty tracks (running out of memory made the Brick stutter).
+
 - Console New: fixed crashes (taking an instrument out while it plays, quitting, a new song while recording), redo in the sequencer, pitch on drums, preset names, recording keeps your timing. The sequencer does much less work while playing.
 
 - Console New: Select + X records what you play into the pattern (a red square, top right).
