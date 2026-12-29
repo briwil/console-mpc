@@ -1,3 +1,5 @@
+- Console New: recording on the tape with nothing armed records the picked track's instrument (it recorded silence); a bounce goes on when you leave the song page.
+
 - Console New: saving is about 70 times quicker and can no longer lose a song if the battery dies half way.
 
 - Console New: the tape no longer holds about 400 MB of memory for empty tracks (running out of memory made the Brick stutter).

@@ -171,12 +171,23 @@ def _keep_notes(cls):
 
 
 def _mixer_hears_all(cls):
-    """On the MIX pages every instrument that isn't muted is heard: arming tracks is the tape page's business."""
-    own = cls.sounding_slots
+    """On the MIX pages every instrument that isn't muted is heard: arming tracks is the tape page's business. While
+    recording on the tape, the instruments being recorded are."""
+    import bounce
+    own, slot_ch = cls.sounding_slots, sys.modules[cls.__module__].SLOT_CH
 
     def sounding_slots(e):
-        if getattr(e, "mixing", False):
+        if getattr(e, "mixing", False) or bounce.busy():       # (a bounce goes on whichever page you go to)
             return [i for i in e.loaded_slots() if i not in e.slot_mutes]
+        if e.recording and e.select_arms and not e.arm_extra and not e.inst_view:
+            # nothing armed: the picked track records, so its instrument plays (it recorded silence)
+            loaded, used = [i for i in e.loaded_slots() if i not in e.slot_mutes], set()
+            for t in e.record_tracks():
+                source = e.source(t)
+                if not isinstance(source, (int, tuple)):
+                    return loaded                              # the mix: every instrument
+                used |= {c // slot_ch for c in ([source] if isinstance(source, int) else source)}
+            return [i for i in loaded if i in used]
         return own(e)
 
     cls.sounding_slots = sounding_slots
