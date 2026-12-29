@@ -448,7 +448,14 @@ def main():
     stopping = []
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stopping.append(1))
-    snd = sound.Sound()
+    try:
+        snd = sound.Sound()
+    except Exception as ex:                                   # (say so, instead of dropping back to the games)
+        print(traceback.format_exc(), flush=True)
+        draw.message(screen, [("CONSOLE COULDN'T START", WHITE, 5), (str(ex).upper()[:50], WHITE, 2)])
+        pygame.display.flip()
+        pygame.time.wait(8000)
+        os._exit(1)
     import song
     snd.song = song.Song(snd)
     app = App(screen, snd)
