@@ -109,7 +109,7 @@ class ListPage:
         self.items = ([(None, "DRUMS")] + drums_ if drums_ else []) + ([(None, "SYNTH")] + synths if synths else [])
         self.items.append((EDIT, "EDIT"))
         ids = [m for m, _t in self.items]
-        self.pick = ids.index(mine) if mine in ids else next((i for i, m in enumerate(ids) if m), 0)
+        self.pick = ids.index(mine) if mine and mine in ids else next((i for i, m in enumerate(ids) if m), 0)
         self.mode = "pick"
 
     def start_edit(self):
