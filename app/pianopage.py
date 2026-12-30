@@ -489,6 +489,8 @@ class Roll:
         if not h:
             return
         rows = self.s["rows"]
+        if h["to_row"] >= len(rows):                          # (another instrument came up while it was held)
+            return
         row = rows[h["to_row"]]
         if (row["id"], h["to"]) != (h["id"], h["start"]):     # dropped somewhere else
             self.do({"op": "move", "kind": self.s["kind"], "id": row["id"], "step": h["to"], "from_id": h["id"],
