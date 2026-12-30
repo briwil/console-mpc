@@ -540,6 +540,16 @@ class App:
             self.page().draw(self.screen, what)
 
 
+def put_up(screen, lines, frames=3):
+    """A message that stays: the Brick's screen has a few frames in turn, and one left with an older picture came back up
+    while Console was closing (the quit question, after A)."""
+    import draw
+    import pygame
+    for _ in range(frames):
+        draw.message(screen, lines)
+        pygame.display.flip()
+
+
 def main():
     import pygame
     import volume
@@ -597,6 +607,8 @@ def main():
                             app.hat(*stick)
                 except Exception:                     # noqa: BLE001 (a fault in one press never takes the sound down)
                     print(traceback.format_exc(), flush=True)
+            if app.quit:
+                break
             try:
                 what = app.frame()
                 now = time.time()
@@ -609,8 +621,7 @@ def main():
                 time.sleep(0.5)
             pygame.time.wait(8 if snd.playing else 20)
     finally:
-        draw.message(screen, [("CONSOLE IS CLOSING", WHITE, 5)])
-        pygame.display.flip()
+        put_up(screen, [("CONSOLE IS CLOSING", WHITE, 5)])
         if app.deck.up():                                     # (the drum gets its own sample back before the save)
             app.deck.DECK.leave()
         app.pads.close()                                      # (the Launchpad goes back to how it was)
