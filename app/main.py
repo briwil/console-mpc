@@ -96,6 +96,13 @@ class App:
         self.mix = [mixpage.Mixer(snd), mixpage.Effect(snd, "reverb"), mixpage.Effect(snd, "delay"),
                     mixpage.SongEffect(snd, 0), mixpage.SongEffect(snd, 1)]
         self.mixing = 0
+        import click
+        import mapview
+        import pads
+        import usbin
+        self.click = click.Click(snd)                        # the metronome and the count-in
+        self.map = mapview.Map()                             # the map between the sections
+        self.usb = usbin.UsbInput()                          # sound from a USB interface
         self.link = None                                     # Ableton Link, when it is installed
         self.tape, self.tapes = tapeview.pages(snd)          # the TAPE section's pages, in L1 / R1 order
         self.taping = 0
@@ -108,6 +115,11 @@ class App:
         self.held, self.again, self.held_since = (0, 0), 0.0, 0.0
         self.back_tap = self.back_down = self.back_hold = 0.0
         self.menu = menuview.Menu(self)
+        self.pads = pads.Pads(self)                          # a Launchpad or keyboard
+        self.pages["seq"].controller = lambda: self.pads.connected
+        self.tape.outside = lambda: self.usb.on
+        self.tape.click = self.click
+        self.click.sequencer = lambda: self.section == "inst" and self.inside in ("seq", "auto")
 
     def page(self):
         """The page that is up."""
@@ -139,8 +151,10 @@ class App:
     def go(self, way):
         """L2 / R2: the next section (the instrument section starts at its list)."""
         self.leave()
+        self.map.leave(self.screen, self)
         self.section = SECTIONS[(SECTIONS.index(self.section) + way) % len(SECTIONS)]
         self.inside, self.mixing, self.taping, self.back_tap = None, 0, 0, 0.0
+        self.map.arrive(self)
         self.hears()
         if self.section == "inst" and self.sound.e.slot is not None:
             self.list.row = self.sound.e.slot
@@ -166,7 +180,18 @@ class App:
             return not self.inside or self.inside in ("lfo1", "lfo2", "insert1", "insert2", "sends", "arp", "arp2")
         return False
 
+    def on_endless(self):
+        """The ENDLESS line is on the screen."""
+        return self.section == "inst" and self.inside == "seq" and not self.menu.open and self.pages["seq"].endless()
+
     def play_stop(self):
+        if self.click.cancel():                               # (a count-in: never mind)
+            return
+        if self.sound.live.on and not self.sound.playing and self.click.count_in(self._play_stop):
+            return                                            # recording into the pattern, with a count-in first
+        self._play_stop()
+
+    def _play_stop(self):
         linked = self.link and self.sound.e.sync_mode == "link"
         if self.sound.playing:
             if linked:
@@ -176,6 +201,7 @@ class App:
             self.link.request_play(True)                      # everyone starts, on the next bar
         else:
             self.sound.play()
+            self.click.follow()
 
     def hears(self):
         """What is heard: on the instrument and song pages every instrument and not the tape; on the tape page the tape,
@@ -234,6 +260,8 @@ class App:
             self.back_tap = now
 
     def button(self, b, down):
+        if down:
+            self.map.cut()
         if b == MENU:
             if down:
                 self.asking_quit = not self.asking_quit
@@ -399,6 +427,9 @@ class App:
             self.pages[self.inside].tick()
         if self.section == "tape":
             self.tape.tick()
+        self.click.tick()
+        if self.click.counting and self.section == "tape":
+            self.tape.say("COUNT IN  %d" % self.click.left(), 0.5)
         self.sound.song.tick()
         import bounce
         bounce.tick(self.sound)
@@ -406,6 +437,8 @@ class App:
         self.keep_up()
         if self.asking_quit:
             return ("quit",)
+        if self.map.running and not self.menu.open:
+            return ("map", time.time())
         if self.menu.open:
             return self.menu.state()
         if self.deck.up():
@@ -434,6 +467,8 @@ class App:
             self.screen.fill((0, 0, 0))
             for k, (line, ink) in enumerate((("QUIT CONSOLE?", WHITE), ("A: QUIT", WHITE), ("B: NEVER MIND", GREY))):
                 draw._words(self.screen, 330, 300 + k * 56, line, ink, 3)
+        elif what[0] == "map":
+            self.map.draw(self.screen, lambda: self.page().draw(self.screen, self.page().state()))
         elif what[0] == "menu":
             self.menu.draw(self.screen, what)
         elif what[0] == "deck":
@@ -515,6 +550,7 @@ def main():
         pygame.display.flip()
         if app.deck.up():                                     # (the drum gets its own sample back before the save)
             app.deck.DECK.leave()
+        app.pads.close()                                      # (the Launchpad goes back to how it was)
         snd.close()
     # Everything is saved. Python's own tidying up would free what the sound thread is still playing (it never stops on the
     # Brick), which crashed on the way out: so out at once.

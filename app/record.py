@@ -50,12 +50,15 @@ class Live:
             e.seq_changed()
         e.note_off(note)
 
-    def drum(self, lane, velocity=100):
+    def drum(self, lane, velocity=100, keep=False):
+        """keep: how hard it was hit is recorded too (a pad that can tell)."""
         e = self.e
         if self._now() and not synth_shown(e):
             seq = e.seq
             self._snapshot(seq)
-            seq.live_place(lane, e._heard_frame(), e.frames_per_beat())
+            i = seq.live_place(lane, e._heard_frame(), e.frames_per_beat())
+            if keep:
+                seq.lane(lane).steps[i].vel = max(1, min(127, velocity))
             e.seq_changed()
         e.hit(lane, velocity)
 

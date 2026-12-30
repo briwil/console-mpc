@@ -14,7 +14,9 @@ import relink
 from draw import cw
 
 WHITE, BLACK, GREY = (235, 235, 235), (0, 0, 0), (150, 150, 150)
-SETTINGS = ("SYNC", "TEMPO", "TIME SIGNATURE", "TRIPLETS", "KEY", "SCALE", "EXPORT FORMAT", "REC TIMING")
+SETTINGS = ("SYNC", "TEMPO", "TIME SIGNATURE", "TRIPLETS", "KEY", "SCALE", "EXPORT FORMAT", "METRONOME", "COUNT IN",
+            "NO ANIMATION", "REC TIMING", "INPUT")
+AT_ONCE = ("METRONOME", "COUNT IN", "NO ANIMATION", "REC TIMING", "INPUT")       # (A turns these, instead of opening them)
 FORMATS = {"wav": "WAV  (24-BIT)", "aiff": "AIFF  (24-BIT)", "flac": "FLAC  (24-BIT, SMALLER)", "m4a": "M4A  (AAC 256K, SMALLEST)"}
 KEYS = ("1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM_.'")
 BOTTOM = ("SPACE", "DELETE", "CANCEL", "OK")
@@ -357,6 +359,15 @@ class Menu:
             return notes.NAMES[q.root] if what == "KEY" else notes.SCALES[q.scale][0]
         if what == "EXPORT FORMAT":
             return FORMATS.get(e.export_format, e.export_format.upper())
+        click = self.app.click
+        if what == "METRONOME":
+            return "%s   VOLUME %d%%   (A: ON / OFF, LEFT / RIGHT: VOLUME)" % ("ON" if click.on else "OFF", click.vol)
+        if what == "COUNT IN":
+            return "%d BAR%s   (CLICKS BEFORE RECORDING STARTS)" % (click.count, "" if click.count == 1 else "S") if click.count else "OFF"
+        if what == "NO ANIMATION":
+            return "ON  (NO MAP BETWEEN INSTR, SONG, MIX AND TAPE)" if self.app.map.off else "OFF  (THE MAP PLAYS BETWEEN INSTR, SONG, MIX AND TAPE)"
+        if what == "INPUT":
+            return self.app.usb.text()
         import freerec
         return "FREE  (SEQUENCER RECORDING KEEPS YOUR TIMING)" if freerec.STATE["free"] else "GRID  (SEQUENCER RECORDING SNAPS TO THE STEPS)"
 
@@ -397,6 +408,14 @@ class Menu:
             import audio
             fs = audio.EXPORT_FORMATS
             e.remember("export_format", fs[(fs.index(e.export_format) + way) % len(fs)])
+        elif what == "METRONOME":
+            self.app.click.louder(way)
+        elif what == "COUNT IN":
+            self.app.click.step_count(way)
+        elif what == "NO ANIMATION":
+            self.app.map.flip()
+        elif what == "INPUT":
+            self.app.usb.flip()
         elif what == "REC TIMING":
             import freerec
             freerec.STATE["free"] = not freerec.STATE["free"]
@@ -465,7 +484,9 @@ class Menu:
                 else:
                     self.close()
             elif m == "settings":
-                if SETTINGS[self.row] == "REC TIMING":              # (one press turns it)
+                if SETTINGS[self.row] == "METRONOME":
+                    self.app.click.toggle()
+                elif SETTINGS[self.row] in AT_ONCE:
                     self.change(1)
                 else:
                     self.editing = not self.editing

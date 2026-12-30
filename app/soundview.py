@@ -168,7 +168,7 @@ class Sounds(Keys):
         e = self.sound.e
         d, voice = self.machine()
         if d is None:
-            self.s, self.rows = None, []
+            self.s, self.text, self.rows = None, None, []
             return False
         if now or self.s is None or time.monotonic() - self.looked > 0.05 or (e.slot, e.slots[e.slot]) != self.key:
             self.looked = time.monotonic()

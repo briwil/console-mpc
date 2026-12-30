@@ -6,6 +6,8 @@ import pygame
 
 import curves
 import draw
+import endless
+import endlessview
 import sequence
 from draw import (LESS, MORE, PILL, WHITE, _bitmap, _font, cw, end_mark, ends, fit, step_right)
 
@@ -20,7 +22,7 @@ ALT = "outline"                # the sequencer's rows: every other one in a teal
 
 
 HEAD_COLOURS = [(240, 196, 40), (70, 190, 200), (225, 90, 120), (130, 200, 90)]      # the playheads
-MODES = ["PIANO ROLL", "PLAYHEADS"]
+MODES = ["PIANO ROLL", "PLAYHEADS", "ENDLESS"]           # (ENDLESS: with a Launchpad or keyboard plugged in, or already in use)
 # the picked playhead's other settings, down the right side, under three tabs
 TABS = ["PLAY", "NOTE", "ECHO"]
 PANEL = [["chance", "offset", "invert"], ["pitch", "oct", "stack", "level", "gate"], ["repeats", "gap", "fade", "ec", "er"]]
@@ -60,6 +62,16 @@ class Roll:
 
     def heads(self):
         return self.s.get("heads")
+
+    def endless(self):
+        return self.line.here()[1] is not None
+
+    def modes(self):
+        return MODES if self.endless() or self.controller() else MODES[:2]
+
+    def mode(self):
+        """Which of the modes it is in."""
+        return 2 if self.endless() else 1 if self.heads() else 0
 
     def panel(self):
         return (PANEL if self.s["kind"] == "synth" else DRUM_PANEL)[self.tab]
@@ -192,14 +204,14 @@ class Roll:
                 self.item = max(-1, min(len(self.panel()) - 1, self.item - y))
         elif self.zone == "top":
             if y < 0:
-                if hs:
+                if hs and not self.endless():
                     self.zone = "heads"
                 else:
                     self.to_grid()
                     self.row = 0
         elif self.zone == "menu":
             if y:
-                self.pick = max(0, min(len(MODES) - 1, self.pick - y))
+                self.pick = max(0, min(len(self.modes()) - 1, self.pick - y))
 
     def zone_button(self, which, down):
         """A, B or X while the cursor is off the grid."""
@@ -217,9 +229,12 @@ class Roll:
                 if self.item >= 0:
                     self.hold_a = {}
             elif self.zone == "top":
-                self.zone, self.pick = "menu", 1 if hs else 0
+                self.zone, self.pick = "menu", self.mode()
             elif self.zone == "menu":
-                if self.pick == (1 if hs else 0):
+                if self.pick == self.mode():
+                    self.zone = "top"
+                elif self.pick == 2 or self.pick == (1 if hs else 0):    # to ENDLESS, or back to what is under it: nothing is lost
+                    self.kind("ENDLESS" if self.pick == 2 else "STEP")
                     self.zone = "top"
                 elif any(r["notes"] for r in self.s["rows"]):
                     self.zone = "warn"
@@ -235,13 +250,22 @@ class Roll:
             else:
                 self.to_grid()
 
+    def kind(self, to):
+        en = endless.of(self.sound.e.seq)
+        if en.kind != to:
+            en.kind, en.transpose, en.held, en.entry = to, 0, [], False
+            self.sound.e.seq_changed()
+
     def switch(self):
+        self.kind("STEP")
         self.send("seqmode", heads=self.pick == 1)
         self.last = None
         self.zone = "top"
 
     def __init__(self, sound):
         self.sound = sound
+        self.line = endlessview.Line(sound)
+        self.controller = lambda: False  # (main.py: whether a Launchpad or keyboard is plugged in)
         self.s = None                   # the sequencer as it is now (sequence.state)
         self.fresh = 0.0                # when it was last looked at
         self.row = self.pos = 0         # pos 1-64: the steps; LESS / MORE: the row's - and +
@@ -295,6 +319,7 @@ class Roll:
 
     # ---- the buttons
     def let_go(self):
+        self.line.let_go()
         self.hold_a = self.hold_b = self.hold_x = None
         self.y_held, self.x_tap = [False, False], 0
 
@@ -303,6 +328,15 @@ class Roll:
         "release": B was on a note and let go unused."""
         if not self.refresh():
             return "back" if name == "b" and down else None
+        if self.endless() and self.zone in ("grid", "heads", "panel"):
+            self.zone = "grid"
+            if not down:
+                return None
+            if name == "x" and not self.line.entering():
+                if not select:
+                    self.zone = "top"
+                return None
+            return self.line.button(name)
         if name in ("l1", "r1"):                      # B held on a note: its random range
             if down:
                 self.wander(1 if name == "r1" else -1)
@@ -353,6 +387,9 @@ class Roll:
         self.x_tap = 0                                # (X was held for the d-pad, not tapped)
         if not self.refresh():
             return
+        if self.endless() and self.zone == "grid":
+            self.line.dpad(x, y, select)
+            return
         if select:                                    # Select + left / right: the pattern; + up: a copy of it
             if x:
                 self.do({"op": "pattern", "d": x})
@@ -370,6 +407,8 @@ class Roll:
         """What the screen would show: drawn again only when this changes."""
         if not self.refresh():
             return ("roll", None)
+        if self.endless():
+            return self.line.state() + (self.zone, self.pick)
         return ("roll", self.text, self.row, self.pos, self.hold_b and self.hold_b["start"], self.zoom, self.zone,
                 self.head, self.col, self.item, self.tab, self.pick, self.hold_a is None, self.hold_x is None,
                 self.y_held[0], self.playhead_steps())
@@ -559,6 +598,11 @@ class Roll:
             return
         if self.fonts is None:
             self.fonts = [pygame.font.Font(None, s) for s in (28, 30, 72, 22, 48, 34)]
+        if self.endless():
+            self.line.draw(screen)
+            self.draw_modebox(screen)
+            self.draw_menus(screen)
+            return
         if self.heads():
             self.draw_heads(screen)
             return
@@ -721,15 +765,15 @@ class Roll:
         else:
             pygame.draw.rect(screen, MENU_WHITE, box, 2)
         ink = (0, 0, 0) if here else MENU_WHITE
-        cw(screen, box.x + 9, box.y + 6, MODES[1 if self.heads() else 0], ink, 8, 2)
+        cw(screen, box.x + 9, box.y + 6, MODES[self.mode()], ink, 8, 2)
         pygame.draw.polygon(screen, ink, [(box.right - 20, box.y + 10), (box.right - 8, box.y + 10), (box.right - 14, box.y + 18)])
 
     def draw_menus(self, screen):
         if self.zone == "menu":
-            box = pygame.Rect(718, 30, 300, 112)
+            box = pygame.Rect(718, 30, 300, 8 + 52 * len(self.modes()))
             screen.fill((0, 0, 0), box)
             pygame.draw.rect(screen, (110, 110, 110), box, 2)
-            for k, word in enumerate(MODES):
+            for k, word in enumerate(self.modes()):
                 row = pygame.Rect(box.x + 6, box.y + 6 + k * 52, box.w - 12, 48)
                 if k == self.pick:
                     pygame.draw.rect(screen, MENU_WHITE, row)

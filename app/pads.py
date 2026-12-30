@@ -1,0 +1,305 @@
+"""MIDI controllers plugged into the Brick's top USB port: a Launchpad (its pads lit, the notes in the synth's scale), or any keyboard
+or pads. They play the instrument you are on, and record like the Brick's own buttons (record.py). Everything runs on a
+thread of its own, so a note never waits for the screen."""
+import glob
+import os
+import select
+import threading
+import time
+
+import endless
+from sequence import synth_shown
+
+LENGTH = {0x80: 2, 0x90: 2, 0xA0: 2, 0xB0: 2, 0xC0: 1, 0xD0: 1, 0xE0: 2}
+FIRST_DRUM = 36                                  # a keyboard's note for drum 1 (as pads and drum machines have it)
+OFF, FAINT, ROOT, LIT, HIT = range(5)            # how a pad is lit
+# the "MK3" kind (Launchpad Mini MK3, X, Pro MK3): its number in the messages that switch it over
+NEWER = (("mini mk3", 0x0D), ("lpminimk3", 0x0D), ("launchpad x", 0x0C), ("lpx", 0x0C), ("pro mk3", 0x0E), ("lppromk3", 0x0E))
+
+
+def cards():
+    """{card number: its names} of the USB devices with a MIDI port."""
+    found = {}
+    try:
+        with open("/proc/asound/cards") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return found
+    for i in range(0, len(lines) - 1, 2):
+        try:
+            n = int(lines[i].split("[")[0])
+        except ValueError:
+            continue
+        if os.path.exists("/proc/asound/card%d/usbid" % n) and glob.glob("/dev/snd/midiC%dD*" % n):
+            found[n] = (lines[i] + " " + lines[i + 1]).lower()
+    return found
+
+
+class Parser:
+    """A MIDI cable's bytes, into messages."""
+
+    def __init__(self):
+        self.status, self.data = None, []
+
+    def feed(self, raw):
+        for b in raw:
+            if b >= 0xF8:                        # (clock and the like)
+                continue
+            if b >= 0x80:
+                self.status, self.data = b if b < 0xF0 else None, []
+            elif self.status is not None:
+                self.data.append(b)
+                if len(self.data) == LENGTH[self.status & 0xF0]:
+                    yield (self.status, self.data[0], self.data[1] if len(self.data) > 1 else 0)
+                    self.data = []
+
+
+class Device:
+    """One thing that is plugged in, with every cable it has."""
+
+    def __init__(self, card, name):
+        self.card, self.name = card, name
+        self.fds, self.parsers = [], {}
+        for path in sorted(glob.glob("/dev/snd/midiC%dD*" % card)):
+            while len(self.fds) < 8:             # (each time it is opened it is the next cable, until there are no more)
+                try:
+                    fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+                except OSError:
+                    try:
+                        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                    except OSError:
+                        break
+                self.fds.append(fd)
+                self.parsers[fd] = Parser()
+        self.kind = next((k for words, k in NEWER if words in name), None)
+        self.grid = "launchpad" in name or self.kind is not None
+        self.lit = {}
+        if self.kind:                            # its plain mode: every pad sends its place, and lights as it is told
+            self.write([0xF0, 0x00, 0x20, 0x29, 0x02, self.kind, 0x0E, 0x01, 0xF7])
+        elif self.grid:
+            self.write([0xB0, 0x00, 0x00])       # the older ones: all off, pads by row and column
+
+    def write(self, data):
+        done = False
+        for fd in self.fds[-1:] + self.fds[:-1]:                      # (the last cable is the one for this)
+            try:
+                os.write(fd, bytes(data))
+                done = True
+                if data[0] != 0xF0:
+                    break
+            except OSError:
+                continue
+        return done
+
+    def pad(self, note):
+        """(across, up) from the bottom left, 0-7 each, or None for the round buttons."""
+        if self.kind:
+            up, across = divmod(note, 10)
+            return (across - 1, up - 1) if 1 <= across <= 8 and 1 <= up <= 8 else None
+        down, across = divmod(note, 16)
+        return (across, 7 - down) if across < 8 and down < 8 else None
+
+    def light(self, wanted):
+        """{(across, up): how}: only what has changed is sent."""
+        colours = (0, 1, 13, 3, 21) if self.kind else (0x0C, 0x1C, 0x3E, 0x3C, 0x3C)       # (older ones: green to red only)
+        out = []
+        for (x, y), how in wanted.items():
+            if self.lit.get((x, y), OFF) != how:
+                self.lit[(x, y)] = how
+                out += [0x90, (y + 1) * 10 + x + 1 if self.kind else (7 - y) * 16 + x, colours[how]]
+        for i in range(0, len(out), 48):
+            self.write(out[i:i + 48])
+
+    def close(self):
+        if self.kind:
+            self.write([0xF0, 0x00, 0x20, 0x29, 0x02, self.kind, 0x0E, 0x00, 0xF7])          # back to how it was
+        elif self.grid:
+            self.write([0xB0, 0x00, 0x00])
+        for fd in self.fds:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+class Pads:
+    def __init__(self, app):
+        self.app, self.sound = app, app.sound
+        self.devices = {}
+        self.held = {}                           # (card, pad or note) -> what it is playing
+        self.stopped = False
+        self.thread = threading.Thread(target=self.run, name="pads", daemon=True)
+        self.thread.start()
+
+    @property
+    def connected(self):
+        return bool(self.devices)
+
+    # ---- the thread
+    def run(self):
+        looked = lights = 0.0
+        while not self.stopped:
+            try:
+                now = time.monotonic()
+                if now - looked > 1.0:
+                    looked = now
+                    self.look()
+                fds = {fd: d for d in list(self.devices.values()) for fd in d.fds}
+                if not fds:
+                    time.sleep(0.25)
+                    continue
+                ready, _w, _x = select.select(list(fds), [], [], 0.03)
+                for fd in ready:
+                    self.read(fds[fd], fd)
+                if time.monotonic() - lights > 0.03:
+                    lights = time.monotonic()
+                    self.lights()
+            except Exception as err:             # noqa: BLE001 (a note that goes wrong must not end the thread)
+                print("pads:", type(err).__name__, err, flush=True)
+                time.sleep(0.05)
+        for d in list(self.devices.values()):
+            d.close()
+
+    def look(self):
+        """What has been plugged in or taken out."""
+        there = cards()
+        for card in [c for c, d in self.devices.items() if there.get(c) != d.name]:
+            self.gone(card)
+        for card, name in there.items():
+            if card not in self.devices:
+                d = Device(card, name)
+                if d.fds:
+                    self.devices[card] = d
+                    print("pads: %s" % " ".join(name.split()), flush=True)
+
+    def gone(self, card):
+        d = self.devices.pop(card)
+        for key in [k for k in self.held if k[0] == card]:
+            self.up(key)
+        d.close()
+        print("pads: %s unplugged" % d.name.split("]")[0].split("[")[-1].strip(), flush=True)
+
+    def read(self, d, fd):
+        try:
+            raw = os.read(fd, 256)
+        except BlockingIOError:
+            return
+        except OSError:
+            raw = b""
+        if not raw:
+            self.gone(d.card)
+            return
+        for status, note, value in d.parsers[fd].feed(raw):
+            kind = status & 0xF0
+            if kind not in (0x80, 0x90):
+                continue
+            where = d.pad(note) if d.grid else note
+            if where is None:
+                continue
+            key = (d.card, where)
+            if kind == 0x90 and value:
+                self.up(key)
+                self.down(key, where, value)
+            else:
+                self.up(key)
+
+    # ---- what a pad or key is
+    def scale_note(self, x, y):
+        """A synth: along a row the next note of the scale; a row up, a fourth."""
+        import notes
+        seq = self.sound.e.seq
+        size = len(notes.SCALES[seq.scale][1])
+        up = 5 if size >= 12 else 3
+        base = self.low(seq)
+        return max(0, min(127, seq.row_note(base + x + up * y)))
+
+    def low(self, seq):
+        """The row the bottom left pad is on: a root, two octaves or so under the middle."""
+        return seq.note_row(36 + seq.root % 12)
+
+    def sounds(self, where):
+        """The note (synth) or drum it plays, or None."""
+        e = self.sound.e
+        if e.slot is None or not e.slots[e.slot] or not e.drums:
+            return None
+        if synth_shown(e):
+            return self.scale_note(*where) if isinstance(where, tuple) else where
+        if isinstance(where, tuple):
+            lane = where[1] * 4 + where[0] if where[0] < 4 and where[1] < 4 else None      # the 16 drums, bottom left, as on an MPC
+        else:
+            lane = (where - FIRST_DRUM) % 16
+        return lane if lane is not None and lane < e.drums.lanes else None
+
+    # ---- playing
+    def down(self, key, where, velocity):
+        what = self.sounds(where)
+        if what is None:
+            return
+        s, e = self.sound, self.sound.e
+        synth, seq = synth_shown(e), e.seq
+        if endless.active(seq):
+            en = endless.of(seq)
+            if en.entry and self.app.on_endless():
+                if en.add(seq, ["n", what, velocity]):
+                    e.seq_changed()
+            elif synth and e.playing and en.first_note(seq) is not None:       # it moves the line to this note, and plays none itself
+                en.held = [n for n in en.held if n != what] + [what]
+                en.transpose = what - en.first_note(seq)
+                self.held[key] = ("move", en, seq, what)
+                return
+        if synth:
+            self.held[key] = ("note", e.drums.m, s.live.note_on(what, velocity))
+        else:
+            s.lane = what
+            s.live.drum(what, velocity, keep=True)
+            self.held[key] = ("drum", None, what)
+
+    def up(self, key):
+        got = self.held.pop(key, None)
+        if got is None:
+            return
+        e = self.sound.e
+        if got[0] == "note":
+            if e.slot is not None and e.drums and e.drums.m is got[1]:
+                self.sound.live.note_off(got[2])
+            elif hasattr(got[1], "note_off"):                              # (another instrument is up by now: the one it plays lets go)
+                got[1].note_off(got[2][0])
+        elif got[0] == "move":
+            _move, en, seq, note = got
+            en.held = [n for n in en.held if n != note]
+            first = en.first_note(seq)
+            if en.held and first is not None:
+                en.transpose = en.held[-1] - first
+            elif not en.hold:
+                en.transpose = 0
+
+    # ---- the lights
+    def lights(self):
+        grids = [d for d in list(self.devices.values()) if d.grid]
+        if not grids:
+            return
+        e = self.sound.e
+        now, on = time.monotonic(), {k[1] for k in list(self.held)}
+        synth = synth_shown(e)
+        wanted = {}
+        root = e.seq.root % 12 if synth else 0
+        for x in range(8):
+            for y in range(8):
+                what = self.sounds((x, y))
+                how = OFF
+                if what is not None:
+                    if (x, y) in on:
+                        how = LIT
+                    elif synth:
+                        how = ROOT if what % 12 == root else FAINT
+                    elif e.playing and 0 <= now - e.seq_hits[what] < 0.09:
+                        how = HIT
+                    else:
+                        how = ROOT if what == self.sound.lane else FAINT
+                wanted[(x, y)] = how
+        for d in grids:
+            d.light(wanted)
+
+    def close(self):
+        self.stopped = True
+        self.thread.join(1.0)

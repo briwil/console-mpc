@@ -226,8 +226,16 @@ class Projects:
         import notes
         return isinstance(q, notes.NoteSequencer)
 
+    def line(self):
+        """The ENDLESS of the instrument, when that is what it plays."""
+        import endless
+        q = self.seq()
+        return endless.of(q) if q is not None and endless.active(q) else None
+
     def on_count(self):
         q = self.seq()
+        if self.line():
+            return sum(t[0] == "n" for t in self.line().line(q))
         if self.is_synth_seq(q):
             return sum(len(step) for step in q.pattern.notes.values())
         return sum(st.on for ln in q.pattern.lanes for st in ln.steps)
@@ -248,11 +256,19 @@ class Projects:
 
     def copy_pattern(self):
         q = self.seq()
-        return (self.machine().machine, q.current, copy.deepcopy(q.pattern))
+        en = self.line()
+        return (self.machine().machine, q.current, copy.deepcopy(q.pattern),
+                copy.deepcopy((en.line(q), en.cfg[q.current])) if en else None)
 
     def paste_pattern(self, clip):
         q = self.seq()
         q.snapshot()
+        en = self.line()
+        if en and clip[3]:
+            with q.lock:
+                en.lines[q.current], en.cfg[q.current] = copy.deepcopy(clip[3])
+            self.e.seq_changed()
+            return
         with q.lock:
             q.patterns[q.current] = copy.deepcopy(clip[2])
         self.e.seq_changed()
@@ -261,6 +277,10 @@ class Projects:
         import notes
         import sequencer
         q = self.seq()
+        if self.line():
+            self.line().clear(q)
+            self.e.seq_changed()
+            return
         q.snapshot()
         with q.lock:
             kind = notes.NotePattern if self.is_synth_seq(q) else sequencer.Pattern

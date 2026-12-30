@@ -4,6 +4,7 @@ It is written in one go too, not in tens of thousands of little pieces."""
 import builtins
 import json
 import os
+import threading
 
 
 class _NewFile:
@@ -11,9 +12,10 @@ class _NewFile:
 
     def __init__(self, path):
         self.path = path
+        self.new = "%s.new%d" % (path, threading.get_ident())       # (two saves at once each write their own)
 
     def __enter__(self):
-        self.fh = builtins.open(self.path + ".new", "w")
+        self.fh = builtins.open(self.new, "w")
         return self.fh
 
     def __exit__(self, kind, *_):
@@ -25,7 +27,7 @@ class _NewFile:
         finally:
             self.fh.close()
         if kind is None:
-            os.replace(self.path + ".new", self.path)
+            os.replace(self.new, self.path)
 
 
 class _Json:

@@ -81,7 +81,15 @@ class Tape:
         elif not e.device:
             self.say("NO AUDIO DEVICE TO RECORD FROM")
         else:
-            e.set_recording(True)
+            def go():
+                e.set_recording(True)
+                if self.click:
+                    self.click.follow()
+            if not (self.click and self.click.count_in(go)):
+                go()
+
+    outside = staticmethod(lambda: False)                    # (both from main.py: whether INPUT is on USB,
+    click = None                                             #  and the metronome)
 
     def arm(self):
         e = self.e
@@ -261,9 +269,9 @@ class Inputs:
         return getattr(self.tape, name)
 
     def choices(self, stereo):
-        """Without the outside input: the Brick hasn't one."""
+        """The outside input (a USB interface) is there while SETTINGS > INPUT is on USB."""
         import audio
-        return [x for x in self.e.track_input_choices(stereo=stereo) if x is None or x < audio.EXT_IN]
+        return [x for x in self.e.track_input_choices(stereo=stereo) if x is None or x < audio.EXT_IN or self.tape.outside()]
 
     def rows(self):
         e, out = self.e, []

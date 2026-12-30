@@ -21,9 +21,15 @@ Every line of `brick/README.md`'s controls table and its sections has to work he
 - [x] Face buttons as keys, record into the pattern (Select + X), locks while recording
 
 Compared side by side with the old app, screen by screen, with the same button presses (December 29).
-Not carried over: ENDLESS (ARP 2 > SEQUENCER in the old app turned it on, but its notes are put in with the wheel and pads the
-Brick hasn't got); METRONOME, COUNT IN, INPUT and NO ANIMATION in SETTINGS (they worked the MPC's sound and screen; no click was
-ever made on the Brick); the map between MIX and TAPE; the Sampler's TRIM page (its settings are on SAMPLE); punch FX and the pad settings page.
+Changed since: METRONOME and COUNT IN really click (`click.py`, `brick/jack_brick.c`); INPUT is OFF / USB, sound from a USB
+interface (`usbin.py`); the map plays between all four sections (`mapview.py`, NO ANIMATION turns it off).
+
+A Launchpad (Mini MK3, X, Pro MK3, and the older Mini / S) or any MIDI keyboard goes in the Brick's TOP port (`pads.py`). It plays the
+instrument you are on and records with Select + X. Launchpad: synths in their scale, a row up is a fourth, roots yellow; drums the
+bottom left 4 x 4. Its round buttons do nothing yet. With one plugged in the sequencer's top menu has ENDLESS (`endlessview.py`):
+A adds notes / done, X rest, Y longer, B takes one off; while it plays, a synth's pads move the line.
+
+Not carried over: the Sampler's TRIM page (its settings are on SAMPLE); punch FX and the pad settings page.
 - [x] Mixer, reverb, delay, song inserts
 - [x] Tape (including inputs, recording)
 - [x] Project menu (projects, names, export, settings, Link, update, missing samples)
