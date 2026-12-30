@@ -79,18 +79,17 @@ class SongPage:
     # ------------------------------------------------------------ buttons
 
     def button(self, name, down):
-        """name: a, b, x, y, l1, r1."""
+        """name: a, b, x, y, l1, r1. Returns "back" for a plain B."""
         self.refresh()
         if not down:
-            self._let_go(name)
-            return
+            return self._let_go(name)
         if self.hold:
             return
         rows = self.rows
         if self.row == -1:
             if name == "a":
                 self._top()
-            return
+            return "back" if name == "b" else None
         if name == "y":
             self.zoom = not self.zoom
         elif name in ("l1", "r1"):
@@ -99,7 +98,7 @@ class SongPage:
             box, new = self.box(), False
             if box is None:
                 if name != "a" or not rows:
-                    return
+                    return "back" if name == "b" else None
                 r = rows[self.row]                   # a new box: the pattern it is on, as long as that lasts (or up to the next box)
                 after = [s for s, _, _ in r["boxes"] if s > self.pos]
                 box, new = [self.pos, r["lens"][r["cur"]], r["cur"]], True
@@ -121,6 +120,8 @@ class SongPage:
                            pat=pat)
         elif name == "a" and not h["used"] and not h["new"]:
             self.song.edit("take", h["slots"][h["row"]], h["from"][0])
+        elif name == "b" and not h["used"]:
+            return "back"
         self.refresh()
 
     def _measure(self, way):

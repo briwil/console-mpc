@@ -35,7 +35,7 @@ class Tape:
     def step(self):
         return 1 / tape.GRIDS[self.sound.grid][1]
 
-    def say(self, words, seconds=2.0):
+    def say(self, words, seconds=4.0):
         self.said, self.until = words, time.monotonic() + seconds
 
     def message(self):
@@ -88,7 +88,7 @@ class Tape:
         if not e.recording:
             e.arm_extra ^= {e.armed - 1}
             e.select_arms = not e.arm_extra              # none armed: the picked track records
-            self.say("TRACK %d %s" % (e.armed, "ARMED" if (e.armed - 1) in e.arm_extra else "DISARMED"))
+            self.say("TRACK %d %s" % (e.armed, "ARMED" if (e.armed - 1) in e.arm_extra else "DISARMED"), 2)
 
     def pick(self, way):
         e = self.e
@@ -99,27 +99,42 @@ class Tape:
 
     def who(self):
         ts = sorted(t + 1 for t in self.e.armed_tracks())
-        return ("TRACK %d" % ts[0]) if len(ts) == 1 else "TRACKS " + ", ".join(map(str, ts))
+        return "ALL TRACKS" if len(ts) == 8 else "TRACK %d" % ts[0] if len(ts) == 1 else "TRACKS " + ",".join(map(str, ts))
+
+    def came_from(self):
+        """Where what was copied or cut was."""
+        ts = [t for t in self.e.clip_tracks if t < 8]                 # (8 and up: right channels)
+        if len(ts) == 1:
+            return "TRACK %d%s" % (ts[0] + 1, " (STEREO)" if self.e.clip_stereo() else "")
+        return "TRACKS " + ", ".join(str(t + 1) for t in ts)
 
     def beats_text(self, beats):
-        bars, rest = divmod(beats, tape.BEATS_PER_BAR)
-        if rest < 0.01:
+        if beats >= 4 and abs(beats / 4 - round(beats / 4)) < 0.01:
+            bars = round(beats / 4)
             return "%d BAR%s" % (bars, "" if bars == 1 else "S")
-        return "%.1f BEATS" % beats
+        return "%g BEAT%s" % (round(beats, 2), "" if abs(beats - 1) < 0.01 else "S")
+
+    def place(self):
+        """The head's place: bar, beat, sixteenth."""
+        beats = self.e.beats()
+        bar = int(beats / tape.BEATS_PER_BAR + 1e-9)
+        within = max(0.0, beats - bar * tape.BEATS_PER_BAR)
+        beat = int(within / tape.BEAT_UNIT + 1e-9)
+        return "%03d.%d.%d" % (bar + 1, beat + 1, int((within - beat * tape.BEAT_UNIT) * 4 + 1e-9) + 1)
 
     def edit(self, name):
-        e = self.e
+        e, at = self.e, self.place()
         if e.recording:
             self.say("STOP RECORDING FIRST")
         elif name == "splice":
             done = e.splice(False)
-            self.say("SPLIT %s" % self.who() if done == "added" else
-                     "JOINED BACK ON %s" % self.who() if done == "removed" else "NO BOX HERE TO SPLIT")
+            self.say("SPLIT %s AT %s" % (self.who(), at) if done == "added" else
+                     "JOINED BACK TOGETHER ON %s" % self.who() if done == "removed" else "NO BOX HERE TO SPLIT", 2)
         elif name in ("copy", "cut"):
             beats = e.copy() if name == "copy" else e.cut()
             if beats:
                 self.glide_to(0)
-            self.say("%s %s" % ("COPIED" if name == "copy" else "CUT", self.beats_text(beats)) if beats
+            self.say("%s %s FROM %s" % ("COPIED" if name == "copy" else "CUT", self.beats_text(beats), self.came_from()) if beats
                      else "NOTHING HERE TO %s" % name.upper())
         elif name == "drop":
             if e.clip is not None and e.clip_parts() > 1 and not self.asking:
@@ -130,8 +145,8 @@ class Tape:
             done = e.drop(insert=False, merged=False)
             if isinstance(done, list):
                 self.glide_to(1)
-                self.say("DROPPED ON TRACK %d" % (done[0] + 1) if len(done) == 1
-                         else "DROPPED ON TRACKS %d-%d" % (done[0] + 1, done[-1] + 1))
+                self.say("DROPPED ON TRACK %d AT %s" % (done[0] + 1, at) if len(done) == 1
+                         else "DROPPED ON TRACKS %d-%d AT %s" % (done[0] + 1, done[-1] + 1, at))
             else:
                 self.say(done)
 
@@ -149,7 +164,7 @@ class Tape:
     def undo(self, redo=False):
         e = self.e
         ok = (e.redo() if hasattr(e, "redo") else False) if redo else e.undo()
-        self.say(("REDONE" if redo else "UNDONE") if ok else "NOTHING TO %s" % ("REDO" if redo else "UNDO"))
+        self.say(("REDONE" if redo else "UNDONE") if ok else "NOTHING TO %s" % ("REDO" if redo else "UNDO"), 2)
 
     def button(self, name, down, select=False):
         e = self.e
@@ -173,22 +188,23 @@ class Tape:
                 self.edit("splice")
         elif name == "x" and select:
             e.toggle_loop()
-            self.say("LOOP ON" if e.loop_on else "LOOP OFF")
+            self.say("LOOP ON" if e.loop_on else "LOOP OFF", 2)
         elif name in ("b", "x") and not select:
             if e.recording:
                 self.say("STOP RECORDING FIRST")
             elif not self.holding:
                 self.holding = "copy" if name == "b" else "cut"
                 e.begin_selection()
+                self.say("MOVE TO TAKE MORE PIECES, LET GO TO %s" % self.holding.upper(), 30)
 
     def point(self, which):
         """Select + L1 / R1 / L2: the in or out point where the head is, or both gone."""
         if which == "clear":
             self.e.clear_region()
-            self.say("IN/OUT POINTS CLEARED")
+            self.say("IN/OUT POINTS CLEARED", 2)
         else:
             self.e.set_loop_point(which, self.e.beats())
-            self.say("%s POINT SET" % which.upper())
+            self.say("%s POINT AT %s" % (which.upper(), self.place()), 2)
 
     def dpad(self, x, y, select=False, repeat=False):
         if self.y_down:

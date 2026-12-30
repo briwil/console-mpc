@@ -216,7 +216,7 @@ class App:
     def back(self):
         """Out of the instrument's pages (or the MIX section), to the list."""
         self.leave()
-        if self.section in ("mix", "song"):
+        if self.section != "inst":
             self.section = "inst"
             self.hears()
             if self.sound.e.slot is not None:
@@ -291,8 +291,10 @@ class App:
             if down:
                 if self.select:
                     self.tape.undo(redo=b == self.r3)
-                elif b == self.l3:
+                elif b == self.l3 and self.taping != 2:
                     self.tape.arm()
+                elif b == self.l3:                        # (on the inputs, as everywhere else: to the instruments)
+                    self.back()
         elif self.section in ("mix", "song") and b is not None and b == self.l3:
             if down and not self.select:
                 self.back()                               # L3: to the instruments
@@ -301,7 +303,8 @@ class App:
 
     def press(self, name, down):
         if self.section == "song":
-            self.song.button(name, down)
+            if self.song.button(name, down) == "back":
+                self.back()
         elif self.section == "tape":
             if name in ("l1", "r1"):
                 if down:
@@ -323,7 +326,7 @@ class App:
                 self.back_hold = self.back_down
                 self.back_press()
         elif not self.inside:
-            if self.list.button(name, down) == "open":
+            if self.list.button(name, down, self.select) == "open":
                 self.open()
         else:
             page = self.pages[self.inside]

@@ -148,7 +148,7 @@ class ListPage:
                 return "open"
         return None
 
-    def button(self, name, down):
+    def button(self, name, down, select=False):
         e = self.sound.e
         if self.mode:
             if down and name == "a":
@@ -161,7 +161,9 @@ class ListPage:
             return None
         if name != "a":
             return None
-        if down:
+        if down and select:                     # Select + A: change or remove it, without the wait
+            self.held()
+        elif down:
             self.a_since = time.time()
         elif self.a_since:                      # (acts when let go; a long hold has already done its thing)
             self.a_since = 0.0
@@ -172,11 +174,15 @@ class ListPage:
 
     def tick(self):
         if self.a_since and time.time() - self.a_since >= HOLD:
-            self.a_since = 0.0
-            if self.sound.e.slots[self.row]:
-                self.items, self.pick, self.mode = [(m, m) for m in MENU], 0, "menu"
-            else:
-                self.start_pick()
+            self.held()
+
+    def held(self):
+        """A held (or Select + A) on a box."""
+        self.a_since = 0.0
+        if self.sound.e.slots[self.row]:
+            self.items, self.pick, self.mode = [(m, m) for m in MENU], 0, "menu"
+        else:
+            self.start_pick()
 
     def state(self):
         e = self.sound.e
