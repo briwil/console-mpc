@@ -1,6 +1,7 @@
 """MIDI controllers plugged into the Brick's top USB port: a Launchpad (its pads lit, the notes in the synth's scale), or any keyboard
 or pads. They play the instrument you are on, and record like the Brick's own buttons (record.py). Everything runs on a
 thread of its own, so a note never waits for the screen."""
+import collections
 import glob
 import os
 import select
@@ -12,7 +13,13 @@ from sequence import synth_shown
 
 LENGTH = {0x80: 2, 0x90: 2, 0xA0: 2, 0xB0: 2, 0xC0: 1, 0xD0: 1, 0xE0: 2}
 FIRST_DRUM = 36                                  # a keyboard's note for drum 1 (as pads and drum machines have it)
-OFF, FAINT, ROOT, LIT, HIT = range(5)            # how a pad is lit
+OFF, FAINT, ROOT, LIT, HIT, REC = range(6)       # how a pad is lit: not, grey, yellow, white, green, red
+# a Launchpad's square buttons: along the top, and down the right side from the top
+TOP = ("up", "down", "left", "right", "session", "drums", "keys", "user")
+SIDE = ("side1", "side2", "side3", "side4", "side5", "side6", "side7", "shift")
+ARROWS = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
+PLACES = {"session": "sound", "drums": "seq", "keys": "mix", "user": "tape"}             # where they go
+SHIFTED = {"session": "play", "drums": "record", "keys": "metronome", "user": "undo"}    # ... and with shift
 # the "MK3" kind (Launchpad Mini MK3, X, Pro MK3): its number in the messages that switch it over
 NEWER = (("mini mk3", 0x0D), ("lpminimk3", 0x0D), ("launchpad x", 0x0C), ("lpx", 0x0C), ("pro mk3", 0x0E), ("lppromk3", 0x0E))
 
@@ -99,14 +106,36 @@ class Device:
         down, across = divmod(note, 16)
         return (across, 7 - down) if across < 8 and down < 8 else None
 
+    def named(self, kind, number):
+        """Which of the square buttons a message is about, or None."""
+        if self.kind:
+            if kind != 0xB0:
+                return None
+            up, across = divmod(number, 10)
+            return TOP[across - 1] if up == 9 and 1 <= across <= 8 else SIDE[8 - up] if across == 9 and 1 <= up <= 8 else None
+        if kind == 0xB0:
+            return TOP[number - 104] if 104 <= number <= 111 else None
+        down, across = divmod(number, 16)
+        return SIDE[down] if across == 8 and down < 8 else None
+
+    def address(self, what):
+        """The first two bytes of the message that lights it."""
+        if isinstance(what, tuple):
+            x, y = what
+            return [0x90, (y + 1) * 10 + x + 1 if self.kind else (7 - y) * 16 + x]
+        if what in TOP:
+            return [0xB0, TOP.index(what) + (91 if self.kind else 104)]
+        i = SIDE.index(what)
+        return [0xB0, (8 - i) * 10 + 9] if self.kind else [0x90, i * 16 + 8]
+
     def light(self, wanted):
-        """{(across, up): how}: only what has changed is sent."""
-        colours = (0, 1, 13, 3, 21) if self.kind else (0x0C, 0x1C, 0x3E, 0x3C, 0x3C)       # (older ones: green to red only)
+        """{(across, up) or a button's name: how}: only what has changed is sent."""
+        colours = (0, 1, 13, 3, 21, 5) if self.kind else (0x0C, 0x1C, 0x3E, 0x3C, 0x3C, 0x0F)    # (older ones: green to red only)
         out = []
-        for (x, y), how in wanted.items():
-            if self.lit.get((x, y), OFF) != how:
-                self.lit[(x, y)] = how
-                out += [0x90, (y + 1) * 10 + x + 1 if self.kind else (7 - y) * 16 + x, colours[how]]
+        for what, how in wanted.items():
+            if self.lit.get(what, OFF) != how:
+                self.lit[what] = how
+                out += self.address(what) + [colours[how]]
         for i in range(0, len(out), 48):
             self.write(out[i:i + 48])
 
@@ -127,6 +156,9 @@ class Pads:
         self.app, self.sound = app, app.sound
         self.devices = {}
         self.held = {}                           # (card, pad or note) -> what it is playing
+        self.octave = 0                          # shift + up / down: the synths' pads
+        self.pressed = {}                        # the square buttons that are down -> what they do until they are let go
+        self.asked = collections.deque()         # for the app's own loop (do_asked)
         self.stopped = False
         self.thread = threading.Thread(target=self.run, name="pads", daemon=True)
         self.thread.start()
@@ -176,6 +208,8 @@ class Pads:
         d = self.devices.pop(card)
         for key in [k for k in self.held if k[0] == card]:
             self.up(key)
+        for name in list(self.pressed):
+            self.square(name, False)
         d.close()
         print("pads: %s unplugged" % d.name.split("]")[0].split("[")[-1].strip(), flush=True)
 
@@ -191,6 +225,10 @@ class Pads:
             return
         for status, note, value in d.parsers[fd].feed(raw):
             kind = status & 0xF0
+            name = d.named(0x90 if kind == 0x80 else kind, note) if d.grid else None
+            if name:
+                self.square(name, kind != 0x80 and value > 0)
+                continue
             if kind not in (0x80, 0x90):
                 continue
             where = d.pad(note) if d.grid else note
@@ -202,6 +240,37 @@ class Pads:
                 self.down(key, where, value)
             else:
                 self.up(key)
+
+    # ---- the square buttons
+    def square(self, name, down):
+        """The arrows are the Brick's d-pad; the four beside them go to a page. With shift: up / down an octave, left / right as
+        L2 / R2, and play, record, metronome, undo."""
+        if not down:
+            if self.pressed.pop(name, None) == "dpad":
+                self.asked.append(("dpad", self.arrows()))
+            return
+        shift = "shift" in self.pressed
+        self.pressed[name] = "dpad" if name in ARROWS and not shift else "once"
+        if name in ARROWS:
+            x, y = ARROWS[name]
+            if not shift:
+                self.asked.append(("dpad", self.arrows()))
+            elif x:
+                self.asked.append(("section", x))
+            elif synth_shown(self.sound.e):
+                self.octave = max(-2, min(4, self.octave + y))
+        elif name in PLACES:
+            self.asked.append((SHIFTED[name], None) if shift else ("page", PLACES[name]))
+
+    def arrows(self):
+        """Which way the arrows that are down point, as the d-pad would."""
+        on = [ARROWS[n] for n, how in self.pressed.items() if how == "dpad"]
+        return max(-1, min(1, sum(x for x, _y in on))), max(-1, min(1, sum(y for _x, y in on)))
+
+    def do_asked(self):
+        """Once round the app's loop: what the buttons asked for."""
+        while self.asked:
+            self.app.asked(*self.asked.popleft())
 
     # ---- what a pad or key is
     def scale_note(self, x, y):
@@ -215,7 +284,7 @@ class Pads:
 
     def low(self, seq):
         """The row the bottom left pad is on: a root, two octaves or so under the middle."""
-        return seq.note_row(36 + seq.root % 12)
+        return seq.note_row(max(0, 36 + 12 * self.octave) + seq.root % 12)
 
     def sounds(self, where):
         """The note (synth) or drum it plays, or None."""
@@ -297,6 +366,23 @@ class Pads:
                     else:
                         how = ROOT if what == self.sound.lane else FAINT
                 wanted[(x, y)] = how
+        shift, app = "shift" in self.pressed, self.app
+        for name in TOP + ("shift",):
+            if name in self.pressed:
+                how = LIT
+            elif shift and name in ("up", "down"):
+                how = OFF if not synth else ROOT if self.octave * ARROWS[name][1] > 0 else FAINT
+            elif shift and name == "session":
+                how = HIT if e.playing else FAINT
+            elif shift and name == "drums":
+                how = REC if self.sound.live.on else FAINT
+            elif shift and name == "keys":
+                how = ROOT if app.click.on else FAINT
+            elif not shift and name in PLACES and app.at_page(PLACES[name]):
+                how = ROOT
+            else:
+                how = FAINT
+            wanted[name] = how
         for d in grids:
             d.light(wanted)
 

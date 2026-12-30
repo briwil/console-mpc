@@ -26,7 +26,9 @@ interface (`usbin.py`); the map plays between all four sections (`mapview.py`, N
 
 A Launchpad (Mini MK3, X, Pro MK3, and the older Mini / S) or any MIDI keyboard goes in the Brick's TOP port (`pads.py`). It plays the
 instrument you are on and records with Select + X. Launchpad: synths in their scale, a row up is a fourth, roots yellow; drums the
-bottom left 4 x 4. Its round buttons do nothing yet. With one plugged in the sequencer's top menu has ENDLESS (`endlessview.py`):
+bottom left 4 x 4. Its square buttons: the arrows are the d-pad;
+Session, Drums, Keys, User go to the sound page, the sequencer, the mixer, the tape; "Stop Solo Mute" is shift. Shift + up / down: an
+octave; + left / right: L2 / R2; + Session, Drums, Keys, User: play, record, metronome, undo. The seven above shift do nothing yet. With one plugged in the sequencer's top menu has ENDLESS (`endlessview.py`):
 A adds notes / done, X rest, Y longer, B takes one off; while it plays, a synth's pads move the line.
 
 Not carried over: the Sampler's TRIM page (its settings are on SAMPLE); punch FX and the pad settings page.

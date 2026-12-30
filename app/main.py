@@ -148,11 +148,69 @@ class App:
             self.pages[self.inside].let_go()
         self.back_hold = 0.0
 
+    def at_page(self, what):
+        """Whether this is where a Launchpad button (pads.PLACES) goes."""
+        if self.section != "inst":
+            return self.section == what
+        return self.inside == what or (what == "sound" and self.inside == "knobs")
+
+    def jump(self, what):
+        """Straight to the instrument's "sound" or "seq" page, or to "mix" or "tape"."""
+        if self.asking_quit or self.at_page(what):
+            return
+        if self.menu.open:
+            self.menu.close()
+        if what in SECTIONS:
+            self.go_to(what)
+            return
+        e = self.sound.e
+        if self.section != "inst":
+            self.go_to("inst")
+        if not self.inside and e.slots[self.list.row]:
+            self.list.let_go()
+            self.open()
+        if self.inside:
+            self.leave()
+            there = self.there()
+            self.inside = "knobs" if what == "sound" and "knobs" in there else what if what in there else self.inside
+            self.last[self.key()] = self.inside
+
+    def asked(self, what, how):
+        """A Launchpad's square button (pads.py)."""
+        if what == "dpad":
+            self.hat(*how)
+        elif self.asking_quit:
+            return
+        elif what == "page":
+            self.jump(how)
+        elif what == "section":
+            if not self.menu.open and not self.deck.up():
+                self.go(how)
+        elif what == "play":
+            self.play_stop()
+        elif what == "metronome":
+            self.click.toggle()
+        elif what == "record":
+            if not (self.section == "inst" and self.inside):       # (it goes on as long as you are on the instrument's pages)
+                self.jump("sound")
+            if self.section == "inst" and self.inside:
+                self.sound.live.toggle()
+        elif what == "undo":
+            if self.section == "tape":
+                self.tape.undo()
+            elif self.sound.e.slot is not None and self.sound.e.drums:
+                import sequence
+                sequence.command(self.sound, {"op": "undo"})
+
     def go(self, way):
-        """L2 / R2: the next section (the instrument section starts at its list)."""
+        """L2 / R2: the next section."""
+        self.go_to(SECTIONS[(SECTIONS.index(self.section) + way) % len(SECTIONS)])
+
+    def go_to(self, section):
+        """Another section (the instrument section starts at its list)."""
         self.leave()
         self.map.leave(self.screen, self)
-        self.section = SECTIONS[(SECTIONS.index(self.section) + way) % len(SECTIONS)]
+        self.section = section
         self.inside, self.mixing, self.taping, self.back_tap = None, 0, 0, 0.0
         self.map.arrive(self)
         self.hears()
@@ -414,6 +472,7 @@ class App:
 
     def frame(self):
         """Once round the loop, apart from the buttons: the song moves on, and what there is to draw."""
+        self.pads.do_asked()
         if self.held != (0, 0) and time.time() > self.again:
             self.again = time.time() + 0.09
             self.dpad(*self.held, repeat=True)
