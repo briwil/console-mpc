@@ -34,6 +34,35 @@ def title_bar(screen, title, right=""):
     _words(screen, 1016 - _width(right), 10, right, BLACK)
 
 
+def draw_list(screen, title, rows, pick, right="", foot="", boxed=False):
+    screen.fill(BLACK)
+    title_bar(screen, title, right[:18])
+    fit = 13
+    first = max(0, min(pick - fit // 2, len(rows) - fit))
+    y = 64
+    for i in range(first, min(len(rows), first + fit)):
+        words, value, gap = rows[i]
+        if gap and i != first:
+            y += 24
+        if y + 40 > 716:
+            break
+        on = i == pick
+        ink = BLACK if on and not boxed else WHITE
+        if on and not boxed:
+            screen.fill(WHITE, (0, y, 1024, 44))
+        _words(screen, 12, y + 8, str(words)[:41 - len(value)], ink)
+        if value:
+            vw = _width(value)
+            x = 1012 - vw
+            if on and boxed:
+                screen.fill(WHITE, (x - 8, y, vw + 12, 44))
+                ink = BLACK
+            _words(screen, x, y + 8, value, ink)
+        y += 48
+    if foot:
+        _words(screen, 12, 730, str(foot)[:56], WHITE, 3)
+
+
 class Menu:
     def __init__(self, app):
         self.app, self.e = app, app.sound.e
@@ -476,24 +505,24 @@ class Menu:
         m = self.mode
         if self.picking():
             p = relink.PICKER
-            return self.draw_list(screen, p.title(), [[r[0], "", False] for r in p.entries], p.pick,
+            return draw_list(screen, p.title(), [[r[0], "", False] for r in p.entries], p.pick,
                                   foot="A: OPEN / CHOOSE   B: UP")
         if m == "list":
             e = self.e
             items = self.items()
-            return self.draw_list(screen, (e.song or "UNTITLED").upper(), [[w, "", gap] for _i, w, gap in items],
+            return draw_list(screen, (e.song or "UNTITLED").upper(), [[w, "", gap] for _i, w, gap in items],
                                   min(self.pick, len(items) - 1), foot=self.message())
         if m == "load":
             title = {"open": "OPEN PROJECT", "rename": "RENAME WHICH PROJECT?", "delete": "DELETE WHICH PROJECT?"}[self.load_for]
             rows = [[n, "OPEN" if n == self.e.song else "", False] for n in self.files]
-            return self.draw_list(screen, title, rows, self.row, right=str(len(rows)), foot=self.message() or
+            return draw_list(screen, title, rows, self.row, right=str(len(rows)), foot=self.message() or
                                   "A: %s   B: CANCEL" % self.load_for.upper())
         if m == "presets":
-            return self.draw_list(screen, "LOAD PRESET", [[n, "", False] for n in self.files], self.row,
+            return draw_list(screen, "LOAD PRESET", [[n, "", False] for n in self.files], self.row,
                                   right=str(len(self.files)), foot=self.message() or "A: LOAD IT   B: CANCEL")
         if m == "settings":
             rows = [[w, self.setting(w)[0][:14], False] for w in SETTINGS]
-            return self.draw_list(screen, "SETTINGS", rows, self.row, right="< >, A: DONE" if self.editing else "A: CHANGE IT",
+            return draw_list(screen, "SETTINGS", rows, self.row, right="< >, A: DONE" if self.editing else "A: CHANGE IT",
                                   foot=self.message() or self.setting(SETTINGS[self.row])[1], boxed=self.editing)
         if m == "name":
             return self.draw_keys(screen)
@@ -530,33 +559,6 @@ class Menu:
             y += 48
         _words(screen, 12, 640, yes, WHITE, 3)
         _words(screen, 12, 690, no, GREY, 3)
-
-    def draw_list(self, screen, title, rows, pick, right="", foot="", boxed=False):
-        title_bar(screen, title, right[:18])
-        fit = 13
-        first = max(0, min(pick - fit // 2, len(rows) - fit))
-        y = 64
-        for i in range(first, min(len(rows), first + fit)):
-            words, value, gap = rows[i]
-            if gap and i != first:
-                y += 24
-            if y + 40 > 716:
-                break
-            on = i == pick
-            ink = BLACK if on and not boxed else WHITE
-            if on and not boxed:
-                screen.fill(WHITE, (0, y, 1024, 44))
-            _words(screen, 12, y + 8, str(words)[:41 - len(value)], ink)
-            if value:
-                vw = _width(value)
-                x = 1012 - vw
-                if on and boxed:
-                    screen.fill(WHITE, (x - 8, y, vw + 12, 44))
-                    ink = BLACK
-                _words(screen, x, y + 8, value, ink)
-            y += 48
-        if foot:
-            _words(screen, 12, 730, str(foot)[:56], WHITE, 3)
 
     def draw_keys(self, screen):
         title = {"save": "NAME THIS PROJECT", "rename": "RENAME %s" % self.renaming, "preset": "NAME THIS PRESET",

@@ -4,7 +4,7 @@ import time
 
 import pygame
 
-import listpage
+import pictures
 from draw import cw
 from sequence import synth_shown
 from soundview import Sounds
@@ -185,7 +185,8 @@ class Insert(Grid):
     def __init__(self, sound, pos):
         Grid.__init__(self, sound)
         self.pos = pos
-        self.mode, self.items, self.pick = None, [], 0      # (mode "pick" / "edit": a list is up, drawn like the instruments')
+        self.mode, self.items, self.pick = None, [], 0      # (mode "pick": the pictures are up; "edit": which are offered)
+        self.pictures = pictures.Pictures("fximg")
 
     def available(self):
         return self.sound.inserts is not None and Grid.available(self)
@@ -225,12 +226,15 @@ class Insert(Grid):
         hid, now = self.hidden(), self.ins().index
         shown = [c for c in self.choices() if c[0] not in hid or c[2] == now]      # (the one in use stays)
         self.items = [("none", "NO EFFECT")] + [(c[0], c[1]) for c in shown] + [("__edit__", "EDIT")]
-        self.pick = next((k for k, c in enumerate(shown, 1) if c[2] == now), 0)
+        self.pictures.start(self.items, next((k for k, c in enumerate(shown, 1) if c[2] == now), 0))
         self.mode = "pick"
 
+    def picked(self):
+        return self.items[self.pictures.pick if self.mode == "pick" else self.pick][0]
+
     def chosen(self):
-        mid = self.items[self.pick][0]
-        if self.mode == "edit":                              # listed or not
+        mid = self.picked()
+        if self.mode == "edit":                              # offered or not
             hid = self.hidden()
             self.sound.e.remember("hidden_effects", sorted(hid - {mid} if mid in hid else hid | {mid}))
         elif mid == "__edit__":
@@ -256,6 +260,10 @@ class Insert(Grid):
         return Grid.button(self, name, down, select)
 
     def dpad(self, x, y, select=False, repeat=False, times=1):
+        if self.mode == "pick":
+            if x or y:
+                self.pictures.turn(x or -y)
+            return
         if self.mode:
             if y:
                 self.pick = step(self.pick, -y, len(self.items))
@@ -268,12 +276,14 @@ class Insert(Grid):
 
     def state(self):
         if self.mode:
-            return ("effects", self.mode, self.pick, tuple(sorted(self.hidden())))
+            return ("effects", self.mode, self.pick, tuple(sorted(self.hidden())), self.pictures.state() if self.mode == "pick" else None)
         return Grid.state(self)
 
     def draw(self, screen, what=None):
-        if self.mode:
-            listpage.ListPage.draw_lines(self, screen)
+        if self.mode == "pick":
+            self.pictures.draw(screen, getattr(self, "stage", "INSTR"))
+        elif self.mode:
+            pictures.draw_ticks(screen, self.items, self.pick, self.hidden())
         else:
             Grid.draw(self, screen, what)
 

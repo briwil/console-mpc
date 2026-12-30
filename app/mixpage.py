@@ -110,7 +110,7 @@ class SongEffect(Insert):
         return [c for c in Insert.choices(self) if c[0] not in insertfx.SONG_SKIP or c[2] == self.ins().index]
 
     def chosen(self):
-        mid = self.items[self.pick][0]
+        mid = self.picked()
         if self.mode == "edit" or mid == "__edit__":
             Insert.chosen(self)
             return

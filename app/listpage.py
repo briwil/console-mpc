@@ -1,6 +1,6 @@
 """The instrument section's first page: eight boxes, four across and two down, each with its number and name, its
-picture and MUTE; the picked one in a double frame. A opens it (an empty one: the instruments to choose from); A held on
-an instrument: change or remove it. The last line of the instruments chooses which ones are listed."""
+picture and MUTE; the picked one in a double frame. A opens it (an empty one: the instruments to choose from, picture by
+picture); A held on an instrument: change or remove it. EDIT, the last of the instruments, chooses which ones are offered."""
 import os
 import time
 
@@ -8,15 +8,14 @@ import numpy as np
 import pygame
 
 import draw
-from draw import _bitmap, cw
+import pictures
+from draw import cw
 
 GREENS = ((0x29, 0x33, 0x18), (0x3B, 0x4D, 0x22))
 OX, BW, GAP, H, K = 24, 60, 8, 100, 3.2
 HOLD = 0.6                              # A held this long on an instrument: change or remove it
 MENU = ["CHANGE INSTRUMENT", "REMOVE"]
 EDIT = "__edit__"
-WHITE, GREY, DIM = (235, 235, 235), (150, 150, 150), (90, 90, 90)
-ROWS_UP = 12                            # lines of a list on the screen
 _pics = {}
 
 
@@ -76,6 +75,7 @@ class ListPage:
         self.items, self.pick = [], 0   # the list up: [(machine or None for a heading, the words)], and the picked line
         self.a_since = 0.0              # when A went down on the boxes, until it is let go or has been held
         self._names = None
+        self.pictures = pictures.Pictures("instimg")
 
     def names(self):
         if self._names is None:
@@ -88,6 +88,9 @@ class ListPage:
     def move(self, x, y):
         if self.mode is None:
             self.row = max(0, min(7, self.row + x - 4 * y))
+        elif self.mode == "pick":
+            if x or y:
+                self.pictures.turn(x or -y)
         elif y:
             to = self.pick - y
             while 0 <= to < len(self.items) and self.items[to][0] is None:     # (headings are passed over)
@@ -109,7 +112,7 @@ class ListPage:
         self.items = ([(None, "DRUMS")] + drums_ if drums_ else []) + ([(None, "SYNTH")] + synths if synths else [])
         self.items.append((EDIT, "EDIT"))
         ids = [m for m, _t in self.items]
-        self.pick = ids.index(mine) if mine and mine in ids else next((i for i, m in enumerate(ids) if m), 0)
+        self.pictures.start(self.items, ids.index(mine) if mine and mine in ids else next((i for i, m in enumerate(ids) if m), 0))
         self.mode = "pick"
 
     def start_edit(self):
@@ -123,7 +126,9 @@ class ListPage:
     def choose(self):
         """A on a list's line. "open": an instrument was chosen, go to its page."""
         e = self.sound.e
-        mid = self.items[self.pick][0]
+        mid = self.pictures.items[self.pictures.pick][0] if self.mode == "pick" else self.items[self.pick][0]
+        if mid is None:                             # (a DRUMS / SYNTH card)
+            return None
         if self.mode == "menu":
             if mid == "REMOVE":
                 gone = e.slots[self.row]
@@ -176,32 +181,17 @@ class ListPage:
     def state(self):
         e = self.sound.e
         return ("list", self.row, tuple(e.slots[:8]), tuple(sorted(e.slot_mutes)), bool(e.playing), self.mode, self.pick,
-                len(self.items), tuple(sorted(self.hidden())))
+                len(self.items), tuple(sorted(self.hidden())), self.pictures.state() if self.mode == "pick" else None)
 
     def draw_lines(self, screen):
-        screen.fill((0, 0, 0))
-        first = max(0, min(self.pick - ROWS_UP // 2, len(self.items) - ROWS_UP))
-        hid = self.hidden()
-        for i, (mid, words) in enumerate(self.items[first:first + ROWS_UP]):
-            y, here = 46 + i * 54, first + i == self.pick
-            if mid is None:                     # a heading
-                cw(screen, 208, y + 20, words, GREY, 8, 2.4)
-                pygame.draw.rect(screen, DIM, (208, y + 44, 608, 2))
-                continue
-            box = pygame.Rect(192, y + 2, 640, 50)
-            if here:
-                pygame.draw.rect(screen, WHITE, box)
-            else:
-                pygame.draw.rect(screen, DIM, box, 2)
-            ink = (0, 0, 0) if here else WHITE
-            if self.mode == "edit":             # listed: a filled square; not: an empty one
-                tick = pygame.Rect(box.right - 40, box.y + 13, 24, 24)
-                pygame.draw.rect(screen, ink, tick, 3 if mid in hid else 0)
-                if mid in hid and not here:
-                    ink = GREY
-            cw(screen, box.x + 16, box.y + 15, words, ink, 8, 3)
-        _bitmap(screen, 12, 736, "A: CHOOSE   B: BACK", GREY, 2)
-        draw.top_bar(screen, getattr(self, "stage", "INSTR"))
+        if self.mode == "pick":
+            self.pictures.draw(screen, "INSTR")
+        elif self.mode == "edit":
+            pictures.draw_ticks(screen, self.items, self.pick, self.hidden())
+        else:
+            import menuview
+            menuview.draw_list(screen, "SLOT %d" % (self.row + 1), [[words, "", False] for _m, words in self.items], self.pick,
+                               foot="A: CHOOSE   B: CANCEL")
 
     def draw(self, screen, what=None):
         e = self.sound.e
