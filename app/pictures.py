@@ -89,7 +89,7 @@ class Pictures:
             self.at = float(self.to)
         return self.to, round(self.at, 3)
 
-    def draw(self, screen, stage):
+    def draw(self, screen):
         screen.fill((0, 0, 0))
         n, first = len(self.items), math.floor(self.at)
         for i in (first, first + 1):
@@ -102,8 +102,6 @@ class Pictures:
                 for c in range(3):
                     if bits >> (2 - c) & 1:
                         screen.fill(WHITE, ((x + c) * DOT, TOP + (29 + y) * DOT, DOT, DOT))
-        draw._bitmap(screen, 12, 736, "LEFT / RIGHT: PICK   A: CHOOSE   B: BACK", (150, 150, 150), 2)
-        draw.top_bar(screen, stage)
 
 
 def draw_ticks(screen, items, pick, hidden):

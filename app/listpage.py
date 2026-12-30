@@ -185,7 +185,7 @@ class ListPage:
 
     def draw_lines(self, screen):
         if self.mode == "pick":
-            self.pictures.draw(screen, "INSTR")
+            self.pictures.draw(screen)
         elif self.mode == "edit":
             pictures.draw_ticks(screen, self.items, self.pick, self.hidden())
         else:
@@ -237,4 +237,5 @@ class ListPage:
         if sel:
             pygame.draw.rect(screen, (255, 255, 255), sel.inflate(14, 14), 3)
             pygame.draw.rect(screen, (255, 255, 255), sel.inflate(20, 20), 3)
+        screen.fill((0, 0, 0), (0, 0, 1024, 29))
         draw.top_bar(screen, "INSTR")

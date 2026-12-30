@@ -227,6 +227,9 @@ class Page:
     def draw(self, screen, what):
         (tapedraw.tracks if self.kind == "tracks" else tapedraw.zoomed)(self.tape.canvas, self.tape)
         self.tape.canvas.show(screen)
+        if self.kind == "tracks":
+            screen.fill((0, 0, 0), (0, 0, 1024, 29))
+            top_bar(screen, "TAPE")
 
 
 class Inputs:

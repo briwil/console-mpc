@@ -22,7 +22,7 @@ class Envelope(Sounds):
 
     def available(self):
         d, voice = self.machine()
-        return bool(d and getattr(d, "sample_param_index", None) is None and envelope(d, voice))
+        return bool(d and self.samples() is None and envelope(d, voice))
 
     def refresh(self, now=False):
         e = self.sound.e

@@ -14,7 +14,7 @@ from sequence import synth_shown
 
 MENU_WHITE = (235, 235, 235)
 FACE = {"y": 0, "b": 1, "a": 2, "x": 3}      # the steps of a synth's scale the face buttons start on
-_cached, _bands = {}, [None]
+_cached = {}
 
 
 def words(screen, x, y, text, colour, s=4):
@@ -30,13 +30,12 @@ def words(screen, x, y, text, colour, s=4):
     screen.blit(img, (x, y))
 
 
-_bands = [None]
+_bands, _dots = [None], []
 
 
-def bands():
-    """Console's two green bands (the lighter outside, the darker inside), where they sit on its other pages: 320 x 240
-    as soundpage.bands() draws them, three and a bit times as big."""
-    if _bands[0] is None:
+def dots():
+    """Console's two green bands (the lighter outside, the darker inside), where they sit on its other pages: 320 x 240."""
+    if not _dots:
         import numpy as np
         yy, xx = np.mgrid[0:240, 0:320]
         yy, xx = yy + 0.5, xx + 0.5
@@ -48,7 +47,14 @@ def bands():
             m |= (abs(d - r) <= 5.25) & (xx >= xend) & (yy <= cy)
             m |= (abs(xx - (xend + r)) <= 5.25) & (yy >= cy)
             img[m] = colour
-        _bands[0] = pygame.transform.scale(pygame.image.frombuffer(img.tobytes(), (320, 240), "RGB"), (1024, 768))
+        _dots.append(img)
+    return _dots[0]
+
+
+def bands():
+    """The same, as big as the screen."""
+    if _bands[0] is None:
+        _bands[0] = pygame.transform.scale(pygame.image.frombuffer(dots().tobytes(), (320, 240), "RGB"), (1024, 768))
     return _bands[0]
 
 
@@ -276,7 +282,7 @@ class Sounds(Keys):
         pass
 
     def available(self):
-        return True
+        return self.samples() is None                 # (the instruments with samples have their own page: knobpage.py)
 
     def tick(self):
         """While a setting is being changed the sound repeats (and stops 0.3 s after the last change)."""

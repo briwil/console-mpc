@@ -14,8 +14,8 @@ import relink
 from draw import cw
 
 WHITE, BLACK, GREY = (235, 235, 235), (0, 0, 0), (150, 150, 150)
-SETTINGS = ("SYNC", "TEMPO", "TIME SIGNATURE", "TRIPLETS", "KEY", "SCALE", "EXPORT FORMAT", "UPDATE")
-FORMATS = {"wav": "WAV", "aiff": "AIFF", "flac": "FLAC", "m4a": "M4A"}
+SETTINGS = ("SYNC", "TEMPO", "TIME SIGNATURE", "TRIPLETS", "KEY", "SCALE", "EXPORT FORMAT", "REC TIMING")
+FORMATS = {"wav": "WAV  (24-BIT)", "aiff": "AIFF  (24-BIT)", "flac": "FLAC  (24-BIT, SMALLER)", "m4a": "M4A  (AAC 256K, SMALLEST)"}
 KEYS = ("1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM_.'")
 BOTTOM = ("SPACE", "DELETE", "CANCEL", "OK")
 
@@ -69,7 +69,8 @@ class Menu:
         self.projects = projects.Projects(app.sound)
         self.open = False
         self.mode = "list"
-        self.pick, self.row = 0, 0
+        self.pick, self.row = 2, 0                              # (LOAD PROJECT; after that, the row it was left on)
+        self.left = {False: 2, True: 0}                         # ... in the project's menu, and in an instrument's
         self.msg, self.msg_until, self.close_at = "", 0.0, 0.0
         self.sure = None                        # the thing waiting for a second press
         self.inst = False                       # opened on an instrument's page: its presets and pattern too
@@ -87,10 +88,12 @@ class Menu:
         import songs
         if songs.DECK.namer is None:
             self.app.leave()
-        self.open, self.mode, self.inst, self.sure, self.editing = True, "list", inst, None, False
-        self.msg, self.close_at, self.pick = "", 0.0, 0
+        self.open, self.mode, self.inst, self.sure, self.editing = True, "list", bool(inst), None, False
+        self.msg, self.close_at, self.pick = "", 0.0, self.left[bool(inst)]
 
     def close(self):
+        if self.open:
+            self.left[self.inst] = self.pick
         if self.mode == "name" and self.naming == "piece":
             self.piece_done("FILE")
         self.open, self.mode, self.close_at, self.sure = False, "list", 0.0, None
@@ -98,10 +101,10 @@ class Menu:
     def say(self, words, seconds=4.0):
         self.msg, self.msg_until = words, time.monotonic() + seconds
 
-    def done(self, words):
-        """Say it, then leave the menu."""
+    def back_to(self, words):
+        """Done, and back on the menu, with what happened along the bottom."""
+        self.mode, self.sure = "list", None
         self.say(words)
-        self.mode, self.close_at = "list", time.monotonic() + 1.2
 
     def message(self):
         return self.msg if time.monotonic() < self.msg_until else ""
@@ -127,7 +130,7 @@ class Menu:
     def project_list(self, why):
         self.files = self.projects.names()
         if not self.files:
-            return self.say("NO SAVED PROJECTS")
+            return self.say({"delete": "NO SAVED PROJECTS TO DELETE", "rename": "NO SAVED PROJECTS TO RENAME"}.get(why, "NO SAVED SONGS YET"))
         self.mode, self.load_for, self.sure, self.msg = "load", why, None, ""
         self.row = self.files.index(self.e.song) if why == "open" and self.e.song in self.files else 0
 
@@ -138,7 +141,7 @@ class Menu:
                 return self.project_list("delete")
             if e.song is None and e.has_audio() and self.sure != "new":
                 self.sure = "new"
-                return self.say("THIS SONG ISN'T SAVED. NEW AGAIN THROWS IT AWAY")
+                return self.say("THIS SONG ISN'T SAVED. NEW AGAIN THROWS IT AWAY, OR SAVE IT FIRST")
             p.new()
             self.close()
             self.app.opened(new=True)
@@ -148,7 +151,7 @@ class Menu:
             if e.song is None:
                 return self.name_it("save", p.next_name())
             p.save()
-            self.done("SAVED %s" % e.song.upper())
+            self.close()
         elif what == "load":
             e.save(wait=True)
             self.project_list("open")
@@ -163,21 +166,21 @@ class Menu:
         elif what == "load_preset":
             self.files = p.preset_names()
             if not self.files:
-                return self.say("NO SAVED PRESETS YET")
+                return self.say("NO SAVED PRESETS YET: SAVE ONE FIRST")
             self.mode, self.row, self.msg = "presets", 0, ""
         elif what == "copy":
             if p.pattern_empty():
-                return self.say("PATTERN %d IS EMPTY" % (p.seq().current + 1))
+                return self.say("PATTERN %d IS EMPTY: NOTHING TO COPY" % (p.seq().current + 1))
             self.clip = p.copy_pattern()
-            self.done("PATTERN %d COPIED" % (self.clip[1] + 1))
+            self.close()
         elif what == "paste":
             if not self.clip:
-                return self.say("NOTHING COPIED YET")
+                return self.say("NOTHING COPIED YET: COPY A PATTERN FIRST")
             if self.clip[0] != p.machine().machine:
                 return self.say("THAT PATTERN IS FROM ANOTHER INSTRUMENT")
             if p.pattern_empty():
                 p.paste_pattern(self.clip)
-                return self.done("PATTERN PASTED")
+                return self.close()
             self.mode = "ask_paste"
         elif what == "clear":
             if p.pattern_empty():
@@ -185,7 +188,7 @@ class Menu:
             self.mode = "ask_clear"
         elif what == "locks":
             if not p.lock_count()[1]:
-                return self.say("NO LOCKS OR CHANGED STEPS HERE")
+                return self.say("THIS PATTERN HAS NO LOCKS OR CHANGED STEPS")
             self.mode = "ask_locks"
 
     def update(self):
@@ -240,18 +243,18 @@ class Menu:
         p = self.projects
         if self.mode == "ask_delete":
             p.delete(self.sure)
-            self.done("DELETED %s" % self.sure.upper())
+            self.back_to("DELETED %s" % self.sure.upper())
         elif self.mode == "ask_open":
             self.open_project(self.sure)
         elif self.mode == "ask_paste":
             p.paste_pattern(self.clip)
-            self.done("PATTERN PASTED")
+            self.close()
         elif self.mode == "ask_clear":
             p.clear_pattern()
-            self.done("PATTERN CLEARED")
+            self.close()
         elif self.mode == "ask_locks":
             p.clear_locks()
-            self.done("LOCKS AND STEP SETTINGS CLEARED")
+            self.close()
 
     # ---- typing a name
 
@@ -293,7 +296,7 @@ class Menu:
                     return self.say("ALREADY THERE: OK AGAIN TO REPLACE IT")
                 p.save_preset(name)
                 self.app.presets_changed()
-                return self.done("PRESET SAVED: %s" % name.upper())
+                return self.close()
             if self.naming == "rename" and name == self.renaming:
                 self.mode = "list"
                 return
@@ -301,10 +304,10 @@ class Menu:
                 return self.say("THERE'S ALREADY A PROJECT CALLED %s" % name.upper())
             if self.naming == "rename":
                 p.rename(self.renaming, name)
-                self.done("RENAMED TO %s" % name.upper())
+                self.back_to("RENAMED TO %s" % name.upper())
             else:
                 p.save_as(name)
-                self.done("SAVED AS %s" % name.upper())
+                self.close()
         except OSError as ex:
             self.say("COULDN'T SAVE: %s" % str(ex).upper()[:30])
 
@@ -332,27 +335,33 @@ class Menu:
         return e.seqs.get(mid) if mid and e.is_synth(mid) else None
 
     def setting(self, what):
-        """(the value, what the bottom line says about it)"""
+        """What it is on, in full (the bottom line); the row itself shows the first words of it."""
         e = self.e
         if what == "SYNC":
-            return e.sync_mode.upper(), {"external": "FOLLOWS MIDI CLOCK", "internal": "CONSOLE LEADS",
-                                         "link": "ABLETON LINK: %d OTHERS" % (self.app.link.peers if self.app.link else 0)
-                                         }.get(e.sync_mode, "")
+            peers = self.app.link.peers if self.app.link else 0
+            return {"external": "EXTERNAL  (FOLLOW MIDI CLOCK)", "internal": "INTERNAL  (CONSOLE LEADS)",
+                    "link": "LINK  (ABLETON LINK: %s)" % ("%d OTHER%s" % (peers, "" if peers == 1 else "S") if peers else "NOBODY ELSE YET")
+                            if self.app.link else "LINK  (NOT INSTALLED YET)"}.get(e.sync_mode, "")
         if what == "TEMPO":
-            return "%.1f" % e.bpm, "SELECT: SMALL STEPS"
+            return "%.1f BPM" % e.bpm
         if what == "TIME SIGNATURE":
-            return "%d/%d" % tuple(e.time_sig), ""
+            n, d = e.time_sig
+            return "%d/%d%s" % (n, d, "  (%s BEATS OF AN EIGHTH NOTE)" % n if d == 8 else "")
         if what == "TRIPLETS":
-            return ("ON", "STEPS 4, 8, 12, 16 OFF") if e.triplets else ("OFF", "")
+            return "ON  (STEPS 4, 8, 12, 16 OFF)" if e.triplets else "OFF"
         if what in ("KEY", "SCALE"):
             import notes
             q = self.synth_seq()
             if q is None:
-                return "SYNTHS", "PICK A SYNTH FIRST"
-            return (notes.NAMES[q.root] if what == "KEY" else notes.SCALES[q.scale][0]), ""
+                return "SYNTHS"
+            return notes.NAMES[q.root] if what == "KEY" else notes.SCALES[q.scale][0]
         if what == "EXPORT FORMAT":
-            return FORMATS.get(e.export_format, e.export_format.upper()), ""
-        return "", "A: UPDATE CONSOLE"
+            return FORMATS.get(e.export_format, e.export_format.upper())
+        import freerec
+        return "FREE  (SEQUENCER RECORDING KEEPS YOUR TIMING)" if freerec.STATE["free"] else "GRID  (SEQUENCER RECORDING SNAPS TO THE STEPS)"
+
+    def value(self, what):
+        return self.setting(what).split("  ")[0].split(": ")[0][:14]
 
     def change(self, way, fine=False):
         e, what = self.e, SETTINGS[self.row]
@@ -361,7 +370,7 @@ class Menu:
             modes = ["external", "internal", "link"]
             e.set_sync_mode(modes[(modes.index(e.sync_mode) + way) % 3])
             if e.sync_mode == "link" and not self.app.link:
-                self.say("LINK ISN'T INSTALLED")
+                self.say("LINK NEEDS INSTALLING")
         elif what == "TEMPO":
             if e.playing:
                 self.say("STOP FIRST TO CHANGE THE TEMPO")
@@ -388,6 +397,10 @@ class Menu:
             import audio
             fs = audio.EXPORT_FORMATS
             e.remember("export_format", fs[(fs.index(e.export_format) + way) % len(fs)])
+        elif what == "REC TIMING":
+            import freerec
+            freerec.STATE["free"] = not freerec.STATE["free"]
+            freerec.save()
 
     # ---- the buttons
 
@@ -446,10 +459,14 @@ class Menu:
                 preset = self.files[self.row]
                 missing = self.projects.load_preset(preset)
                 self.app.presets_changed()
-                self.done("PRESET LOADED: %s%s" % (preset.upper(), "  (%d MISSING)" % missing if missing else ""))
+                if missing:                                        # (worth knowing; else straight back to the page)
+                    self.say("PRESET LOADED: %s  (%d SAMPLE%s MISSING)" % (preset.upper(), missing, "" if missing == 1 else "S"))
+                    self.mode, self.close_at = "list", time.monotonic() + 2.5
+                else:
+                    self.close()
             elif m == "settings":
-                if SETTINGS[self.row] == "UPDATE":
-                    self.update()
+                if SETTINGS[self.row] == "REC TIMING":              # (one press turns it)
+                    self.change(1)
                 else:
                     self.editing = not self.editing
 
@@ -498,7 +515,7 @@ class Menu:
         p = relink.PICKER
         return ("menu", self.mode, self.pick, self.row, self.message(), self.editing, self.select, self.inst,
                 "".join(self.name), self.cursor, self.key, self.sure, len(self.files), p.active, p.pick, len(p.entries),
-                self.mode == "settings" and tuple(self.setting(w)[0] for w in SETTINGS))
+                self.mode == "settings" and tuple(self.setting(w) for w in SETTINGS))
 
     def draw(self, screen, what=None):
         screen.fill(BLACK)
@@ -510,7 +527,7 @@ class Menu:
         if m == "list":
             e = self.e
             items = self.items()
-            return draw_list(screen, (e.song or "UNTITLED").upper(), [[w, "", gap] for _i, w, gap in items],
+            return draw_list(screen, "MENU" if self.inst else (e.song or "UNTITLED").upper(), [[w, "", gap] for _i, w, gap in items],
                                   min(self.pick, len(items) - 1), foot=self.message())
         if m == "load":
             title = {"open": "OPEN PROJECT", "rename": "RENAME WHICH PROJECT?", "delete": "DELETE WHICH PROJECT?"}[self.load_for]
@@ -521,33 +538,34 @@ class Menu:
             return draw_list(screen, "LOAD PRESET", [[n, "", False] for n in self.files], self.row,
                                   right=str(len(self.files)), foot=self.message() or "A: LOAD IT   B: CANCEL")
         if m == "settings":
-            rows = [[w, self.setting(w)[0][:14], False] for w in SETTINGS]
+            rows = [[w, self.value(w), False] for w in SETTINGS]
             return draw_list(screen, "SETTINGS", rows, self.row, right="< >, A: DONE" if self.editing else "A: CHANGE IT",
-                                  foot=self.message() or self.setting(SETTINGS[self.row])[1], boxed=self.editing)
+                                  foot=self.message() or self.setting(SETTINGS[self.row]), boxed=self.editing)
         if m == "name":
             return self.draw_keys(screen)
         self.draw_ask(screen)
 
     def draw_ask(self, screen):
         p, m = self.projects, self.mode
+        kind = "NOTE" if self.synth_seq() is not None else "STEP"
         if m == "ask_delete":
             title, big, small, yes, no = ("DELETE PROJECT", ["ARE YOU SURE?", self.sure.upper()[:21]], ["IT IS GONE FOR GOOD"],
                                           "START: YES, DELETE IT", "B: NO, KEEP IT")
         elif m == "ask_open":
-            title, big, small, yes, no = ("OPEN PROJECT", ["THIS SONG ISN'T", "SAVED"], ["THE UNSAVED SONG IS LOST"],
+            title, big, small, yes, no = ("OPEN PROJECT", ["THIS SONG ISN'T SAVED", ("OPEN " + self.sure.upper())[:21]], ["THE UNSAVED SONG IS LOST"],
                                           "START: OPEN IT ANYWAY", "B: NO, SAVE MINE FIRST")
         elif m == "ask_paste":
             title, big, small, yes, no = ("PASTE PATTERN %d?" % (self.clip[1] + 1), ["ONTO PATTERN %d" % (p.seq().current + 1)],
                                           ["IT HAS NOTES OR STEPS:", "PASTING REPLACES THEM"], "START: YES", "B: NO, KEEP IT")
         elif m == "ask_clear":
-            title, big, small, yes, no = ("CLEAR PATTERN %d?" % (p.seq().current + 1), ["%d ON" % p.on_count()],
+            title, big, small, yes, no = ("CLEAR PATTERN %d?" % (p.seq().current + 1), ["%d %s ON" % (p.on_count(), kind + ("" if p.on_count() == 1 else "S"))],
                                           ["STEPS, LOCKS, LENGTHS, RATES", "ALL BACK TO A NEW PATTERN"], "START: YES",
                                           "B: NO, KEEP IT")
         else:
             locks, steps = p.lock_count()
             title, big, small, yes, no = ("CLEAR LOCKS?  PATTERN %d" % (p.seq().current + 1),
                                           ["%d LOCK%s" % (locks, "" if locks == 1 else "S")],
-                                          ["ON %d" % steps, "NOTES STAY, SETTINGS RESET"], "START: YES", "B: NO, KEEP IT")
+                                          ["ON %d %sS" % (steps, kind), "NOTES STAY, SETTINGS RESET"], "START: YES", "B: NO, KEEP IT")
         title_bar(screen, title)
         y = 80
         for line in big:

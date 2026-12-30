@@ -13,7 +13,7 @@ def pan_text(p):
 
 class Mixer(Grid):
     stage = "MIX"
-    HINTS = (MOVE, "SELECT + UP / DOWN: PAN   A: MUTE   L1 / R1: PAGES")
+    HINTS = (MOVE, "L1 / R1: PAGES")
 
     def __init__(self, sound):
         Grid.__init__(self, sound)

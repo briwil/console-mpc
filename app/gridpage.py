@@ -180,7 +180,7 @@ class Lfo(Grid):
 
 class Insert(Grid):
     """One of the instrument's two insert effects. A: the list of effects (NO EFFECT, A to Z, EDIT)."""
-    HINTS = (MOVE, "A: CHOOSE THE EFFECT   L1 / R1: PAGES")
+    HINTS = (MOVE, "L1 / R1: PAGES")
 
     def __init__(self, sound, pos):
         Grid.__init__(self, sound)
@@ -198,7 +198,7 @@ class Insert(Grid):
         ins = self.ins()
         if ins.error:
             return str(ins.error).upper()[:24]
-        return ins.name().upper()[:14] if ins.index else "NO EFFECT"
+        return ins.name().upper()[:14] if ins.index else "NONE"
 
     def pairs(self):
         ins = self.ins()
@@ -281,7 +281,7 @@ class Insert(Grid):
 
     def draw(self, screen, what=None):
         if self.mode == "pick":
-            self.pictures.draw(screen, getattr(self, "stage", "INSTR"))
+            self.pictures.draw(screen)
         elif self.mode:
             pictures.draw_ticks(screen, self.items, self.pick, self.hidden())
         else:
@@ -304,7 +304,7 @@ class Sends(Grid):
             v = e.inst_send(kind)
             out.append((kind.upper(), "%d%%" % round(v * 100) if v is not None else "OWN FX"))
         for p, sf in enumerate(self.songs()):
-            out.append(("SONG INS %d" % (p + 1), "%d%%" % sf.amount(e.slot) if sf.index else "NONE"))
+            out.append(("INS %d" % (p + 1), "%d%%" % sf.amount(e.slot) if sf.index else "NONE"))
         return out
 
     def change(self, i, way, times):

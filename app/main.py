@@ -64,6 +64,7 @@ class App:
         import autopage
         import envview
         import gridpage
+        import knobpage
         import listpage
         import menuview
         import songview
@@ -81,12 +82,13 @@ class App:
         picker = samplepage.Picker(snd)
         # an instrument's pages, in L1 / R1 order
         self.pages = {"presets": presetview.Presets(snd), "sound": soundview.Sounds(snd),
-                      "sample": samplepage.SamplePage(snd, picker), "env": envview.Envelope(snd),
+                      "knobs": knobpage.Knobs(snd), "sample": samplepage.SamplePage(snd, picker),
+                      "env": envview.Envelope(snd), "knobenv": knobpage.SampleEnvelope(snd),
                       "seq": pianopage.Roll(snd), "auto": autopage.Auto(snd),
                       "lfo1": gridpage.Lfo(snd, 0), "lfo2": gridpage.Lfo(snd, 1),
                       "insert1": gridpage.Insert(snd, 0), "insert2": gridpage.Insert(snd, 1), "sends": gridpage.Sends(snd),
                       "arp": gridpage.Arp(snd, False), "arp2": gridpage.Arp(snd, True)}
-        self.pages["sound"].picker = picker
+        self.pages["sound"].picker = self.pages["knobs"].picker = picker
         # the MIX section's pages, in L1 / R1 order
         self.mix = [mixpage.Mixer(snd), mixpage.Effect(snd, "reverb"), mixpage.Effect(snd, "delay"),
                     mixpage.SongEffect(snd, 0), mixpage.SongEffect(snd, 1)]
@@ -94,7 +96,7 @@ class App:
         self.link = None                                     # Ableton Link, when it is installed
         self.tape, self.tapes = tapeview.pages(snd)          # the TAPE section's pages, in L1 / R1 order
         self.taping = 0
-        self.section, self.inside = "song", None              # inside: the instrument's page that is up, else its list
+        self.section, self.inside = "inst", None              # inside: the instrument's page that is up, else its list
         self.last = {}                                        # (slot, instrument) -> the page you were on with it
         self.l3 = self.r3 = None
         self.select = False
@@ -197,9 +199,13 @@ class App:
     def turn(self, way):
         """L1 / R1: round the instrument's pages."""
         self.leave()
+        if self.inside == "knobs" and self.pages["knobs"].step(way):      # (it can have several of its own)
+            return
         names = self.there()
         at = names.index(self.inside) if self.inside in names else 0
         self.inside = names[(at + way) % len(names)]
+        if self.inside == "knobs":
+            self.pages["knobs"].enter(way)
         self.last[self.key()] = self.inside
 
     def turn_mix(self, way):
@@ -210,9 +216,11 @@ class App:
     def back(self):
         """Out of the instrument's pages (or the MIX section), to the list."""
         self.leave()
-        if self.section == "mix":
+        if self.section in ("mix", "song"):
             self.section = "inst"
             self.hears()
+            if self.sound.e.slot is not None:
+                self.list.row = self.sound.e.slot
         self.inside, self.back_tap = None, 0.0
 
     def back_press(self):
@@ -254,7 +262,7 @@ class App:
             self.menu.select = False
             self.menu.show(self.section == "inst" and self.inside is not None)
             return
-        if down and b == X and self.select and self.section == "inst" and self.inside in ("sound", "presets", "env"):
+        if down and b == X and self.select and self.section == "inst" and self.inside in ("sound", "presets", "env", "knobs", "knobenv"):
             picking = getattr(self.pages[self.inside], "picking", None)
             if not (picking and picking()):                    # (in the sample list it deletes a file)
                 self.sound.live.toggle()
@@ -285,8 +293,8 @@ class App:
                     self.tape.undo(redo=b == self.r3)
                 elif b == self.l3:
                     self.tape.arm()
-        elif self.section == "mix" and b is not None and b == self.l3:
-            if down:
+        elif self.section in ("mix", "song") and b is not None and b == self.l3:
+            if down and not self.select:
                 self.back()                               # L3: to the instruments
         elif b in PAGE_BUTTONS:
             self.press(PAGE_BUTTONS[b], down)
@@ -358,7 +366,7 @@ class App:
             self.list.move(x, y)
         else:
             page = self.pages[self.inside]
-            if self.inside in ("sound", "env") or getattr(page, "faster", False):     # held: a setting runs on faster and faster
+            if self.inside in ("sound", "env", "knobs", "knobenv") or getattr(page, "faster", False):     # held: a setting runs on faster and faster
                 page.dpad(x, y, self.select, repeat, min(8, 1 + int((time.time() - self.held_since) / 0.8)))
             else:
                 page.dpad(x, y, self.select, repeat)
@@ -394,8 +402,7 @@ class App:
             return self.menu.state()
         if self.deck.up():
             return self.deck.state()
-        live = self.sound.live
-        return self.page().state() + ((("live", self.sound.playing),) if live.on else ())
+        return self.page().state()
 
     def keep_up(self):
         """The time signature follows the song; samples that have gone missing are asked about."""
@@ -416,18 +423,15 @@ class App:
     def draw(self, what):
         import draw
         if what == ("quit",):
-            draw.message(self.screen, [("QUIT CONSOLE?", WHITE, 3), ("A: QUIT", WHITE, 3), ("B: NEVER MIND", GREY, 3)], 300)
+            self.screen.fill((0, 0, 0))
+            for k, (line, ink) in enumerate((("QUIT CONSOLE?", WHITE), ("A: QUIT", WHITE), ("B: NEVER MIND", GREY))):
+                draw._words(self.screen, 330, 300 + k * 56, line, ink, 3)
         elif what[0] == "menu":
             self.menu.draw(self.screen, what)
         elif what[0] == "deck":
             self.deck.draw(self.screen)
         else:
             self.page().draw(self.screen, what)
-            if self.sound.live.on:                             # a red square: hollow until it plays, then filled
-                import pygame
-                box = (996, 12, 22, 22)
-                self.screen.fill((0, 0, 0), (box[0] - 4, box[1] - 4, 30, 30))
-                pygame.draw.rect(self.screen, (230, 60, 50), box, 0 if self.sound.playing else 4)
 
 
 def main():
