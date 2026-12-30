@@ -190,6 +190,8 @@ class App:
             self.play_stop()
         elif what == "metronome":
             self.click.toggle()
+        elif what == "record" and self.section == "tape":
+            self.tape.record()                                # (as Select + START)
         elif what == "record":
             if not (self.section == "inst" and self.inside):       # (it goes on as long as you are on the instrument's pages)
                 self.jump("sound")

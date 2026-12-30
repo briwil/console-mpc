@@ -16,10 +16,10 @@ FIRST_DRUM = 36                                  # a keyboard's note for drum 1 
 OFF, FAINT, ROOT, LIT, HIT, REC = range(6)       # how a pad is lit: not, grey, yellow, white, green, red
 # a Launchpad's square buttons: along the top, and down the right side from the top
 TOP = ("up", "down", "left", "right", "session", "drums", "keys", "user")
-SIDE = ("side1", "side2", "side3", "side4", "side5", "side6", "side7", "shift")
+SIDE = ("play", "record", "side3", "side4", "side5", "side6", "side7", "shift")
 ARROWS = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
 PLACES = {"session": "sound", "drums": "seq", "keys": "mix", "user": "tape"}             # where they go
-SHIFTED = {"session": "play", "drums": "record", "keys": "metronome", "user": "undo"}    # ... and with shift
+SHIFTED = {"keys": "metronome", "user": "undo"}  # ... and with shift
 # the "MK3" kind (Launchpad Mini MK3, X, Pro MK3): its number in the messages that switch it over
 NEWER = (("mini mk3", 0x0D), ("lpminimk3", 0x0D), ("launchpad x", 0x0C), ("lpx", 0x0C), ("pro mk3", 0x0E), ("lppromk3", 0x0E))
 
@@ -243,8 +243,8 @@ class Pads:
 
     # ---- the square buttons
     def square(self, name, down):
-        """The arrows are the Brick's d-pad; the four beside them go to a page. With shift: up / down an octave, left / right as
-        L2 / R2, and play, record, metronome, undo."""
+        """The arrows are the Brick's d-pad; the four beside them go to a page; down the side play / stop and
+        record. With shift: up / down an octave, left / right as L2 / R2, and metronome, undo."""
         if not down:
             if self.pressed.pop(name, None) == "dpad":
                 self.asked.append(("dpad", self.arrows()))
@@ -259,8 +259,12 @@ class Pads:
                 self.asked.append(("section", x))
             elif synth_shown(self.sound.e):
                 self.octave = max(-2, min(4, self.octave + y))
-        elif name in PLACES:
-            self.asked.append((SHIFTED[name], None) if shift else ("page", PLACES[name]))
+        elif name in ("play", "record"):
+            self.asked.append((name, None))
+        elif shift and name in SHIFTED:
+            self.asked.append((SHIFTED[name], None))
+        elif not shift and name in PLACES:
+            self.asked.append(("page", PLACES[name]))
 
     def arrows(self):
         """Which way the arrows that are down point, as the d-pad would."""
@@ -367,15 +371,17 @@ class Pads:
                         how = ROOT if what == self.sound.lane else FAINT
                 wanted[(x, y)] = how
         shift, app = "shift" in self.pressed, self.app
-        for name in TOP + ("shift",):
+        for name in TOP + ("play", "record", "shift"):
             if name in self.pressed:
                 how = LIT
             elif shift and name in ("up", "down"):
                 how = OFF if not synth else ROOT if self.octave * ARROWS[name][1] > 0 else FAINT
-            elif shift and name == "session":
+            elif name == "play":
                 how = HIT if e.playing else FAINT
-            elif shift and name == "drums":
-                how = REC if self.sound.live.on else FAINT
+            elif name == "record":
+                how = REC if self.sound.live.on or e.recording else FAINT
+            elif shift and name in ("session", "drums"):
+                how = OFF
             elif shift and name == "keys":
                 how = ROOT if app.click.on else FAINT
             elif not shift and name in PLACES and app.at_page(PLACES[name]):
