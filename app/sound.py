@@ -1,20 +1,17 @@
 """The sound side of the app: finds the sound engine, starts it, and does what a tape machine does around it (play, stop,
 saving, the insert effects). Nothing here draws or reads a button.
 
-The engine itself (and a few fixes to it) is still read from where it is installed; it moves into this folder when the old
-Console is taken off."""
+The engine itself is Console's own, in pi-app."""
 import json
 import os
-import shutil
 import subprocess
 import sys
 import threading
 import time
 
 HOME = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
-APP_HOME = os.environ.get("CONSOLE_APP_HOME", os.path.join(HOME, "app"))      # the new app's own songs and files
+APP_HOME = os.environ.get("CONSOLE_APP_HOME", os.path.join(HOME, "app"))      # this app, its songs and files
 DATA = os.path.join(APP_HOME, "data")
-OLD_DATA = os.path.join(HOME, "data")                                         # the old Console's: only ever read
 
 
 def _read_json(path):
@@ -25,66 +22,13 @@ def _read_json(path):
         return {}
 
 
-def _read_json_list(path):
-    data = _read_json(path)
-    return data if isinstance(data, list) else []
-
-
-# ------------------------------------------------------------ copies of your songs
-
-def _newest(path):
-    newest = 0.0
-    for root, _dirs, files in os.walk(path):
-        for name in files:
-            newest = max(newest, os.path.getmtime(os.path.join(root, name)))
-    if os.path.isfile(path):
-        newest = os.path.getmtime(path)
-    return newest
-
-
-def _bring(src, dst):
-    """Copies src over dst when the old Console has changed it since it was last brought over. (Something made in the new
-    app, with no note of where it came from, is never written over.)"""
-    if not os.path.exists(src):
-        return
-    mark = dst + ".from"                              # when the original we hold was last written
-    if os.path.exists(dst) and not os.path.exists(mark):
-        return
-    when = str(_newest(src))
-    try:
-        with open(mark) as fh:
-            if fh.read() == when and os.path.exists(dst):
-                return
-    except OSError:
-        pass
-    if os.path.isdir(src):
-        shutil.rmtree(dst, ignore_errors=True)
-        shutil.copytree(src, dst)
-    else:
-        shutil.copy2(src, dst)
-    with open(mark, "w") as fh:
-        fh.write(when)
-
-
-def bring_project(name):
-    """One of the old Console's projects, copied in (or brought up to date)."""
-    _bring(os.path.join(OLD_DATA, "projects", name), os.path.join(DATA, "projects", name))
-    _bring(os.path.join(OLD_DATA, "songmode", name + ".json"), os.path.join(DATA, "songmode", name + ".json"))
-
-
-def copy_song():
-    """The project you had open last (at first: the old Console's), copied into the new app's own folder."""
+def folders():
+    """Where the songs are kept; settings.json names the one that was open last."""
     for d in (os.path.join(DATA, "projects"), os.path.join(DATA, "songmode")):
         os.makedirs(d, exist_ok=True)
-    settings = _read_json(os.path.join(OLD_DATA, "settings.json"))
-    settings.update(_read_json(os.path.join(DATA, "settings.json")))       # (the new app's own choices win)
-    name = settings.get("last_song", "Song 1")
-    with open(os.path.join(DATA, "settings.json"), "w") as fh:
-        json.dump(settings, fh)
-    if name and name not in _read_json_list(os.path.join(DATA, "hidden-projects.json")):
-        bring_project(name)
-    _bring(os.path.join(OLD_DATA, "kits"), os.path.join(DATA, "kits"))     # your saved presets
-    _bring(os.path.join(HOME, "insert-fx.json"), os.path.join(APP_HOME, "insert-fx.json"))
+    if not os.path.exists(os.path.join(DATA, "settings.json")):
+        with open(os.path.join(DATA, "settings.json"), "w") as fh:
+            json.dump({}, fh)
 
 
 # ------------------------------------------------------------ before the engine is imported
@@ -108,14 +52,13 @@ def prepare():
     os.environ["CONSOLE_PLATFORM"] = "move"
     os.environ.setdefault("CONSOLE_SAMPLES", "/userdata/console-samples:/userdata/music")
     try:
-        with open(os.path.join(OLD_DATA, "sample-folders.txt")) as fh:
+        with open(os.path.join(DATA, "sample-folders.txt")) as fh:
             os.environ["CONSOLE_SAMPLES"] += "".join(":" + line.strip() for line in fh if line.strip())
     except OSError:
         pass
     pi = os.path.join(HOME, "pi-app")
     here = os.path.dirname(os.path.abspath(__file__))
     sys.path[:0] = [here, pi, os.path.join(pi, "core"), os.path.join(pi, "schwung")]
-    sys.path += [os.path.join(HOME, "brick"), os.path.join(HOME, "mpc")]      # (the Brick's own files win)
 
     def samples():                                    # the list of samples, kept between runs (walking the card froze the start)
         import sampler

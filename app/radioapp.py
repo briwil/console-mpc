@@ -1,6 +1,5 @@
 """Radio: a separate app for the Brick's Ports menu. Internet radio stations (from radio-browser.info), played live.
 Lists in Console's look; the sound goes out of the Brick's speaker (ffmpeg decodes the station, aplay plays it)."""
-import json
 import math
 import os
 import shutil
@@ -17,12 +16,12 @@ os.environ["RADIO_DIRECT"] = "1"                   # (radio.py asks curl itself:
 
 import pygame                                      # noqa: E402
 import radio                                       # noqa: E402
-import rollview                                    # noqa: E402
+import draw as letters                             # noqa: E402
+from menuview import draw_list, title_bar         # noqa: E402
 
 B = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
-LISTFILE = "/tmp/console-radioapp-list.json"
 A_, B_, X_, Y_, MENU = 5, 4, 6, 7, 12                            # the Brick's buttons, as the viewer has them
-WHITE, GREY, BLACK = rollview.MENU_WHITE, (150, 150, 150), (0, 0, 0)
+WHITE, GREY, BLACK = letters.MENU_WHITE, (150, 150, 150), (0, 0, 0)
 
 
 def why(text):
@@ -203,17 +202,17 @@ def display_text(screen, player, disp):
             pad = name + "   "
             at = int(time.time() * 4) % len(pad)
             name = (pad + pad)[at:at + room]
-        rollview._words(screen, disp.x + 12, disp.y + 14, name, WHITE, 2)
-        rollview._words(screen, disp.x + 12, disp.y + 50, str(st.get("where", "")).upper()[:24], GREY, 2)
+        letters._words(screen, disp.x + 12, disp.y + 14, name, WHITE, 2)
+        letters._words(screen, disp.x + 12, disp.y + 50, str(st.get("where", "")).upper()[:24], GREY, 2)
         info = " ".join(x for x in (st.get("codec", ""), "%dK" % st["bitrate"] if st.get("bitrate") else "") if x)
-        rollview._words(screen, disp.x + 12, disp.y + 84, info, GREY, 2)
-        rollview._words(screen, disp.x + 12, disp.y + 130, state, WHITE, 2)
+        letters._words(screen, disp.x + 12, disp.y + 84, info, GREY, 2)
+        letters._words(screen, disp.x + 12, disp.y + 130, state, WHITE, 2)
         if radio.is_favorite(st):
             pygame.draw.circle(screen, (200, 40, 40), (disp.right - 26, disp.bottom - 24), 9)
             pygame.draw.circle(screen, (200, 40, 40), (disp.right - 12, disp.bottom - 24), 9)
             pygame.draw.polygon(screen, (200, 40, 40), [(disp.right - 36, disp.bottom - 20), (disp.right - 2, disp.bottom - 20), (disp.right - 19, disp.bottom - 4)])
     else:
-        rollview._words(screen, disp.x + 12, disp.y + 14, "NO STATION", GREY, 2)
+        letters._words(screen, disp.x + 12, disp.y + 14, "NO STATION", GREY, 2)
 
 
 _photo = [None, False]
@@ -225,7 +224,7 @@ def photo():
     if not _photo[1]:
         _photo[1] = True
         try:
-            _photo[0] = pygame.image.load(os.path.join(B, "radio-view.jpg")).convert()
+            _photo[0] = pygame.image.load(os.path.join(HERE, "radio-view.jpg")).convert()
         except (pygame.error, OSError):
             _photo[0] = None
     return _photo[0]
@@ -240,7 +239,7 @@ def draw_radio(screen, player):
         pygame.draw.rect(screen, BLACK, PHOTO_SCREEN)
         display_text(screen, player, PHOTO_SCREEN)
         for k, line in enumerate(("A: PLAY / PAUSE   X: FAVORITE   LEFT / RIGHT: STATION", "Y: SCREEN OFF   B: BACK")):
-            rollview._words(screen, 12, 690 + k * 24, line, WHITE if k == 0 else GREY, 2)
+            letters._words(screen, 12, 690 + k * 24, line, WHITE if k == 0 else GREY, 2)
         return
     body = pygame.Rect(36, 170, 952, 470)
     pygame.draw.rect(screen, BODY, body, border_radius=18)
@@ -268,14 +267,15 @@ def draw_radio(screen, player):
             pygame.draw.rect(screen, KEY, key, border_radius=7)
             pygame.draw.rect(screen, (90, 90, 96), key, 2, border_radius=7)
             label = "*0#"[c] if r == 3 else str(r * 3 + c + 1)
-            lw = rollview.cw(screen, 0, 0, label, 0, 8, 2, draw=False)
-            rollview.cw(screen, key.centerx - lw // 2, key.centery - 7, label, (170, 170, 176), 8, 2)
+            lw = letters.cw(screen, 0, 0, label, 0, 8, 2, draw=False)
+            letters.cw(screen, key.centerx - lw // 2, key.centery - 7, label, (170, 170, 176), 8, 2)
     for k, word in enumerate(("FM", "MW", "SW")):                                        # the band keys
         key = pygame.Rect(776, 244 + k * 50, 62, 38)
         pygame.draw.rect(screen, KEY, key, border_radius=7)
         pygame.draw.rect(screen, (90, 90, 96), key, 2, border_radius=7)
-        lw = rollview.cw(screen, 0, 0, word, 0, 8, 2, draw=False)
-        rollview.cw(screen, key.centerx - lw // 2, key.centery - 7, word, (170, 170, 176), 8, 2)
+        lw = letters.cw(screen, 0, 0, word, 0, 8, 2, draw=False)
+        letters.cw(screen, key.centerx - lw // 2, key.centery - 7, word, (170, 170, 176), 8, 2)
+    st = player.station
     turn = (sum(ord(ch) for ch in st["url"]) % 360) if st else 0                         # the tuning knob sits where the station is
     for k, (cy, word) in enumerate(((290, "TUNING"), (430, "FINE TUNING"), (570, "VOLUME"))):
         cx = 912
@@ -286,12 +286,12 @@ def draw_radio(screen, player):
         pygame.draw.circle(screen, (70, 70, 76), (cx, cy), 40, 3)
         ang = math.radians(turn * (1, 3, 0)[k] - 90 if k < 2 else -60)
         pygame.draw.line(screen, WHITE, (cx, cy), (cx + 36 * math.cos(ang), cy + 36 * math.sin(ang)), 4)
-        lw = rollview.cw(screen, 0, 0, word, 0, 8, 1.5, draw=False)
-        rollview.cw(screen, cx - lw // 2, cy + 56, word, GREY, 8, 1.5)
-    rollview._words(screen, 646, 590, "CONSOLE", (150, 150, 150), 2)
-    rollview._words(screen, 646, 614, "RADIO", (150, 150, 150), 2)
+        lw = letters.cw(screen, 0, 0, word, 0, 8, 1.5, draw=False)
+        letters.cw(screen, cx - lw // 2, cy + 56, word, GREY, 8, 1.5)
+    letters._words(screen, 646, 590, "CONSOLE", (150, 150, 150), 2)
+    letters._words(screen, 646, 614, "RADIO", (150, 150, 150), 2)
     for k, line in enumerate(("A: PLAY / PAUSE   X: FAVORITE   LEFT / RIGHT: STATION", "Y: SCREEN OFF   B: BACK")):
-        rollview._words(screen, 12, 690 + k * 24, line, WHITE if k == 0 else GREY, 2)
+        letters._words(screen, 12, 690 + k * 24, line, WHITE if k == 0 else GREY, 2)
 
 
 # ------------------------------------------------------------------ drawing
@@ -299,7 +299,7 @@ def draw(screen, lists, player, mode, quit_ask, view=None):
     if quit_ask:
         screen.fill(BLACK)
         for k, (line, grey) in enumerate((("QUIT RADIO?", False), ("A: QUIT", False), ("B: NEVER MIND", True))):
-            rollview._words(screen, 330, 300 + k * 56, line, GREY if grey else WHITE, 3)
+            letters._words(screen, 330, 300 + k * 56, line, GREY if grey else WHITE, 3)
         return
     if view == "radio":
         draw_radio(screen, player)
@@ -308,30 +308,26 @@ def draw(screen, lists, player, mode, quit_ask, view=None):
         st = player.station
         screen.fill(BLACK)
         state = "NO SOUND" if player.failed else "PLAYING" if player.playing else "PAUSED"
-        rollview._title_bar(screen, "RADIO", state)
+        title_bar(screen, "RADIO", state)
         name = st["name"].upper()
         lines = [name[i:i + 21] for i in range(0, min(len(name), 63), 21)]
         for k, line in enumerate(lines):
-            rollview._words(screen, 24, 90 + k * 76, line, WHITE, 6)
+            letters._words(screen, 24, 90 + k * 76, line, WHITE, 6)
         y = 90 + len(lines) * 76 + 24
-        rollview._words(screen, 24, y, str(st.get("where", "")).upper()[:41], GREY, 3)
+        letters._words(screen, 24, y, str(st.get("where", "")).upper()[:41], GREY, 3)
         info = " ".join(x for x in (st.get("codec", ""), "%dK" % st["bitrate"] if st.get("bitrate") else "",
                                     "FAV" if radio.is_favorite(st) else "") if x)
-        rollview._words(screen, 24, y + 44, info, GREY, 3)
+        letters._words(screen, 24, y + 44, info, GREY, 3)
         hints = ("A: PLAY / PAUSE   X: FAVORITE", "LEFT / RIGHT: THE STATION BEFORE / AFTER", "B: BACK TO THE LIST (IT KEEPS PLAYING)")
         for k, line in enumerate(hints):
-            rollview._words(screen, 12, 690 + k * 24, line, GREY if k == 2 else WHITE, 2)
+            letters._words(screen, 12, 690 + k * 24, line, GREY if k == 2 else WHITE, 2)
         return
     playing = player.station["url"] if player.station and player.playing else None
     favs = {f["url"] for f in radio.favorites()}
     rows = [[r[0], " ".join(w for w in ("FAV" if r[1] == "rstation" and r[2]["url"] in favs else "",
                                         "PLAYING" if r[1] == "rstation" and r[2]["url"] == playing else "") if w), False] for r in lists.rows]
     foot = "A: OPEN" if lists.rows and lists.rows[lists.pick][1] != "rstation" else "A: PLAY   X: FAVORITE"
-    with open(LISTFILE, "w") as fh:
-        json.dump({"title": lists.title or "RADIO", "right": "", "rows": rows, "pick": lists.pick, "boxed": False,
-                   "foot": foot + "   B: BACK   MENU: QUIT"}, fh)
-    rollview.LIST = LISTFILE
-    rollview.draw_list(screen)
+    draw_list(screen, lists.title or "RADIO", rows, lists.pick, foot=foot + "   B: BACK   MENU: QUIT")
 
 
 # ------------------------------------------------------------------ the app

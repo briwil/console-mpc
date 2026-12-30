@@ -46,12 +46,11 @@ def _machines():
 
 
 def _picture(mid):
-    """The instrument's picture for its box (move/instimg/<id>.txt: 64 rows of 32 hex digits, a dot a bit), or None."""
+    """The instrument's picture for its box (instimg/<id>.txt: 64 rows of 32 hex digits, a dot a bit), or None."""
     if mid not in _pics:
         out = None
         try:
-            home = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
-            rows = open(os.path.join(home, "move", "instimg", "%s.txt" % mid)).read().split()
+            rows = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "instimg", "%s.txt" % mid)).read().split()
             img = np.array([[(int(row, 16) >> (127 - x)) & 1 for x in range(128)] for row in rows[:64]], np.float32)
             big = img[:, 41:87].repeat(5, 0).repeat(5, 1)[:320, :232]
             big = np.pad(big, ((0, 320 - big.shape[0]), (0, 232 - big.shape[1])))

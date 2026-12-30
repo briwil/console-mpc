@@ -1,10 +1,13 @@
-# Console on the TrimUI Brick Hammer (first test build)
+# Console on the TrimUI Brick Hammer
+
+The app is in `../app` (see its README). This folder has the installer, the updater script, the sound driver (`jack_brick.c`) and the FLAC reader;
+`relink.py`, `envpage.py`, `samplerx.py`, `trimsave.py` and `songs.py` are only here for the MPC build.
 
 Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has no pip).
 
 - Install (about 80 MB): `curl -fsSL https://raw.githubusercontent.com/briwil/console-mpc/main/brick/install.sh | sh`
-- Update the Brick files only: `curl -fsSL https://raw.githubusercontent.com/briwil/console-mpc/main/brick/update.sh | sh`
-- Start: the Ports menu (Console), or `sh /userdata/console-brick/brick/run.sh` over ssh.
+- Update: `curl -fsSL https://raw.githubusercontent.com/briwil/console-mpc/main/brick/update.sh | sh`
+- Start: the Ports menu (Console), or `sh /userdata/console-brick/app/run.sh` over ssh.
 
 ## Controls
 
@@ -72,8 +75,8 @@ press up/down for its velocity (how full the box is), left/right for its chance.
 
 ## If it locks up
 
-Starting another program from inside Console hung the Brick, so `start.py` blocks that (no compiling, and exports are WAV only).
-`check.sh` runs Console for 30 seconds without the screen and keeps `check.log` and `trace.log`.
+Starting another program from inside Console hung the Brick, so `app/sound.py` blocks that (no compiling, and exports are WAV only).
+Its messages are in `/userdata/console-brick/app/app.log`, freezes in `app/lag.txt`.
 
 **Updating:** project menu (R3) > UPDATE CONSOLE, pressed twice: Console saves, updates and reopens. "Update Console" in the Ports menu still works. Both need Wi-Fi.
 

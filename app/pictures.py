@@ -20,8 +20,7 @@ _kept = {}                              # the last few pictures, drawn big
 
 def _dots(folder, mid):
     try:
-        home = os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
-        with open(os.path.join(home, "move", folder, "%s.txt" % mid)) as fh:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), folder, "%s.txt" % mid)) as fh:
             rows = fh.read().split()
         return np.array([[(int(row, 16) >> (127 - x)) & 1 for x in range(128)] for row in rows[:64]], np.uint8)
     except (OSError, ValueError):

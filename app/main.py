@@ -544,7 +544,7 @@ def main():
     import pygame
     import volume
     ask_volume = volume_asker()
-    sound.copy_song()
+    sound.folders()
     sound.prepare()
     volume.ask = ask_volume
     pygame.display.init()

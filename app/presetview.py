@@ -16,8 +16,8 @@ NAME_WAIT = 0.25                        # the synth needs a moment after a prese
 
 def kept_names():
     """The synths' own preset names (read from a synth only once you land on a preset, so they were read beforehand)."""
-    names, home = {}, os.environ.get("CONSOLE_HOME", "/userdata/console-brick")
-    for path in (os.path.join(home, "mpc", "preset-names.json"), os.path.join(home, "data", "preset-names.json")):
+    names = {}
+    for path in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "preset-names.json"),):
         try:
             with open(path) as fh:
                 for key, name in json.load(fh).items():

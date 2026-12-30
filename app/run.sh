@@ -1,11 +1,12 @@
 #!/bin/sh
-# Starts the new Console (made for the Brick). MENU quits. It keeps its own copies of your songs in app/data.
+# Starts Console on the Brick. MENU quits. The songs are in app/data.
 B=/userdata/console-brick
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run}
 export CONSOLE_HOME=$B CONSOLE_APP_HOME=$B/app CONSOLE_PIDFILE=/tmp/console.pid
-export CONSOLE_LIBJACK=$B/brick/libjack_brick.so PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1
+export CONSOLE_LIBJACK=$B/app/libjack_brick.so PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1
 mkdir -p $B/app/data
-find $B/pi-app $B/mpc -name "*.so" -exec touch -d "2035-01-01 00:00" {} +      # (newer than the code, so nothing tries to rebuild them)
+rm -rf $B/brick                                  # (what an update from the old Console left behind)
+find $B/pi-app -name "*.so" -exec touch -d "2035-01-01 00:00" {} +      # (newer than the code, so nothing tries to rebuild them)
 rm -f /tmp/console-update-wanted
 [ -n "$BRICK_FROM_MENU" ] || killall -STOP emulationstation
 speaker() { amixer -c 0 cset name='HpSpeaker Switch' on >/dev/null 2>&1; }
@@ -26,7 +27,7 @@ done_() {
 }
 trap done_ EXIT
 trap 'exit 0' INT TERM HUP
-python3 $B/brick/radiod.py > /tmp/console-radiod.log 2>&1 &         # (the radio's helper: Console can't start programs itself)
+python3 $B/app/radiod.py > /tmp/console-radiod.log 2>&1 &         # (the radio's helper: Console can't start programs itself)
 RADIOD=$!
 PYTHONPATH=/userdata/console-libs python3 $B/app/main.py > $B/app/app.log 2>&1 &
 APP=$!
@@ -40,7 +41,7 @@ tail -n 25 $B/app/app.log
   if [ -e /tmp/console-update-wanted ]; then
     rm -f /tmp/console-update-wanted
     done_; APP=""; KEEP=""; trap - EXIT
-    CONSOLE_REOPEN=1 python3 $B/brick/updater.py
+    CONSOLE_REOPEN=1 python3 $B/app/updater.py
     exec sh $B/app/run.sh
   fi
   exit 0

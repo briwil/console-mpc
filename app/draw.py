@@ -18,8 +18,7 @@ def _where():
     here = os.path.dirname(os.path.abspath(__file__))
     for path in (os.environ.get("CONSOLE_FONT", ""), os.path.join(here, "Silkscreen-Regular.ttf"),
                  os.path.join(here, "..", "mpcui", "fonts", "Silkscreen-Regular.ttf"),
-                 os.path.join(here, "..", "brick", "Silkscreen-Regular.ttf"),
-                 os.path.join(here, "..", "mpc", "fonts", "Silkscreen-Regular.ttf")):
+                 os.path.join(here, "..", "Silkscreen-Regular.ttf")):
         if path and os.path.exists(path):
             _fontpath.append(path)
             return path

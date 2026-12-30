@@ -28,16 +28,17 @@ def main():
     try:                                  # the menu's black and white, with its letters
         # the letters need numpy, which lives here and is only on the path when run.sh starts Console
         sys.path.append("/userdata/console-libs")
-        import rollview
+        import draw as letters
+        from menuview import title_bar
 
         def draw(title, line):
-            rollview._title_bar(screen, "UPDATE CONSOLE")
+            title_bar(screen, "UPDATE CONSOLE")
             for words, y, size in ((title, 320, 7), (line, 420, 4)):
                 words = words[:1024 // (6 * size)]
-                rollview._words(screen, 512 - rollview.cw(screen, 0, 0, words, 0, 8, size, draw=False) // 2, y, words, rollview.MENU_WHITE, size)
+                letters._words(screen, 512 - letters.cw(screen, 0, 0, words, 0, 8, size, draw=False) // 2, y, words, letters.MENU_WHITE, size)
             if title.startswith("Updating"):
-                rollview._words(screen, 12, 730, "B / MENU: CANCEL", (150, 150, 150), 2)
-        rollview._words(screen, 0, 0, " ", (0, 0, 0))     # (its letters load now, before any update)
+                letters._words(screen, 12, 730, "B / MENU: CANCEL", (150, 150, 150), 2)
+        letters._words(screen, 0, 0, " ", (0, 0, 0))     # (its letters load now, before any update)
     except Exception as ex:               # noqa: BLE001 (updating is how a broken copy gets mended: never stop here)
         print("plain letters:", ex)
         try:                              # (why, for whoever looks: next to the update log)

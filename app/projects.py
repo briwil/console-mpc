@@ -1,4 +1,4 @@
-"""The projects (the new app's own, plus the old Console's, copied in when opened), presets and pattern edits: what the
+"""The projects, presets and pattern edits: what the
 menu does. Nothing here draws or reads a button."""
 import copy
 import json
@@ -9,36 +9,14 @@ import time
 import sound
 
 MAX_NAME = 24
-HIDDEN = os.path.join(sound.DATA, "hidden-projects.json")     # old Console's projects deleted or renamed here
 
 
-def _folder(name, data=None):
-    return os.path.join(data or sound.DATA, "projects", name)
+def _folder(name):
+    return os.path.join(sound.DATA, "projects", name)
 
 
 def _songmode(name):
     return os.path.join(sound.DATA, "songmode", "%s.json" % name)
-
-
-def hidden():
-    try:
-        with open(HIDDEN) as fh:
-            return set(json.load(fh))
-    except (OSError, ValueError, TypeError):
-        return set()
-
-
-def _hide(name, on=True):
-    names = hidden()
-    names = names | {name} if on else names - {name}
-    with open(HIDDEN, "w") as fh:
-        json.dump(sorted(names), fh)
-
-
-def _drop_mark(name):
-    for path in (_folder(name) + ".from", _songmode(name) + ".from"):
-        if os.path.exists(path):
-            os.remove(path)
 
 
 class Projects:
@@ -47,13 +25,11 @@ class Projects:
 
     def names(self):
         """Every project, newest first."""
-        found = {}
-        for data in (sound.OLD_DATA, sound.DATA):
-            top = os.path.join(data, "projects")
-            for name in os.listdir(top) if os.path.isdir(top) else []:
-                path = os.path.join(top, name)
-                if os.path.isdir(path) and not name.startswith(".") and not (data == sound.OLD_DATA and name in hidden()):
-                    found[name] = os.path.getmtime(path)          # (the new app's own time counts, when it has one)
+        found, top = {}, os.path.join(sound.DATA, "projects")
+        for name in os.listdir(top) if os.path.isdir(top) else []:
+            path = os.path.join(top, name)
+            if os.path.isdir(path) and not name.startswith("."):
+                found[name] = os.path.getmtime(path)
         return sorted(found, key=lambda n: found[n], reverse=True)
 
     def exists(self, name):
@@ -84,8 +60,6 @@ class Projects:
 
     def open(self, name):
         self.settle()
-        if name not in hidden():
-            sound.bring_project(name)
         self.e.open_song(name)
         self.sound.song.load()
 
@@ -97,20 +71,14 @@ class Projects:
         self.e.save_as(name)
         if os.path.exists(old):
             os.replace(old, _songmode(name))
-        _drop_mark(name)
         self.sound.song.load()
         self.sound.song.save()
 
     def rename(self, old, new):
-        if not os.path.isdir(_folder(old)):
-            sound.bring_project(old)
         is_open = self.e.song == old
         self.e.rename_song(old, new)
         if os.path.exists(_songmode(old)):
             os.replace(_songmode(old), _songmode(new))
-        _drop_mark(old)
-        if os.path.exists(_folder(old, sound.OLD_DATA)):
-            _hide(old)
         if is_open:
             self.e.remember("last_song", new)
             self.sound.song.load()
@@ -119,11 +87,8 @@ class Projects:
         if name == self.e.song:
             return False
         shutil.rmtree(_folder(name), ignore_errors=True)
-        _drop_mark(name)
         if os.path.exists(_songmode(name)):
             os.remove(_songmode(name))
-        if os.path.exists(_folder(name, sound.OLD_DATA)):
-            _hide(name)                                   # (the old Console keeps its own)
         return True
 
     # ---- presets (the instrument you are on)

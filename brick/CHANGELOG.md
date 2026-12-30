@@ -1,3 +1,4 @@
+- There is one Console now: "Console" opens the new app, Console New is gone from the menu, and the old app is deleted from the Brick. Songs and presets only the old one had come along.
 - Console New: the Launchpad's square buttons. Arrows: the d-pad. Session / Drums / Keys / User: sound, sequencer, mixer, tape. Down the right side: play / stop, record, A, B, X, Y, Select. Stop Solo Mute: shift (octave, sections, metronome, undo).
 - Console New: a Launchpad or MIDI keyboard in the Brick's top port plays and records; ENDLESS is in the sequencer's menu while one is plugged in. SETTINGS has METRONOME and COUNT IN (they click now), NO ANIMATION, and INPUT (a USB audio interface).
 - Console New: compared with the old app screen by screen and put right: pictures for choosing instruments and effects, the Sampler's and MrSample's sound pages, the menu, SETTINGS, the tape, and what B, Select + A and L3 do.
