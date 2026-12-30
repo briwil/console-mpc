@@ -179,6 +179,8 @@ class App:
         """A Launchpad's square button (pads.py)."""
         if what == "dpad":
             self.hat(*how)
+        elif what == "button":
+            self.button({"a": A, "b": B, "x": X, "y": Y, "select": SELECT}[how[0]], how[1])
         elif self.asking_quit:
             return
         elif what == "page":

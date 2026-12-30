@@ -16,7 +16,8 @@ FIRST_DRUM = 36                                  # a keyboard's note for drum 1 
 OFF, FAINT, ROOT, LIT, HIT, REC = range(6)       # how a pad is lit: not, grey, yellow, white, green, red
 # a Launchpad's square buttons: along the top, and down the right side from the top
 TOP = ("up", "down", "left", "right", "session", "drums", "keys", "user")
-SIDE = ("play", "record", "side3", "side4", "side5", "side6", "side7", "shift")
+SIDE = ("play", "record", "a", "b", "x", "y", "select", "shift")
+BRICK = ("a", "b", "x", "y", "select")          # the same as the Brick's own
 ARROWS = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
 PLACES = {"session": "sound", "drums": "seq", "keys": "mix", "user": "tape"}             # where they go
 SHIFTED = {"keys": "metronome", "user": "undo"}  # ... and with shift
@@ -243,14 +244,19 @@ class Pads:
 
     # ---- the square buttons
     def square(self, name, down):
-        """The arrows are the Brick's d-pad; the four beside them go to a page; down the side play / stop and
-        record. With shift: up / down an octave, left / right as L2 / R2, and metronome, undo."""
+        """The arrows are the Brick's d-pad; the four beside them go to a page; down the side play / stop,
+        record, and the Brick's A, B, X, Y and Select. With shift: up / down an octave, left / right as L2 / R2, and metronome, undo."""
         if not down:
-            if self.pressed.pop(name, None) == "dpad":
+            how = self.pressed.pop(name, None)
+            if how == "dpad":
                 self.asked.append(("dpad", self.arrows()))
+            elif how == "brick":
+                self.asked.append(("button", (name, False)))
             return
         shift = "shift" in self.pressed
-        self.pressed[name] = "dpad" if name in ARROWS and not shift else "once"
+        if name in self.pressed:
+            return
+        self.pressed[name] = "dpad" if name in ARROWS and not shift else "brick" if name in BRICK else "once"
         if name in ARROWS:
             x, y = ARROWS[name]
             if not shift:
@@ -259,6 +265,8 @@ class Pads:
                 self.asked.append(("section", x))
             elif synth_shown(self.sound.e):
                 self.octave = max(-2, min(4, self.octave + y))
+        elif name in BRICK:
+            self.asked.append(("button", (name, True)))
         elif name in ("play", "record"):
             self.asked.append((name, None))
         elif shift and name in SHIFTED:
@@ -371,7 +379,7 @@ class Pads:
                         how = ROOT if what == self.sound.lane else FAINT
                 wanted[(x, y)] = how
         shift, app = "shift" in self.pressed, self.app
-        for name in TOP + ("play", "record", "shift"):
+        for name in TOP + SIDE:
             if name in self.pressed:
                 how = LIT
             elif shift and name in ("up", "down"):
