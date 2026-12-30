@@ -59,6 +59,9 @@ def volume_asker():
     return ask
 
 
+HELD_BACK = ("presets", "sound", "knobs", "env", "knobenv")      # where B sounds, and held a while goes back
+
+
 class App:
     def __init__(self, screen, snd):
         import autopage
@@ -341,6 +344,8 @@ class App:
                 else:
                     self.back_hold = 0.0
             result = page.button(name, down, self.select)
+            if name == "b" and down and self.inside in HELD_BACK and not (getattr(page, "picking", None) and page.picking()):
+                self.back_hold = self.back_down           # (B sounds there; held, it goes back)
             if result == "back":
                 self.back_hold = self.back_down
                 self.back_press()

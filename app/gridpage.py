@@ -17,6 +17,9 @@ class Grid(Sounds):
     PER = 4
     HINTS = (MOVE, "L1 / R1: PAGES")
     faster = True                       # (a held d-pad runs on faster)
+    AT = [0, 0]                         # the picked place: the same one from page to page
+    row = property(lambda self: Grid.AT[0], lambda self, v: Grid.AT.__setitem__(0, v))
+    col = property(lambda self: Grid.AT[1], lambda self, v: Grid.AT.__setitem__(1, v))
 
     def title(self):
         raise NotImplementedError

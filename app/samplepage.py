@@ -159,6 +159,9 @@ class SamplePage:
     def available(self):
         return sampler(self.sound.e) is not None
 
+    def picking(self):
+        return self.picker.active
+
     def _trim(self):
         import wavepage
         wavepage.FLAG[0] = True

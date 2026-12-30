@@ -1,3 +1,4 @@
+- Console New: compared with the old app screen by screen and put right: pictures for choosing instruments and effects, the Sampler's and MrSample's sound pages, the menu, SETTINGS, the tape, and what B, Select + A and L3 do.
 - Console New: instruments and effects are chosen by their pictures again, one at a time, left and right, as in Console.
 
 - Console New: on an empty slot the list of instruments starts with the first one picked (nothing was, and A did nothing).

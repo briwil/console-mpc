@@ -435,7 +435,7 @@ class Menu:
                 self.cursor = max(0, min(len(self.name), self.cursor + (1 if name == "r1" else -1)))
             elif name == "r3":
                 self.close()
-        elif name == "r3":
+        elif name in ("r3", "y"):                           # (the buttons that open it)
             self.close()
         elif m.startswith("ask_"):
             if name == "start":
