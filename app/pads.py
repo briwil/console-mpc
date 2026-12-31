@@ -47,6 +47,22 @@ def cards():
     return found
 
 
+def cables(card):
+    """An open file for each of its cables, to read and write."""
+    fds = []
+    for path in sorted(glob.glob("/dev/snd/midiC%dD*" % card)):
+        while len(fds) < 8:                      # (each time it is opened it is the next cable, until there are no more)
+            try:
+                fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+            except OSError:
+                try:
+                    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                except OSError:
+                    break
+            fds.append(fd)
+    return fds
+
+
 class Parser:
     """A MIDI cable's bytes, into messages."""
 
@@ -71,18 +87,8 @@ class Device:
 
     def __init__(self, card, name):
         self.card, self.name = card, name
-        self.fds, self.parsers = [], {}
-        for path in sorted(glob.glob("/dev/snd/midiC%dD*" % card)):
-            while len(self.fds) < 8:             # (each time it is opened it is the next cable, until there are no more)
-                try:
-                    fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
-                except OSError:
-                    try:
-                        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-                    except OSError:
-                        break
-                self.fds.append(fd)
-                self.parsers[fd] = Parser()
+        self.fds = cables(card)
+        self.parsers = {fd: Parser() for fd in self.fds}
         self.kind = next((k for words, k in NEWER if words in name), None)
         self.grid = "launchpad" in name or self.kind is not None
         self.lit = {}
