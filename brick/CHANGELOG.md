@@ -1,4 +1,4 @@
-- Song page: hold Y and press left / right to zoom a little, up / down to zoom a lot (1 to 64 measures). The grid (Select + up / down) is written in the hint line, and the little lines on the rows show it at every zoom.
+- Song page: hold Y and press left / right to zoom a little, up / down to zoom a lot (1 to 64 measures), around the playhead, or the cursor while stopped. While the song plays the timeline goes on with the playhead when it runs off the screen. The grid (Select + up / down) is written in the hint line, and the little lines on the rows show it at every zoom.
 - The Sampler and MrSample with no samples to be found: A says where to put them (it did nothing), and looks again. MrSample with no sample in it: A opens the sample picker (Select + A as before).
 - The sound page has eight settings to a row, as a Launchpad's pads: the four rows on the screen are the pads' top four rows. X / Y goes to further rows and the pads follow. Long names are shortened; the picked one shows whole.
 - The map plays on every change of page, not only between the four sections (SETTINGS > NO ANIMATION turns it off), and the tape pages have their hint lines along the bottom.

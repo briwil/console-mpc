@@ -46,6 +46,8 @@ class SongPage:
         self.want = 0                                # the column kept while going up and down past boxes
         self.first, self.wide = 0, 8                 # the first tick on screen, and how many measures (of SPANS)
         self.zooming = False                         # Y is held
+        self.looked = None                           # where the cursor was when the window last went to it (None: go there)
+        self.chased = True                           # the playhead was on the screen: the window goes on with it
         self.asking = False                          # BOUNCE pressed: the buttons ask STEMS or TAPE
         self.hold = None                             # {"b": the button, "row", "from": box, "to": box, "used"}
         self.still = None                            # (what the picture without the playhead shows, that picture)
@@ -84,6 +86,8 @@ class SongPage:
     def button(self, name, down):
         """name: a, b, x, y, l1, r1. Returns "back" for a plain B."""
         self.refresh()
+        if down and name != "y":
+            self.looked = None                       # (what is done at the cursor is seen)
         if name == "y":
             self.zooming = down and not self.hold
             return
@@ -133,16 +137,19 @@ class SongPage:
         self.refresh()
 
     def _zoom(self, small, big):
-        """Right / up: closer. A little: the next of SPANS; a lot: half or twice as much. The cursor keeps its place on the screen."""
+        """Right / up: closer. A little: the next of SPANS; a lot: half or twice as much. The playhead
+        (when nothing plays: the cursor) comes to the middle."""
         k = SPANS.index(self.wide)
         if small:
             k -= small
         elif big:
             want = self.wide / 2 if big > 0 else self.wide * 2
             k = min(range(len(SPANS)), key=lambda i: abs(SPANS[i] - want))
-        part = min(1.0, max(0.0, (self.pos - self.first) / self.span()))
         self.wide = SPANS[max(0, min(len(SPANS) - 1, k))]
-        self.first = max(0, round((self.pos - part * self.span()) / MEASURE) * MEASURE)
+        at = self.playing_at()
+        at = self.pos if at is None else int(at)
+        self.first = max(0, round((at - self.span() / 2) / TICKS) * TICKS)
+        self.looked, self.chased = self.pos, True
 
     def _measure(self, way):
         """L1 / R1: a measure on or back, landing on a box's start rather than inside it."""
@@ -225,18 +232,30 @@ class SongPage:
         return int(MEASURE * self.wide)
 
     def follow(self):
+        """The window goes to the cursor when that moves, and on with the playhead when that runs off the screen (or goes back to
+        the start). Moved away from the playhead, it stays there until the playhead comes by."""
         span = self.span()
-        if self.pos < self.first:
-            self.first = self.pos
-        elif self.pos >= self.first + span:
-            self.first = self.pos - span + MEASURE
-        self.first = max(0, self.first // MEASURE * MEASURE)
+        if self.pos != self.looked:
+            self.looked = self.pos
+            self.chased = self.chased and self.first <= self.pos < self.first + span
+            if self.pos < self.first:
+                self.first = self.pos // MEASURE * MEASURE
+            elif self.pos >= self.first + span:
+                self.first = max(0, (self.pos - span + MEASURE) // MEASURE * MEASURE)
+        at = self.playing_at()
+        if at is None:
+            self.chased = True
+            return
+        there = self.first <= at < self.first + span
+        if not there and self.chased and not self.hold:
+            self.first, there = int(at) // MEASURE * MEASURE, True
+        self.chased = there or (self.chased and bool(self.hold))
 
     def height(self):
         return min(76, 456 // max(1, len(self.rows)))
 
-    def head(self):
-        """Where the playhead is on screen (None: not playing, or not in this window)."""
+    def playing_at(self):
+        """The tick the playhead is on (None: the song isn't playing)."""
         song, e = self.song, self.sound.e
         if not (e.playing and song.on and song.any_boxes()):
             return None
@@ -249,7 +268,12 @@ class SongPage:
             at %= end
         elif at >= end:
             return None
-        if not self.first <= at < self.first + self.span():
+        return at
+
+    def head(self):
+        """Where the playhead is on screen (None: not playing, or not in this window)."""
+        at = self.playing_at()
+        if at is None or not self.first <= at < self.first + self.span():
             return None
         return int(X + (at - self.first) * WIDE / self.span())
 
@@ -303,12 +327,10 @@ class SongPage:
         px = WIDE / span
         at = lambda tick: int(X + (tick - first) * px)
         some = next(k for k in (1, 2, 4, 8) if k * MEASURE * px >= 50)       # (many measures: not every number)
-        for m in range(-(-span // MEASURE)):
-            number = first // MEASURE + m + 1
-            if (number - 1) % some:
-                continue
-            text(at(first + m * MEASURE) + int(MEASURE * px) // 2, 102, str(number),
-                 INK if number % 4 == 1 else GREY, centre=True)
+        for m in range(first // MEASURE, -(-(first + span) // MEASURE)):
+            x = at(m * MEASURE) + int(MEASURE * px) // 2
+            if m % some == 0 and X + 8 <= x <= X + WIDE - 8:
+                text(x, 102, str(m + 1), INK if m % 4 == 0 else GREY, centre=True)
 
         h = self.hold
         shown = [[list(box) for box in r["boxes"]] for r in rows]
@@ -347,7 +369,7 @@ class SongPage:
             every = self.step()                      # (the grid, as far as it can be told apart)
             while every * px < 6:
                 every *= 2
-            for t in range(first + every, first + span, every):
+            for t in range((first // every + 1) * every, first + span, every):
                 x = at(t)
                 long, c = ((min(18, tall // 3), (150, 150, 150)) if t % MEASURE == 0 else
                            (8, (100, 100, 100)) if t % TICKS == 0 else (4, (80, 80, 80)))
@@ -358,8 +380,9 @@ class SongPage:
             row, box = picked
             start, length = (box[0], box[1]) if box else (self.pos, min([self.step()] + [b[0] - self.pos for b in shown[row] if b[0] > self.pos]))
             left, right = max(X, at(start)), min(X + WIDE, at(start + length))
-            rect = pygame.Rect(left + 2, TOP + row * high + 4, max(3, right - left - 6), high - 10)
-            pygame.draw.rect(screen, WHITE, rect.inflate(10, 10), 5, border_radius=2)
+            if right > left:                         # (it can be off the screen while the playhead is followed)
+                rect = pygame.Rect(left + 2, TOP + row * high + 4, max(3, right - left - 6), high - 10)
+                pygame.draw.rect(screen, WHITE, rect.inflate(10, 10), 5, border_radius=2)
 
         end = max([b[0] + b[1] for row in shown for b in row] + [first + span, self.pos + 1])     # the scroll bar
         pygame.draw.rect(screen, WHITE, (X, 604, 600, 16), 3, border_radius=1)
