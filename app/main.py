@@ -117,6 +117,7 @@ class App:
         self.back_tap = self.back_down = self.back_hold = 0.0
         self.menu = menuview.Menu(self)
         self.pads = pads.Pads(self)                          # a Launchpad or keyboard
+        self.pages["seq"].playing_pads = self.pads.playing
         self.pages["seq"].controller = lambda: self.pads.connected
         self.tape.outside = lambda: self.usb.on
         self.tape.click = self.click

@@ -18,9 +18,12 @@ bottom left 4 x 4. Its square buttons: the arrows are the d-pad;
 Session, Drums, Keys, User go to the instrument, the song, the mixer, the tape, and pressed again round that section's pages; "Stop Solo Mute" is shift. Shift + up / down: an
 octave; + left / right: L2 / R2; + Keys: metronome; + User: undo. Down the right side:
 play / stop, record (into the pattern; on the tape page, onto the tape), then A, B, X, Y, Select as on the Brick. The top two rows are the page's settings: a pad picks one, up / down
-change it (more than 16: right, past the last one, brings the next 16). On the sequencer's piano roll they are the steps of the picked
-drum or note: a tap turns one on or off; held, up / down is its velocity and left / right its chance (several held: all of them); shift +
-left / right is another drum or note there. Shift + Session on the sequencer page opens
+change it (more than 16: right, past the last one, brings the next 16). On the sequencer's piano roll the top two rows are 16 steps with every
+note together and the two under them the same 16 of the lane the cursor is on (faint where empty). A tap on an empty step puts a
+note there (top rows: the notes held on the pads, or the one last played); a step with a note sounds while held (drums: once, when
+stopped), and a quick tap takes it off (top rows: all of that step's notes). Held, up / down is the velocity and left / right the
+chance; shift + left / right is another drum or note. Lanes of different lengths each end where they do, and the top rows then
+show no playhead. Shift + Session on the sequencer page opens
 its menu, and again goes round it; any pad or A chooses (A only, when notes would be erased).
 PLAYHEADS: top row 1-4 pick a playhead, 5-8 turn them on / off; second row the picked one's settings (the arrows: pick, change; right goes on
 to the next eight). A playhead's pad held + the lowest and highest note or drum: what it reads. Shift: the steps, as many rows as the pattern
