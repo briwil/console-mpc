@@ -113,6 +113,7 @@ class App:
         self.asking_quit = False
         self.quit = False
         self.held, self.again, self.held_since = (0, 0), 0.0, 0.0
+        self.from_pads = False
         self.back_tap = self.back_down = self.back_hold = 0.0
         self.menu = menuview.Menu(self)
         self.pads = pads.Pads(self)                          # a Launchpad or keyboard
@@ -178,7 +179,7 @@ class App:
     def asked(self, what, how):
         """A Launchpad's square button (pads.py)."""
         if what == "dpad":
-            self.hat(*how)
+            self.hat(*how, pads=True)
         elif what == "button":
             self.button({"a": A, "b": B, "x": X, "y": Y, "select": SELECT}[how[0]], how[1])
         elif self.asking_quit:
@@ -189,9 +190,12 @@ class App:
                 self.page().pad(*how)
         elif what == "lane":
             if self.at_page("seq") and self.settings():
-                self.pages["seq"].lane_to(how)
-        elif what == "section" and self.at_page("seq") and self.settings():
+                self.pages["seq"].lane_to(how, self.sound.live.on)
+        elif what == "section" and self.at_page("seq") and (self.settings() or ("",))[-1] == "steps":
             self.pages["seq"].lane_step(how)                  # (the sequencer: the lane the steps are of)
+        elif what == "page" and how == "seq" and self.at_page("seq") and not self.menu.open:
+            self.map.cut()
+            self.pages["seq"].menu_round()                    # (already there: its menu, and round what it offers)
         elif what == "page":
             self.jump(how)
         elif what == "section":
@@ -203,6 +207,8 @@ class App:
             self.click.toggle()
         elif what == "record" and self.section == "tape":
             self.tape.record()                                # (as Select + START)
+        elif what == "record" and self.on_endless():
+            self.pages["seq"].line.button("a")                # (putting notes in, on and off)
         elif what == "record":
             if not (self.section == "inst" and self.inside):       # (it goes on as long as you are on the instrument's pages)
                 self.jump("sound")
@@ -256,11 +262,18 @@ class App:
         (pianopage.settings), or None."""
         if self.asking_quit or self.menu.open or self.deck.up() or not hasattr(self.page(), "settings"):
             return None
-        return self.page().settings()
+        if self.at_page("seq"):
+            self.pages["seq"].shift = "shift" in self.pads.pressed
+        got = self.page().settings()
+        return got if got is None or len(got) == 4 else tuple(got) + (2, "settings")
 
     def on_endless(self):
         """The ENDLESS line is on the screen."""
         return self.section == "inst" and self.inside == "seq" and not self.menu.open and self.pages["seq"].endless()
+
+    def entering(self):
+        """Notes are being put in the ENDLESS line."""
+        return self.on_endless() and self.pages["seq"].line.entering()
 
     def play_stop(self):
         if self.click.cancel():                               # (a count-in: never mind)
@@ -478,6 +491,8 @@ class App:
             self.tapes[self.taping].dpad(x, y, self.select, repeat)
         elif not self.inside:
             self.list.move(x, y)
+        elif self.from_pads and self.inside == "seq" and not self.select and self.pages["seq"].pad_dpad(x, y, repeat):
+            pass
         else:
             page = self.pages[self.inside]
             if self.inside in ("sound", "env", "knobs", "knobenv") or getattr(page, "faster", False):     # held: a setting runs on faster and faster
@@ -485,7 +500,8 @@ class App:
             else:
                 page.dpad(x, y, self.select, repeat)
 
-    def hat(self, x, y):
+    def hat(self, x, y, pads=False):
+        self.from_pads = pads                                 # (a Launchpad's arrows, not the d-pad)
         self.held, self.again = (x, y), time.time() + 0.35
         self.held_since = time.time()
         self.dpad(x, y)

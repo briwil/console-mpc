@@ -14,8 +14,10 @@ from sequence import synth_shown
 LENGTH = {0x80: 2, 0x90: 2, 0xA0: 2, 0xB0: 2, 0xC0: 1, 0xD0: 1, 0xE0: 2}
 FIRST_DRUM = 36                                  # a keyboard's note for drum 1 (as pads and drum machines have it)
 OFF, FAINT, ROOT, LIT, HIT, REC, KNOB, STEP = range(8)     # how a pad is lit: not, grey, yellow, white, green, red, blue, dark blue
-KNOBS = 16                                       # the top two rows: a page's settings (a pad picks one, the arrows change it) or steps
-CELLS = {None: OFF, "set": KNOB, "off": STEP, "on": LIT, "tail": KNOB, "held": ROOT, "play": HIT}
+HEAD = 8                                         # ... and the four playheads' colours, bright (8-11) and dark (12-15)
+# the top rows on a page with something for them (app.settings: a page's settings, steps, playheads...): what lights how
+CELLS = {None: OFF, "set": KNOB, "off": STEP, "on": LIT, "tail": KNOB, "held": ROOT, "play": HIT,
+         **{"head%d" % i: HEAD + i for i in range(4)}, **{"dim%d" % i: HEAD + 4 + i for i in range(4)}}
 # a Launchpad's square buttons: along the top, and down the right side from the top
 TOP = ("up", "down", "left", "right", "session", "drums", "keys", "user")
 SIDE = ("play", "record", "a", "b", "x", "y", "select", "shift")
@@ -133,7 +135,8 @@ class Device:
 
     def light(self, wanted):
         """{(across, up) or a button's name: how}: only what has changed is sent."""
-        colours = (0, 1, 13, 3, 21, 5, 45, 47) if self.kind else (0x0C, 0x1C, 0x3E, 0x3C, 0x3C, 0x0F, 0x1D, 0x1D)    # (older ones: green to red only)
+        colours = (0, 1, 13, 3, 21, 5, 45, 47, 13, 37, 57, 21, 15, 39, 59, 23) if self.kind else (0x0C, 0x1C, 0x3E, 0x3C, 0x3C, 0x0F, 0x1D, 0x1D,
+                                                                              0x3E, 0x3C, 0x0F, 0x3F, 0x1D, 0x1C, 0x0D, 0x1E)    # (older ones: green to red only)
         out = []
         for what, how in wanted.items():
             if self.lit.get(what, OFF) != how:
@@ -290,12 +293,13 @@ class Pads:
         self.settings = self.app.settings() if self.connected else None
 
     def knob(self, where):
-        """The setting a pad stands for: its number, or None when it is not one of those pads. With more than 16 settings the
-        pads are the 16 the picked one is among."""
+        """(which of the page's settings, steps... a pad stands for, their kind), or None when it is not one of those pads.
+        With more of them than pads, they are the ones the picked one is among."""
         now = self.settings
-        if now is None or not isinstance(where, tuple) or where[1] < 6:
+        if now is None or not isinstance(where, tuple) or where[1] < 8 - now[2]:
             return None
-        return (now[1] or 0) // KNOBS * KNOBS + (7 - where[1]) * 8 + where[0]
+        size = now[2] * 8
+        return (now[1] or 0) // size * size + (7 - where[1]) * 8 + where[0], now[3]
 
     # ---- what a pad or key is
     def scale_note(self, x, y):
@@ -328,7 +332,7 @@ class Pads:
     def down(self, key, where, velocity):
         knob = self.knob(where)
         if knob is not None:
-            self.asked.append(("setting", (knob, True)))
+            self.asked.append(("setting", (knob[0], True, knob[1])))
             self.held[key] = ("setting", knob)
             return
         what = self.sounds(where)
@@ -348,12 +352,12 @@ class Pads:
                 return
         if synth:
             self.held[key] = ("note", e.drums.m, s.live.note_on(what, velocity))
-            if not s.live.on:
-                self.asked.append(("lane", what))     # (the sequencer: its steps are the ones shown)
+            self.asked.append(("lane", what))         # (the sequencer: its steps are the ones shown)
         else:
             s.lane = what
             s.live.drum(what, velocity, keep=True)
             self.held[key] = ("drum", None, what)
+            self.asked.append(("lane", what))
 
     def up(self, key):
         got = self.held.pop(key, None)
@@ -361,7 +365,7 @@ class Pads:
             return
         e = self.sound.e
         if got[0] == "setting":
-            self.asked.append(("setting", (got[1], False)))
+            self.asked.append(("setting", (got[1][0], False, got[1][1])))
         elif got[0] == "note":
             if e.slot is not None and e.drums and e.drums.m is got[1]:
                 self.sound.live.note_off(got[2])
@@ -391,10 +395,10 @@ class Pads:
                 knob, what = self.knob((x, y)), self.sounds((x, y))
                 how, page = OFF, self.settings
                 if knob is not None and page is not None:
-                    cell = page[0][knob] if knob < len(page[0]) else None
+                    cell = page[0][knob[0]] if knob[0] < len(page[0]) else None
                     how = CELLS[cell]
                     if cell == "set":
-                        how = LIT if (x, y) in on else ROOT if knob == page[1] else KNOB
+                        how = LIT if (x, y) in on else ROOT if knob[0] == page[1] else KNOB
                 elif what is not None:
                     if (x, y) in on:
                         how = LIT
@@ -414,13 +418,15 @@ class Pads:
             elif name == "play":
                 how = HIT if e.playing else FAINT
             elif name == "record":
-                how = REC if self.sound.live.on or e.recording else FAINT
+                how = REC if self.sound.live.on or e.recording or self.app.entering() else FAINT
             elif shift and name in ("session", "drums"):
                 how = OFF
             elif shift and name == "keys":
                 how = ROOT if app.click.on else FAINT
             elif not shift and name in PLACES and app.at_page(PLACES[name]):
                 how = ROOT
+            elif name == "a" and self.settings and self.settings[3] in ("menu", "warn"):
+                how = HIT                                       # (A says yes)
             else:
                 how = FAINT
             wanted[name] = how

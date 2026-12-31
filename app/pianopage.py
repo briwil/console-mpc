@@ -236,6 +236,7 @@ class Roll:
                 elif self.pick == 2 or self.pick == (1 if hs else 0):    # to ENDLESS, or back to what is under it: nothing is lost
                     self.kind("ENDLESS" if self.pick == 2 else "STEP")
                     self.zone = "top"
+                    self.from_pads = self.from_pads or (self.pick == 2 and bool(self.controller()))      # (straight to the notes)
                 elif any(r["notes"] for r in self.s["rows"]):
                     self.zone = "warn"
                 else:
@@ -253,7 +254,8 @@ class Roll:
     def kind(self, to):
         en = endless.of(self.sound.e.seq)
         if en.kind != to:
-            en.kind, en.transpose, en.held, en.entry = to, 0, [], False
+            en.kind, en.transpose, en.held = to, 0, []
+            en.entry, en.cursor = to == "ENDLESS" and bool(self.controller()), None      # (with a controller: notes go in at once)
             self.sound.e.seq_changed()
 
     def switch(self):
@@ -262,11 +264,19 @@ class Roll:
         self.last = None
         self.zone = "top"
 
-    # ---- a Launchpad's top two rows (pads.py), on the piano roll: the steps of the lane the cursor is on
+    # ---- a Launchpad (pads.py). Piano roll: the top two rows are the steps of the lane the cursor is on
     def settings(self):
-        """([what each step is: "off", "on", "tail" (a long note goes on), "held", "play"], the cursor's step), or None."""
-        if not self.s or not self.s["rows"] or self.endless() or self.heads():
+        """([what each pad is, see pads.CELLS], the picked one, how many rows it takes, which of the layouts below it is), or None."""
+        if not self.s or not self.s["rows"]:
             return None
+        if self.zone == "menu":
+            return ["off"] * 64, 0, 8, "menu"             # (any pad chooses)
+        if self.zone == "warn":
+            return [None] * 64, 0, 8, "warn"
+        if self.endless():
+            return self.line.settings()
+        if self.heads():
+            return self.head_steps() if self.shift else self.head_pads()
         r = self.s["rows"][self.row if self.zone == "grid" else self.home_row()]
         cells = ["off"] * r["len"]
         for s, n in r["notes"].items():
@@ -277,9 +287,142 @@ class Roll:
         for h in self.step_pads.values():
             if h["row"] == self.row and h["start"] < len(cells):
                 cells[h["start"]] = "held"
-        return cells, self.at() - 1 if self.at() < LESS else 0
+        return cells, self.at() - 1 if self.at() < LESS else 0, 2, "steps"
 
-    def pad(self, i, down):
+    def pad(self, i, down, kind):
+        if kind == "steps":
+            self.step_pad(i, down)
+        elif not (self.refresh() or not down):
+            return
+        elif kind == "menu" and down and self.zone == "menu":
+            self.zone_button("a", True)
+            self.settle()
+        elif kind == "line" and down:
+            self.line.tap(i)
+        elif kind == "heads":
+            self.head_pad(i, down)
+        elif kind == "headsteps":
+            self.head_step_pad(i, down)
+
+    # ---- the Launchpad's Drums button, on this page: the menu, and round what it offers
+    def menu_round(self):
+        if not self.refresh():
+            return
+        if self.zone == "menu":
+            self.pick = (self.pick + 1) % len(self.modes())
+        elif self.zone == "warn":
+            self.zone, self.pick = "menu", (self.pick + 1) % len(self.modes())
+        else:
+            self.let_go()
+            self.last = (self.row, self.pos) if self.zone == "grid" else self.last
+            self.zone, self.pick, self.from_pads = "menu", self.mode(), True
+
+    def settle(self):
+        """The menu was opened from the Launchpad and is done: back to work, not to the mode box."""
+        if self.from_pads and self.zone not in ("menu", "warn"):
+            self.from_pads = False
+            self.refresh(now=True)
+            if self.heads() and not self.endless():
+                self.set_knob(self.knob)
+            else:
+                self.to_grid()
+
+    # ---- the playheads on a Launchpad: the top row picks one (1-4) and turns them on and off (5-8), the second row
+    #      is the picked one's settings, eight at a time. Shift: the steps, as many rows as the pattern needs
+    def knobs(self):
+        return list(COL_KEYS.values()) + [k for tab in (PANEL if self.s["kind"] == "synth" else DRUM_PANEL) for k in tab]
+
+    def set_knob(self, i):
+        """A setting of the picked playhead: the cursor on the screen goes to it too."""
+        keys = self.knobs()
+        self.knob = max(0, min(len(keys) - 1, i))
+        key = keys[self.knob]
+        col = next((c for c, k in COL_KEYS.items() if k == key), None)
+        self.hold_a = self.hold_x = None
+        if col is not None:
+            self.zone, self.col = "heads", col
+        else:
+            tabs = PANEL if self.s["kind"] == "synth" else DRUM_PANEL
+            self.zone, self.tab = "panel", next(t for t, names in enumerate(tabs) if key in names)
+            self.item = tabs[self.tab].index(key)
+
+    def head_pads(self):
+        hs, first, n = self.heads(), self.knob // 8 * 8, len(self.knobs())
+        cells = ["head%d" % i if i == self.head else "dim%d" % i for i in range(4)]
+        cells += ["head%d" % i if h["on"] else "dim%d" % i for i, h in enumerate(hs)]
+        cells += ["set" if k < n else None for k in range(first, first + 8)]
+        return cells, 8 + self.knob - first, 2, "heads"
+
+    def head_pad(self, i, down):
+        if not down:
+            if i == self.head_held:
+                self.head_held, self.span = None, []
+        elif i < 4:
+            self.head, self.head_held, self.span = i, i, []
+            self.set_knob(self.knob)
+        elif i < 8:
+            self.send("head", n=i - 4, what="on", to=0 if self.heads()[i - 4]["on"] else 1, undo=True)
+        elif self.knob // 8 * 8 + i - 8 < len(self.knobs()):
+            self.set_knob(self.knob // 8 * 8 + i - 8)
+
+    def pad_dpad(self, x, y, repeat):
+        """The Launchpad's arrows on the playheads: left / right another setting, up / down changes it. False: as the Brick's."""
+        if not self.refresh() or self.endless() or not self.heads() or self.zone in ("menu", "warn"):
+            return False
+        keys = self.knobs()
+        if x:
+            self.set_knob((self.knob + x) % len(keys))
+        elif y:
+            self.set_knob(self.knob)
+            key = keys[self.knob]
+            if key in ("c1", "c2", "ec"):                 # a curve: on along the picker's rows
+                shapes = [c for line in PICKER for c in line]
+                to = max(0, min(len(shapes) - 1, shapes.index(self.heads()[self.head][key]) + y))
+                if shapes[to] != self.heads()[self.head][key]:
+                    self.head_send(key, shapes[to], undo=not repeat)
+            else:
+                self.hold_a = {"saved": True} if repeat else {}
+                self.value_change(key, 0, y)
+                self.hold_a = None
+        return True
+
+    def lane_row(self):
+        """The lane the steps are of while the cursor is off the grid: the drum or note last played."""
+        if self.s["kind"] == "drum":
+            return max(0, min(len(self.s["rows"]) - 1, self.sound.lane))
+        return next((i for i, r in enumerate(self.s["rows"]) if r["id"] == self.touched), self.home_row())
+
+    def head_steps(self):
+        r, h, length = self.s["rows"][self.lane_row()], self.heads()[self.head], self.s["length"]
+        cells = ["set" if h["start"] <= k < h["start"] + h["size"] else "off" for k in range(length)]
+        for s in r["notes"]:
+            if int(s) < length:
+                cells[int(s)] = "on"
+        for i, k in enumerate(self.playhead_steps()):
+            if 0 <= k < length:
+                cells[k] = "head%d" % i
+        return cells, 0, max(2, min(8, (length + 7) // 8)), "headsteps"
+
+    def head_step_pad(self, i, down):
+        """A tap: the step on or off, for the drum or note last played. Two held: the picked playhead's box is from one to the other."""
+        if down:
+            if i < self.s["length"]:
+                self.chord.append(i)
+            if len(self.chord) > 1:
+                self.head_send("span", [min(self.chord), max(self.chord) + 1], undo=not self.chorded)
+                self.chorded = True
+        elif i in self.chord:
+            self.chord.remove(i)
+            if not self.chorded:
+                keep, self.row = self.row, self.lane_row()
+                if i < self.s["rows"][self.row]["len"]:
+                    self.send("toggle", step=i)
+                    self.last = (self.row, i + 1)
+                self.row = keep
+            self.chorded = self.chorded and bool(self.chord)
+
+    # ---- the steps on the piano roll
+    def step_pad(self, i, down):
         """A step's pad. A tap turns it on or off; held, the d-pad is its velocity (up / down) and chance (left / right)."""
         if not down:
             h = self.step_pads.pop(i, None)
@@ -323,14 +466,29 @@ class Roll:
             self.sound.lane = self.row
             self.sound.e.audition(self.row, 100)
 
-    def lane_to(self, note):
-        """A synth's note was played on the pads: the steps are of that note now."""
-        if self.refresh() and self.s["kind"] == "synth" and self.zone == "grid" and not (self.hold_a or self.hold_b or self.hold_x):
+    def lane_to(self, note, recording=False):
+        """A drum or note was played on the pads: the steps are of that one now. With a playhead's pad held: its box is from the
+        lowest to the highest one played."""
+        if not self.refresh() or self.endless():
+            return
+        if self.heads():
+            self.touched = note
+            if self.head_held is not None:
+                first = not self.span
+                self.span.append(note)
+                self.head_send("rows", [min(self.span), max(self.span)], undo=first)
+        elif not recording and self.s["kind"] == "synth" and self.zone == "grid" and not (self.hold_a or self.hold_b or self.hold_x):
             self.row = next((i for i, r in enumerate(self.s["rows"]) if r["id"] == note), self.row)
 
     def __init__(self, sound):
         self.sound = sound
         self.step_pads = {}             # the steps held on a Launchpad: step -> what is being changed
+        self.shift = False              # the Launchpad's shift is down (main.py says)
+        self.from_pads = False          # the menu was opened from it
+        self.knob = 0                   # the playheads' setting its arrows change
+        self.head_held, self.span = None, []               # a playhead's pad held, and the notes played with it
+        self.chord, self.chorded = [], False               # steps held with shift, and whether they made a box
+        self.touched = None             # the note last played on the pads
         self.lane = None                # the picked drum, when it was last looked at
         self.line = endlessview.Line(sound)
         self.controller = lambda: False  # (main.py: whether a Launchpad or keyboard is plugged in)
@@ -367,6 +525,7 @@ class Roll:
             self.pos = 1
             self.zone, self.last, self.lane = "grid", None, None
             self.step_pads.clear()
+            self.head_held, self.span, self.chord, self.touched = None, [], [], None
         if self.s["kind"] == "drum" and self.sound.lane != self.lane and not (self.hold_a or self.hold_b or self.hold_x):
             self.lane = self.sound.lane     # another drum was picked (hit on the pads): the cursor goes to it
             if self.zone == "grid":
@@ -395,6 +554,9 @@ class Roll:
         self.line.let_go()
         self.hold_a = self.hold_b = self.hold_x = None
         self.step_pads.clear()
+        self.head_held, self.span, self.chord, self.chorded = None, [], [], False
+        if self.zone in ("menu", "warn") and self.from_pads:
+            self.zone, self.from_pads = "top", False
         self.y_held, self.x_tap = [False, False], 0
 
     def button(self, name, down, select):
@@ -425,6 +587,8 @@ class Roll:
         if name in ("a", "b", "x") and self.zone != "grid":
             if not (down and name == "x" and select):
                 self.zone_button(name, down)
+                if down:
+                    self.settle()
             return None
         if name == "y":                               # held + B copies the step, + X pastes it; alone: the zoom
             if down:

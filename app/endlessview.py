@@ -35,6 +35,28 @@ class Line:
         if en is not None:
             en.entry, en.cursor = False, None
 
+    # ---- a Launchpad's top rows (pads.py): the line, 2 to 4 rows of it as it grows, then the 32 round the cursor
+    def settings(self):
+        seq, en = self.here()
+        if en is None:
+            return None
+        line, at = list(en.line(seq)), self.playing(seq, en)
+        cells = [{"n": "on", "t": "tail"}.get(t[0], "off") for t in line] or [None]
+        here = max(0, en.pos(seq) - 1)
+        if at is not None and at < len(line):
+            cells[at] = "play"
+        if en.entry:
+            cells[here] = "held"                          # (what B takes off; new notes go after it)
+        return cells, here if en.entry or at is None else at, max(2, min(4, len(line) // 8 + 1)), "line"
+
+    def tap(self, i):
+        """That place on the line: from here on notes go in after it."""
+        seq, en = self.here()
+        n = len(en.line(seq)) if en is not None else 0
+        if i < n:
+            en.entry, en.cursor = True, i + 1 if i + 1 < n else None
+            self.sound.e.seq_changed()
+
     def values(self, en):
         return (sequencer.RATES[en.rate][0], endless.DIRECTIONS[en.direction], "%d%%" % en.swing, arp.STYLES[en.style],
                 "ON" if en.hold else "OFF", "%d%%" % en.gate)

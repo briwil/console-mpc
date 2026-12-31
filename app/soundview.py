@@ -333,7 +333,7 @@ class Sounds(Keys):
                       for _p, name, value in self.s["groups"][r["g"]]["items"][r["from"]:r["from"] + r["n"]]]
         return there, picked
 
-    def pad(self, i, down):
+    def pad(self, i, down, _kind=None):
         """That pad pressed or let go."""
         there = self.settings()
         if down and there and i < len(there[0]) and there[0][i]:

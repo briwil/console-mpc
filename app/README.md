@@ -20,7 +20,12 @@ octave; + left / right: L2 / R2; + Keys: metronome; + User: undo. Down the right
 play / stop, record (into the pattern; on the tape page, onto the tape), then A, B, X, Y, Select as on the Brick. The top two rows are the page's settings: a pad picks one, up / down
 change it (more than 16: right, past the last one, brings the next 16). On the sequencer's piano roll they are the steps of the picked
 drum or note: a tap turns one on or off; held, up / down is its velocity and left / right its chance (several held: all of them); shift +
-left / right is another drum or note there. With one plugged in the sequencer's top menu has ENDLESS (`endlessview.py`):
+left / right is another drum or note there. The Drums button on the sequencer page opens
+its menu, and again goes round it; any pad or A chooses (A only, when notes would be erased).
+PLAYHEADS: top row 1-4 pick a playhead, 5-8 turn them on / off; second row the picked one's settings (the arrows: pick, change; right goes on
+to the next eight). A playhead's pad held + the lowest and highest note or drum: what it reads. Shift: the steps, as many rows as the pattern
+needs: a tap is a step of the drum or note last played, two held are the first and last step it reads.
+ENDLESS: choosing it starts adding notes, record turns that off and on; the top 2 to 4 rows are the line: tap a place to go on from there. With one plugged in the sequencer's top menu has ENDLESS (`endlessview.py`):
 A adds notes / done, X rest, Y longer, B takes one off; while it plays, a synth's pads move the line.
 
 Not carried over: the Sampler's TRIM page (its settings are on SAMPLE); punch FX and the pad settings page.
