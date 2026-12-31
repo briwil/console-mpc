@@ -1,6 +1,5 @@
 """Choosing an instrument or an effect by its picture: one at a time, the whole screen wide, sliding left and right. It goes
-round (past the last one is the first). Between the drum machines and the synths a card names the half you are coming into:
-it stays a second, then moves on by itself."""
+round (past the last one is the first). For an instrument two boxes come first: DRUMS and SYNTH."""
 import math
 import os
 import time
@@ -13,7 +12,6 @@ import draw
 WHITE = (235, 235, 235)
 DOT = 8                                 # a picture is 128 x 64 dots
 TOP = (768 - 64 * DOT) // 2
-CARD = 1.0                              # seconds a DRUMS / SYNTH card stays
 EDIT = "__edit__"
 _kept = {}                              # the last few pictures, drawn big
 
@@ -53,35 +51,21 @@ class Pictures:
     def __init__(self, folder):
         self.folder = folder
         self.items, self.to, self.at = [], 0, 0.0          # to: the one picked, counted on past the ends; at: where the slide is
-        self.way, self.since, self.drawn = 1, 0.0, 0.0
+        self.drawn = 0.0
 
     def start(self, items, pick):
-        self.items, self.to, self.at, self.since = list(items), pick, float(pick), 0.0
+        self.items, self.to, self.at = list(items), pick, float(pick)
 
     @property
     def pick(self):
         return self.to % len(self.items)
 
     def turn(self, way):
-        n = len(self.items)
-        self.to, self.way, self.since = self.to + way, way, 0.0
-        if self.items[self.pick][0] is None:                # a card: it names what you are coming into
-            after = self.items[(self.pick + way) % n][0]
-            if after == EDIT:                               # back from the first instrument to EDIT: no card
-                self.to += way
-            else:
-                self.items[self.pick] = (None, self.name_of(after))
-                self.since = time.monotonic()
-
-    def name_of(self, mid):
-        import listpage
-        return "SYNTH" if listpage.is_synth(mid) else "DRUMS"
+        self.to += way
 
     def state(self):
         """Moves the slide on; what the screen depends on."""
         now = time.monotonic()
-        if self.since and now - self.since > CARD:
-            self.turn(self.way)
         gone, self.drawn = min(0.1, now - self.drawn), now
         self.at += (self.to - self.at) * (1 - math.exp(-gone / 0.05))
         if abs(self.to - self.at) < 0.004:
@@ -103,9 +87,21 @@ class Pictures:
                         screen.fill(WHITE, ((x + c) * DOT, TOP + (29 + y) * DOT, DOT, DOT))
 
 
+def draw_two(screen, names, pick):
+    """Two boxes, one on top of the other, as a picture without a drawing: a thick square frame and the name. The picked one white."""
+    screen.fill((0, 0, 0))
+    for i, name in enumerate(names):
+        box = pygame.Rect(4 * DOT, 32 + i * 344, 120 * DOT, 320)
+        here = i == pick
+        pygame.draw.rect(screen, WHITE, box, 0 if here else DOT)
+        wide = draw.cw(screen, 0, 0, name, 0, 8, DOT, draw=False)
+        draw.cw(screen, 512 - wide // 2, box.centery - DOT * 4, name, (0, 0, 0) if here else WHITE, 8, DOT)
+    draw._words(screen, 12, 730, "UP / DOWN: PICK ONE   A: OPEN   B: CANCEL", WHITE, 2)
+
+
 def draw_ticks(screen, items, pick, hidden):
     """EDIT: which ones are offered, the same list as the menu's."""
     import menuview
-    rows = [[("- %s -" % words) if mid is None else "%s %s" % ("( )" if mid in hidden else "(X)", words), "", mid is None]
+    rows = [["%s %s" % ("( )" if mid in hidden else "(X)", words), "", False]
             for mid, words in items]
     menuview.draw_list(screen, "SHOW OR HIDE", rows, pick, foot="A: TICK / UNTICK   B: BACK")

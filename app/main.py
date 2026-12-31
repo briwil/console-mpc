@@ -150,7 +150,7 @@ class App:
         self.back_hold = 0.0
 
     def at_page(self, what):
-        """Whether this is where a Launchpad button (pads.PLACES) goes."""
+        """Whether this page is up: "seq", "sound", or a section."""
         if self.section != "inst":
             return self.section == what
         return self.inside == what or (what == "sound" and self.inside == "knobs")
@@ -176,6 +176,24 @@ class App:
             self.inside = "knobs" if what == "sound" and "knobs" in there else what if what in there else self.inside
             self.last[self.key()] = self.inside
 
+    def round(self, section):
+        """A Launchpad's section button: to that section's first page; there already, its next page, round and round."""
+        self.map.cut()
+        there = self.section == section and (section != "inst" or self.inside is not None)
+        if self.menu.open or self.deck.up():                  # (the menu or the song screen goes, and you are where you were)
+            self.menu.close() if self.menu.open else self.leave()
+            if there:
+                return
+        if not there:
+            self.jump("sound" if section == "inst" else section)
+        elif section == "inst":
+            self.turn(1)
+        elif section == "mix":
+            self.turn_mix(1)
+        elif section == "tape":
+            self.leave()
+            self.taping = (self.taping + 1) % len(self.tapes)
+
     def asked(self, what, how):
         """A Launchpad's square button (pads.py)."""
         if what == "dpad":
@@ -193,11 +211,12 @@ class App:
                 self.pages["seq"].lane_to(how, self.sound.live.on)
         elif what == "section" and self.at_page("seq") and (self.settings() or ("",))[-1] == "steps":
             self.pages["seq"].lane_step(how)                  # (the sequencer: the lane the steps are of)
-        elif what == "page" and how == "seq" and self.at_page("seq") and not self.menu.open:
-            self.map.cut()
-            self.pages["seq"].menu_round()                    # (already there: its menu, and round what it offers)
-        elif what == "page":
-            self.jump(how)
+        elif what == "seqmenu":
+            if self.at_page("seq") and not self.menu.open:
+                self.map.cut()
+                self.pages["seq"].menu_round()                # (piano roll, playheads, ENDLESS: open, and round them)
+        elif what == "round":
+            self.round(how)
         elif what == "section":
             if not self.menu.open and not self.deck.up():
                 self.go(how)

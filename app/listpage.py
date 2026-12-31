@@ -1,6 +1,6 @@
 """The instrument section's first page: eight boxes, four across and two down, each with its number and name, its
-picture and MUTE; the picked one in a double frame. A opens it (an empty one: the instruments to choose from, picture by
-picture); A held on an instrument: change or remove it. EDIT, the last of the instruments, chooses which ones are offered."""
+picture and MUTE; the picked one in a double frame. A opens it (an empty one: DRUMS or SYNTH, then those to choose from,
+picture by picture; up / down there: back to the two); A held on an instrument: change or remove it. EDIT, the last of the instruments, chooses which ones are offered."""
 import os
 import time
 
@@ -70,11 +70,13 @@ class ListPage:
         e = sound.e
         if e.slot is not None:
             self.row = e.slot
-        self.mode = None                # None (the boxes), "menu" (change / remove), "pick" (an instrument), "edit" (which are listed)
-        self.items, self.pick = [], 0   # the list up: [(machine or None for a heading, the words)], and the picked line
+        self.mode = None                # None (the boxes), "menu" (change / remove), "kind" (drums or synths), "pick" (an
+                                        # instrument of that kind), "edit" (which are listed)
+        self.items, self.pick = [], 0   # the list up: [(machine, the words)], and the picked line
         self.a_since = 0.0              # when A went down on the boxes, until it is let go or has been held
         self._names = None
         self.pictures = pictures.Pictures("instimg")
+        self.synths = False             # which of the two kinds: drums or synths
 
     def names(self):
         if self._names is None:
@@ -87,47 +89,50 @@ class ListPage:
     def move(self, x, y):
         if self.mode is None:
             self.row = max(0, min(7, self.row + x - 4 * y))
+        elif self.mode == "kind":
+            if y:
+                self.synths = y < 0
         elif self.mode == "pick":
-            if x or y:
-                self.pictures.turn(x or -y)
+            if y:                       # back to the two boxes
+                self.mode = "kind"
+            elif x:
+                self.pictures.turn(x)
         elif y:
-            to = self.pick - y
-            while 0 <= to < len(self.items) and self.items[to][0] is None:     # (headings are passed over)
-                to -= y
-            if 0 <= to < len(self.items):
-                self.pick = to
+            self.pick = max(0, min(len(self.items) - 1, self.pick - y))
 
     # ---- the lists
     def hidden(self):
         return set(self.sound.e.settings.get("hidden_instruments", []))
 
+    def start_kind(self):
+        """Choosing an instrument starts with two boxes: DRUMS and SYNTH (on the kind the box has now)."""
+        mine = self.sound.e.slots[self.row]
+        self.synths = bool(mine) and is_synth(mine)
+        self.items, self.mode = [], "kind"
+
     def start_pick(self):
+        """That kind's instruments, round and round, and EDIT."""
         e = self.sound.e
         mine, hid = e.slots[self.row], self.hidden()
-        found = sorted(((m, str(t).upper()) for m, t in _machines()
-                        if (e.slot_of(m) is None or m == mine) and (m not in hid or m == mine)),
-                       key=lambda c: (is_synth(c[0]), _order(c)))
-        drums_, synths = [c for c in found if not is_synth(c[0])], [c for c in found if is_synth(c[0])]
-        self.items = ([(None, "DRUMS")] + drums_ if drums_ else []) + ([(None, "SYNTH")] + synths if synths else [])
+        self.items = sorted(((m, str(t).upper()) for m, t in _machines()
+                             if is_synth(m) == self.synths and (e.slot_of(m) is None or m == mine) and (m not in hid or m == mine)),
+                            key=_order)
         self.items.append((EDIT, "EDIT"))
         ids = [m for m, _t in self.items]
-        self.pictures.start(self.items, ids.index(mine) if mine and mine in ids else next((i for i, m in enumerate(ids) if m), 0))
+        self.pictures.start(self.items, ids.index(mine) if mine in ids else 0)
         self.mode = "pick"
 
     def start_edit(self):
-        found = [(m, str(t).upper()) for m, t in _machines()]
-        drums_ = sorted((c for c in found if not is_synth(c[0])), key=_order)
-        synths = sorted((c for c in found if is_synth(c[0])), key=lambda c: c[1])
-        self.items = [(None, "DRUMS")] + drums_ + [(None, "SYNTH")] + synths
-        self.pick = next((i for i, c in enumerate(self.items) if c[0]), 0)
-        self.mode = "edit"
+        """EDIT: which of that kind are offered."""
+        self.items = sorted(((m, str(t).upper()) for m, t in _machines() if is_synth(m) == self.synths), key=_order)
+        self.pick, self.mode = 0, "edit"
 
     def choose(self):
         """A on a list's line. "open": an instrument was chosen, go to its page."""
         e = self.sound.e
+        if self.mode == "kind":
+            return self.start_pick()
         mid = self.pictures.items[self.pictures.pick][0] if self.mode == "pick" else self.items[self.pick][0]
-        if mid is None:                             # (a DRUMS / SYNTH card)
-            return None
         if self.mode == "menu":
             if mid == "REMOVE":
                 gone = e.slots[self.row]
@@ -135,7 +140,7 @@ class ListPage:
                 e.forget_machine(gone)          # (the Sampler's loaded samples go; patterns and settings stay in the song)
                 self.mode = None
             else:
-                self.start_pick()
+                self.start_kind()
         elif self.mode == "edit":
             hid = self.hidden()
             e.remember("hidden_instruments", sorted(hid - {mid} if mid in hid else hid | {mid}))
@@ -156,7 +161,7 @@ class ListPage:
                 if self.mode == "edit":
                     self.start_pick()
                 else:
-                    self.mode = None
+                    self.mode = "kind" if self.mode == "pick" else None
             return None
         if name != "a":
             return None
@@ -168,7 +173,7 @@ class ListPage:
             self.a_since = 0.0
             if e.slots[self.row]:
                 return "open"
-            self.start_pick()
+            self.start_kind()
         return None
 
     def tick(self):
@@ -181,16 +186,18 @@ class ListPage:
         if self.sound.e.slots[self.row]:
             self.items, self.pick, self.mode = [(m, m) for m in MENU], 0, "menu"
         else:
-            self.start_pick()
+            self.start_kind()
 
     def state(self):
         e = self.sound.e
-        return ("list", self.row, tuple(e.slots[:8]), tuple(sorted(e.slot_mutes)), bool(e.playing), self.mode, self.pick,
+        return ("list", self.row, tuple(e.slots[:8]), tuple(sorted(e.slot_mutes)), bool(e.playing), self.mode, self.synths, self.pick,
                 len(self.items), tuple(sorted(self.hidden())), self.pictures.state() if self.mode == "pick" else None)
 
     def draw_lines(self, screen):
         if self.mode == "pick":
             self.pictures.draw(screen)
+        elif self.mode == "kind":
+            pictures.draw_two(screen, ("DRUMS", "SYNTH"), int(self.synths))
         elif self.mode == "edit":
             pictures.draw_ticks(screen, self.items, self.pick, self.hidden())
         else:

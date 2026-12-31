@@ -1,4 +1,6 @@
-- Launchpad: Drums on the sequencer page opens the PIANO ROLL / PLAYHEADS / ENDLESS menu and goes round it. Playheads and Endless can be used from the pads.
+- Choosing an instrument starts with two boxes, DRUMS and SYNTH; each has its own row that goes round, with its own EDIT. Up or down goes back to the boxes.
+- Launchpad: Session, Drums, Keys and User go to the instrument, the song, the mixer and the tape; pressed again, on through that section's pages.
+- Launchpad: shift + Session on the sequencer page opens the PIANO ROLL / PLAYHEADS / ENDLESS menu and goes round it. Playheads and Endless can be used from the pads.
 - Launchpad: the top two rows pick the page's settings (up / down change them), and on the sequencer's piano roll they are the steps: tap for on / off, hold + the arrows for velocity and chance, shift + left / right for another drum or note.
 - Sequencer: a synth's note moved with A is heard again, and never stops half way.
 - Quitting: the "quit?" question no longer comes back up while Console is closing.

@@ -299,6 +299,8 @@ class Roll:
             self.settle()
         elif kind == "line" and down:
             self.line.tap(i)
+        elif not self.heads():                            # (another kind of sequencer came up in between)
+            self.head_held, self.span, self.chord, self.chorded = None, [], [], False
         elif kind == "heads":
             self.head_pad(i, down)
         elif kind == "headsteps":

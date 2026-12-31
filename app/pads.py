@@ -23,8 +23,8 @@ TOP = ("up", "down", "left", "right", "session", "drums", "keys", "user")
 SIDE = ("play", "record", "a", "b", "x", "y", "select", "shift")
 BRICK = ("a", "b", "x", "y", "select")          # the same as the Brick's own
 ARROWS = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
-PLACES = {"session": "sound", "drums": "seq", "keys": "mix", "user": "tape"}             # where they go
-SHIFTED = {"keys": "metronome", "user": "undo"}  # ... and with shift
+PLACES = {"session": "inst", "drums": "song", "keys": "mix", "user": "tape"}             # their sections: again, that section's next page
+SHIFTED = {"session": "seqmenu", "keys": "metronome", "user": "undo"}     # ... and with shift
 # the "MK3" kind (Launchpad Mini MK3, X, Pro MK3): its number in the messages that switch it over
 NEWER = (("mini mk3", 0x0D), ("lpminimk3", 0x0D), ("launchpad x", 0x0C), ("lpx", 0x0C), ("pro mk3", 0x0E), ("lppromk3", 0x0E))
 
@@ -250,9 +250,9 @@ class Pads:
 
     # ---- the square buttons
     def square(self, name, down):
-        """The arrows are the Brick's d-pad; the four beside them go to a page; down the side play / stop,
+        """The arrows are the Brick's d-pad; the four beside them go to a section, and again round its pages; down the side play / stop,
         record, and the Brick's A, B, X, Y and Select. With shift: up / down an octave, left / right as L2 / R2 (the
-        sequencer: another lane), and metronome, undo."""
+        sequencer: another lane), the sequencer's menu, metronome, undo."""
         if not down:
             how = self.pressed.pop(name, None)
             if how == "dpad":
@@ -279,7 +279,7 @@ class Pads:
         elif shift and name in SHIFTED:
             self.asked.append((SHIFTED[name], None))
         elif not shift and name in PLACES:
-            self.asked.append(("page", PLACES[name]))
+            self.asked.append(("round", PLACES[name]))
 
     def arrows(self):
         """Which way the arrows that are down point, as the d-pad would."""
@@ -419,11 +419,11 @@ class Pads:
                 how = HIT if e.playing else FAINT
             elif name == "record":
                 how = REC if self.sound.live.on or e.recording or self.app.entering() else FAINT
-            elif shift and name in ("session", "drums"):
+            elif shift and (name == "drums" or name == "session" and not app.at_page("seq")):
                 how = OFF
             elif shift and name == "keys":
                 how = ROOT if app.click.on else FAINT
-            elif not shift and name in PLACES and app.at_page(PLACES[name]):
+            elif not shift and name in PLACES and app.section == PLACES[name]:
                 how = ROOT
             elif name == "a" and self.settings and self.settings[3] in ("menu", "warn"):
                 how = HIT                                       # (A says yes)
