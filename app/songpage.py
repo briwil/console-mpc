@@ -46,6 +46,7 @@ class SongPage:
         self.want = 0                                # the column kept while going up and down past boxes
         self.first, self.wide = 0, 8                 # the first tick on screen, and how many measures (of SPANS)
         self.zooming = False                         # Y is held
+        self.going = None                            # L1 / R1 held: (the button, when the next measure is due)
         self.looked = None                           # where the cursor was when the window last went to it (None: go there)
         self.chased = True                           # the playhead was on the screen: the window goes on with it
         self.asking = False                          # BOUNCE pressed: the buttons ask STEMS or TAPE
@@ -92,6 +93,8 @@ class SongPage:
             self.zooming = down and not self.hold
             return
         if not down:
+            if self.going and self.going[0] == name:
+                self.going = None
             return self._let_go(name)
         if self.hold or self.zooming:
             return
@@ -102,6 +105,7 @@ class SongPage:
             return "back" if name == "b" else None
         if name in ("l1", "r1"):
             self._measure(1 if name == "r1" else -1)
+            self.going = (name, time.time() + 0.35)
         else:
             box, new = self.box(), False
             if box is None:
@@ -119,7 +123,13 @@ class SongPage:
 
     def let_go(self):
         """Off to another page: what is held is let go, a box being moved stays where it was."""
-        self.hold, self.zooming = None, False
+        self.hold, self.zooming, self.going = None, False, None
+
+    def tick(self):
+        """L1 / R1 held: on by a measure again and again."""
+        if self.going and self.row >= 0 and time.time() >= self.going[1]:
+            self._measure(1 if self.going[0] == "r1" else -1)
+            self.going = (self.going[0], time.time() + 0.09)
 
     def _let_go(self, name):
         h = self.hold

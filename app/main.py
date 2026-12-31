@@ -547,6 +547,11 @@ class App:
             self.pages[self.inside].tick()
         if self.section == "tape":
             self.tape.tick()
+        if self.section == "song":
+            if self.menu.open or self.deck.up() or self.asking_quit:
+                self.song.let_go()                             # (the letting go would not be heard)
+            else:
+                self.song.tick()
         self.click.tick()
         if self.click.counting and self.section == "tape":
             self.tape.say("COUNT IN  %d" % self.click.left(), 0.5)
