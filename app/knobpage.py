@@ -146,6 +146,12 @@ class Knobs(Sounds):
         self.pick = max(0, min(len(self.items) - 1, self.pick))
         return True
 
+    def no_sample(self):
+        """MrSample with nothing in it: A has no note to play, it opens the picker."""
+        d, _voice = self.machine()
+        si = getattr(d, "sample_param_index", None)
+        return getattr(d, "id", "") == "mrsample" and si is not None and not d.get_param(si)
+
     def on_boxes(self):
         return bool(self.drums) and self.boxes
 
@@ -181,7 +187,7 @@ class Knobs(Sounds):
             return None
         if name == "x" and self.drums and not select:
             self.boxes = not self.boxes
-        elif name == "a" and (select or self.on_boxes()) and self.picker is not None:
+        elif name == "a" and (select or self.on_boxes() or self.no_sample()) and self.picker is not None:
             self.picker.open(self.voice)
         elif select:
             pass

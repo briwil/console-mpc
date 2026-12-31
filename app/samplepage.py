@@ -31,6 +31,19 @@ def takes_samples(e):
     return d if d is not None and (getattr(d, "sample_param_index", None) is not None or getattr(d, "id", "") == "sampler") else None
 
 
+def look_again(d):
+    """Samples that were put there since the instrument was started."""
+    import sampler as samples
+    si = getattr(d, "sample_param_index", None)
+    if si is None:
+        d.files = samples.list_samples()
+        return
+    files = samples.list_samples(("wav", "mp3", "flac", "aif", "aiff"))      # (as schwung/modules.py lists them)
+    d.params[si].update(raw=[""] + files, steps=len(files),
+                        options=["-"] + [os.path.splitext(os.path.basename(f))[0].upper() for f in files])
+    d.files = files
+
+
 def _title_bar(screen, title, right=""):
     screen.fill(MENU_WHITE, (0, 0, 1024, 48))
     _words(screen, 12, 10, str(title)[:40 - len(right)], (0, 0, 0))
@@ -47,6 +60,10 @@ class Picker:
         self.sb = SampleBrowser(types.SimpleNamespace(engine=sound.e, say=self.say))
         self.ask = None                  # the file waiting for A (move it) or B (never mind)
         self.y_held = self.y_used = False
+        self.none = False                # there is not one sample: where to put them is shown instead
+
+    WHERE = "THE BRICK'S CONSOLE-SAMPLES FOLDER"
+    missing = staticmethod(lambda: None)                  # (the phone: asks to be let into its folder)
 
     def say(self, words, seconds=3.0):
         self.msg, self.msg_until = str(words).upper(), time.monotonic() + seconds
@@ -56,16 +73,22 @@ class Picker:
 
     @property
     def active(self):
-        return self.sb.active
+        return self.sb.active or self.none
 
     def open(self, voice):
         d = takes_samples(self.sound.e)
         if d is not None:
             self.ask, self.y_held = None, False
+            if not d.files:
+                self.missing()
+                look_again(d)
+            self.none = not d.files
+            if self.none:
+                return
             self.sb.open(d, voice)
 
     def close(self):
-        self.ask, self.y_held = None, False
+        self.ask, self.y_held, self.none = None, False, False
         if self.sb.active:
             self.sb.close(False)
 
@@ -75,6 +98,12 @@ class Picker:
 
     def button(self, name, down, select):
         import popups
+        if self.none:                                         # A looks again, B goes back
+            if down and name == "a":
+                self.open(min(self.sound.lane, 15))
+            elif down and name == "b":
+                self.none = False
+            return
         sb, mine = self.sb, self._of_drum()
         if name == "y":
             if down:
@@ -106,7 +135,7 @@ class Picker:
     def dpad(self, x, y, select=False, repeat=False):
         import popups
         sb = self.sb
-        if self.ask:
+        if self.ask or self.none:
             return
         if y:
             if self.y_held and sb.stage == "files":
@@ -118,11 +147,19 @@ class Picker:
             sb.push() if x > 0 else sb.back()
 
     def state(self):
+        if self.none:
+            return ("picker", None)
         return ("picker", self.sb.title(), self.sb.pick, tuple(e[0] for e in self.sb.entries), self.sb.stage, self.ask, self.message())
 
     def draw(self, screen):
         sb = self.sb
         screen.fill((0, 0, 0))
+        if self.none:
+            _title_bar(screen, "NO SAMPLES YET")
+            for k, line in enumerate(("PUT .WAV OR .AIF FILES IN", self.WHERE)):
+                _words(screen, 12, 72 + k * 48, line, MENU_WHITE)
+            _words(screen, 12, 744, "A: LOOK AGAIN   B: BACK", GREY, 2)
+            return
         _title_bar(screen, sb.title())
         rows, pick = [e[0] for e in sb.entries], sb.pick
         first = max(0, min(pick - 6, len(rows) - 13))

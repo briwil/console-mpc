@@ -1,3 +1,4 @@
+- The Sampler and MrSample with no samples to be found: A says where to put them (it did nothing), and looks again. MrSample with no sample in it: A opens the sample picker (Select + A as before).
 - The sound page has eight settings to a row, as a Launchpad's pads: the four rows on the screen are the pads' top four rows. X / Y goes to further rows and the pads follow. Long names are shortened; the picked one shows whole.
 - The map plays on every change of page, not only between the four sections (SETTINGS > NO ANIMATION turns it off), and the tape pages have their hint lines along the bottom.
 - Choosing an instrument starts with two boxes, DRUMS and SYNTH; each has its own row that goes round, with its own EDIT. Up or down goes back to the boxes.
