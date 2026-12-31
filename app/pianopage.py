@@ -265,8 +265,8 @@ class Roll:
         self.last = None
         self.zone = "top"
 
-    # ---- a Launchpad (pads.py). Piano roll: the top two rows are the steps of every
-    #      note together, the two under them those of the lane the cursor is on (16 of them, the ones the cursor is among)
+    # ---- a Launchpad (pads.py). Piano roll: the four rows are 32 steps of the
+    #      lane the cursor is on (the 32 the cursor is among), other notes faint
     def settings(self):
         """([what each pad is, see pads.CELLS], the picked one, how many rows it takes, which of the layouts below it is), or None."""
         if not self.s or not self.s["rows"]:
@@ -280,32 +280,27 @@ class Roll:
         if self.heads():
             return self.head_steps() if self.shift else self.head_pads()
         rows = self.s["rows"]
-        mine = rows[self.row if self.zone == "grid" else self.home_row()]
+        here = self.row if self.zone == "grid" else self.home_row()
+        mine = rows[here]
         first = self.first_step()
-        used = [r for r in rows if r["notes"]]
-        every = ["off"] * max([r["len"] for r in used] + [mine["len"]])
-        if len({r["len"] for r in used}) == 1 and 0 <= used[0]["at"] < len(every):      # all as long: where they are
-            every[used[0]["at"]] = "play"
-        for kind in ("tail", "on"):
-            for r in used:
+        cells = ["off"] * mine["len"]
+        for k, r in enumerate(rows):                  # the other notes, faint
+            if k != here:
                 for at, n in r["notes"].items():
-                    for k in range(int(at), min(r["len"], int(at) + n[0])):
-                        if kind == "tail" or k == int(at):
-                            every[k] = "play" if r["at"] == k else kind if every[k] != "play" else "play"
-        lane = ["lane"] * mine["len"]
+                    for i in range(int(at), min(r["len"], mine["len"], int(at) + n[0])):
+                        cells[i] = "other"
         for at, n in mine["notes"].items():
-            for k in range(int(at), min(mine["len"], int(at) + n[0])):
-                lane[k] = "on" if k == int(at) else "tail"
-        if 0 <= mine["at"] < len(lane):
-            lane[mine["at"]] = "play"
-        for (part, step), held in self.step_pads.items():
-            cells = every if part == "every" else lane
+            for i in range(int(at), min(mine["len"], int(at) + n[0])):
+                cells[i] = "on" if i == int(at) else "tail"
+        if 0 <= mine["at"] < len(cells):
+            cells[mine["at"]] = "play"
+        for step in self.step_pads:
             if step < len(cells):
                 cells[step] = "held"
-        return [c[k] if k < len(c) else None for c in (every, lane) for k in range(first, first + 16)], 0, 4, "steps"
+        return [cells[k] if k < len(cells) else None for k in range(first, first + 32)], 0, 4, "steps"
 
     def first_step(self):
-        return (self.at() - 1) // 16 * 16 if self.at() < LESS else 0
+        return (self.at() - 1) // 32 * 32 if self.at() < LESS else 0
 
     def pad(self, i, down, kind):
         if kind == "steps":
@@ -443,64 +438,80 @@ class Roll:
 
     # ---- the steps on the piano roll
     def step_pad(self, i, down):
-        """A step's pad: in the upper two rows every note on that step, in the lower two the lane's. On an empty step a press puts
-        a note there (upper rows: the notes held on the pads, or the one last played). On a note it is heard as long as the pad is
-        held; a quick tap takes it off. Held, the d-pad is the velocity (up / down) and the chance (left / right)."""
+        """A step's pad, on the lane the cursor is on (32 steps in the four rows). While it is held everything on the step is
+        heard. On an empty step a press puts a note there (the notes held on the pads, or the lane's). Where only other notes
+        are, a quick tap adds the lane's and a longer hold just listens. On the lane's own note a quick tap takes it off; held,
+        the d-pad is its velocity (up / down) and chance (left / right)."""
         if not down:
-            key = next((k for k, held in self.step_pads.items() if held["pad"] == i), None)
-            if key is None:
+            step = next((k for k, held in self.step_pads.items() if held["pad"] == i), None)
+            if step is None:
                 return
-            held = self.step_pads.pop(key)
+            held = self.step_pads.pop(step)
             self.hush(held)
-            if held["take_off"] and time.monotonic() - held["since"] < TAP and not any(h["used"] for h in held["notes"]):
+            tap = time.monotonic() - held["since"] < TAP
+            if tap and held["take_off"] and not any(h["used"] for h in held["notes"]):
                 self.each(held, lambda h, undo: self.send("toggle", step=h["start"], undo=undo))
-            self.hold_b = next((x["notes"][-1] for x in reversed(self.step_pads.values())), None)
+            elif tap and held["add"] and self.refresh():
+                self.put(step, [self.row])
+            self.hold_b = next((x["notes"][-1] for x in reversed(self.step_pads.values()) if x["notes"]), None)
             return
         if not self.refresh():
             return
         if self.zone != "grid":
             self.to_grid()
-        rows, step, part = self.s["rows"], self.first_step() + i % 16, "every" if i < 16 else "lane"
-        self.hold_a = self.hold_x = None
-        lanes = range(len(rows)) if part == "every" else [self.row]
-        found = [(k, step, rows[k]["notes"][str(step)]) for k in lanes if str(step) in rows[k]["notes"] and step < rows[k]["len"]]
-        if not found:                                 # (none starts here: a long one that is still going)
-            found = [(k, int(at), n) for k in lanes for at, n in rows[k]["notes"].items() if int(at) < step < min(rows[k]["len"], int(at) + n[0])]
-        busy = {(h["row"], h["start"]) for held in self.step_pads.values() for h in held["notes"]}
-        if any((k, at) in busy for k, at, _n in found):
-            return                                    # (held on another pad already)
-        new, here = not found, self.row
-        if new:
-            ids = set(self.playing_pads()) if part == "every" else set()
-            to = [k for k in range(len(rows)) if rows[k]["id"] in ids] or [self.row]
-            vel = self.last_vel.get(self.s["slot"], 127)
-            for k in to:
-                if step < rows[k]["len"]:
-                    self.row = k
-                    self.send("toggle", step=step, undo=not found)
-                    if vel != 127:
-                        self.send("vel", step=step, to=vel, undo=False)
-                    found.append((k, step, [1, vel, 0, "100%"]))
-        notes = []
-        for k, at, n in found:
-            self.row = k
-            notes.append(self.held(at, n))
-        self.row = here
-        if not notes:
+        rows, step, here = self.s["rows"], self.first_step() + i, self.row
+        if step >= rows[here]["len"]:
             return
-        if step < rows[here]["len"]:
-            self.pos = step + 1
-            self.last = (here, self.pos)
-        held = {"pad": i, "notes": notes, "take_off": not new, "since": time.monotonic(), "sounds": []}
-        self.step_pads[(part, step)] = held
-        self.hold_b = notes[-1]
-        if not new:                                   # (a new one is heard as it is put down)
-            for h in notes:
-                if self.s["kind"] == "synth":
-                    self.sound.e.note_on(h["id"], h["vel"])
-                    held["sounds"].append((self.sound.e.drums.m, h["id"]))
-                else:
-                    self.sound.e.audition(h["id"], h["vel"])
+
+        def on_it(k):
+            """The note of row k on this step, one that starts here before one still going."""
+            notes = rows[k]["notes"]
+            if step >= rows[k]["len"]:
+                return None
+            if str(step) in notes:
+                return step, notes[str(step)]
+            return next(((int(at), n) for at, n in notes.items() if int(at) < step < int(at) + n[0]), None)
+
+        there = {k: found for k, found in ((k, on_it(k)) for k in range(len(rows))) if found}
+        mine = there.get(here)
+        busy = {(h["row"], h["start"]) for held in self.step_pads.values() for h in held["notes"]}
+        if mine and (here, mine[0]) in busy:
+            return                                    # (held on another pad already)
+        self.hold_a = self.hold_x = None
+        new = not there
+        ids = set(self.playing_pads())
+        to = [k for k in range(len(rows)) if rows[k]["id"] in ids]
+        notes = []
+        if new:
+            notes = self.put(step, to or [here])
+        elif mine:
+            notes = [self.held(*mine)]
+        self.pos = step + 1
+        self.last = (here, self.pos)
+        held = {"pad": i, "notes": notes, "take_off": bool(mine), "add": bool(there) and not mine,
+                "since": time.monotonic(), "sounds": []}
+        self.step_pads[step] = held
+        self.hold_b = notes[-1] if notes else self.hold_b
+        for k, (_at, n) in there.items():             # (a new one is heard as it is put down)
+            if self.s["kind"] == "synth":
+                self.sound.e.note_on(rows[k]["id"], n[1] or 127)
+                held["sounds"].append((self.sound.e.drums.m, rows[k]["id"]))
+            else:
+                self.sound.e.audition(rows[k]["id"], n[1] or 127)
+
+    def put(self, step, to):
+        """A new note on this step of each of these rows, at the velocity last used here (one undo step)."""
+        here, rows, notes = self.row, self.s["rows"], []
+        vel = self.last_vel.get(self.s["slot"], 127)
+        for k in to:
+            if step < rows[k]["len"]:
+                self.row = k
+                self.send("toggle", step=step, undo=not notes)
+                if vel != 127:
+                    self.send("vel", step=step, to=vel, undo=False)
+                notes.append(self.held(step, [1, vel, 0, "100%"]))
+        self.row = here
+        return notes
 
     def each(self, held, do):
         """do(note, whether it is an undo step of its own) for every note of a held step; the cursor stays on its lane."""
@@ -549,7 +560,7 @@ class Roll:
 
     def __init__(self, sound):
         self.sound = sound
-        self.step_pads = {}             # the steps held on a Launchpad: ("every" / "lane", step) -> what is being changed
+        self.step_pads = {}             # the steps held on a Launchpad: step -> what is being changed
         self.playing_pads = lambda: []  # (main.py: the notes held on it)
         self.shift = False              # the Launchpad's shift is down (main.py says)
         self.from_pads = False          # the menu was opened from it

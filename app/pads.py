@@ -16,7 +16,7 @@ FIRST_DRUM = 36                                  # a keyboard's note for drum 1 
 OFF, FAINT, ROOT, LIT, HIT, REC, KNOB, STEP = range(8)     # how a pad is lit: not, grey, yellow, white, green, red, blue, dark blue
 HEAD = 8                                         # ... and the four playheads' colours, bright (8-11) and dark (12-15)
 # the top rows on a page with something for them (app.settings: a page's settings, steps, playheads...): what lights how
-CELLS = {None: OFF, "set": KNOB, "off": STEP, "lane": HEAD + 4, "on": LIT, "tail": KNOB, "held": ROOT, "play": HIT,
+CELLS = {None: OFF, "set": KNOB, "off": STEP, "other": FAINT, "on": LIT, "tail": KNOB, "held": ROOT, "play": HIT,
          **{"head%d" % i: HEAD + i for i in range(4)}, **{"dim%d" % i: HEAD + 4 + i for i in range(4)}}
 # a Launchpad's square buttons: along the top, and down the right side from the top
 TOP = ("up", "down", "left", "right", "session", "drums", "keys", "user")
