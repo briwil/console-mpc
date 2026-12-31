@@ -59,6 +59,59 @@ def bands():
     return _bands[0]
 
 
+# how a setting is called when its name doesn't fit its box: some whole names, and words
+WHOLE = {"F.RELEASE": "F.REL", "F.SUSTAIN": "F.SUS", "F.ATTACK": "F.ATK", "P.AMOUNT": "P.AMT",
+         "DELAY MOD DE": "DLY M DP", "DELAY MOD RA": "DLY M RT", "DLY BPF CUT": "DLY B CT", "DLY BPF W": "DLY B W",
+         "MOD FX DEPTH": "MODFX DP", "MOD FX SPEED": "MODFX SP", "MOD FX TYPE": "MODFX TY", "VELOCITY SEN": "VEL SENS",
+         "ENV FULL RAN": "ENV FULL", "EG1+2 TRIG": "EG TRIG", "PAN KEY TRAC": "PAN TRK", "FILTER KEY T": "FLT TRK",
+         "VOICE / GLID": "VOI/GLD", "SYNC / RING": "SYNC/RNG", "AT VIB RATE": "AT VIB R", "KBD CV IN": "KBD CV",
+         "HPF EG/EXT": "HPF EG", "LPF EG/EXT": "LPF EG", "MS-10 MODE": "MS-10", "FEEDBACK HPF": "FB HPF",
+         "PING-PONG": "PINGPONG", "PRE-DRIVE": "PRE DRV", "SAME-NOTE": "SAMENOTE", "MACHINE ALT ": "MACH ALT",
+         "X-MOD AMT": "XMOD AMT", "-2 OCT 50% PW": "-2OC 50%", "REV.1 KORG-35": "KORG-35", "CHORUS/FLANGER": "CHO/FLNG"}
+SHORT = {"ALGORITHM": "ALGO", "ATTACK": "ATK", "ATTAC": "ATK", "ATTA": "ATK", "BRIGHT": "BRT", "BRILLIANCE": "BRILL",
+         "CATEGORY": "CATEG", "CHORUS": "CHO", "CHR": "CHO", "CLICK": "CLK", "COLOR": "COL", "CONTROL": "CTRL",
+         "CORRECTI": "CORR", "CURVE": "CRV", "CURV": "CRV", "CUTOFF": "CUT", "DECAY": "DEC", "DECLICK": "CLK", "DELAY": "DLY",
+         "DEPTH": "DPT", "DESTINATION": "DEST", "DISTORTION": "DIST", "DRIVE": "DRV", "ENVELOPE": "ENV", "FEEDBACK": "FB",
+         "FEEDBA": "FB", "FDBK": "FB", "FBACK": "FB", "FILTER": "FLT", "FILT": "FLT", "FOLLOW": "FOL", "FREQ": "FRQ",
+         "HARMONICS": "HARMO", "INITIAL": "INIT", "INTERLACE": "INTERL", "KEYTRACK": "KEY TRK", "LAYER": "LYR", "LEVEL": "LVL",
+         "MACHINE": "MACH", "MASTER": "MST", "MSTR": "MST", "MODEL": "MDL", "DPTH": "DPT", "MORPH": "MRF", "MULTIPLIER": "MULT",
+         "NOISE": "NOI", "OUTPUT": "OUT", "PATCH": "PAT", "PHASER": "PHA", "PITCH": "PIT", "POLARITY": "POL", "PORTA": "PRT",
+         "PORTAMENTO": "PORTA", "POSITION": "POS", "PREDLY": "PRE", "PRESET": "PRE", "PULSE": "PLS", "PUNCH": "PNCH",
+         "RANGE": "RNG", "RELEASE": "REL", "RESOLUTION": "RESOL", "RESONANCE": "RESO", "RETRIGGER": "RETRIG", "REVERB": "REV",
+         "SAMPLE": "SMP", "SATURATION": "SATUR", "SHAPE": "SHP", "SHAPER": "SHPR", "SPEED": "SPD", "STRUCTURE": "STRUC",
+         "SUSTAIN": "SUS", "SUSTA": "SUS", "SYMMETRY": "SYMM", "TARGET": "TGT", "TENSION": "TENS", "THRESHOLD": "THRESH",
+         "TIMBRE": "TMB", "TRACK": "TRK", "TRACKING": "TRK", "TRANSPOSE": "TRANSP", "VELOCITY": "VEL", "VOICE": "VOI",
+         "VOICES": "VCS", "WAVEFORM": "WAVE", "WHEEL": "WHL", "WIDTH": "WID", "WHITE": "WHT"}
+_short = {}
+
+
+def short(text, width):
+    """A setting's name (or value) made to fit its box: known words shortened, then vowels left out from the end, then cut."""
+    if (text, width) in _short:
+        return _short[text, width]
+
+    def fits(words_):
+        return cw(None, 0, 0, " ".join(words_), 0, 8, 2, draw=False) <= width
+    parts = text.split(" ")
+    if not fits(parts):
+        parts = WHOLE.get(text, text).split(" ")
+    for k in sorted(range(len(parts)), key=lambda k: -len(parts[k])):
+        if fits(parts):
+            break
+        parts[k] = SHORT.get(parts[k], parts[k])
+    while not fits(parts):
+        k = max(range(len(parts)), key=lambda k: len(parts[k]))
+        at = max((parts[k].rfind(v, 1) for v in "AEIOU"), default=-1)
+        if at < 1 or len(parts[k]) < 4:
+            break
+        parts[k] = parts[k][:at] + parts[k][at + 1:]
+    out = " ".join(parts)
+    while len(out) > 1 and not fits([out]):
+        out = out[:-1]
+    _short[text, width] = out.rstrip()
+    return _short[text, width]
+
+
 class Keys:
     """The face buttons as a synth's keys: each starts on a step of the scale; held, the d-pad moves it (and it stays)."""
 
@@ -134,17 +187,20 @@ def envelope(d, voice):
 
 
 class Sounds(Keys):
-    """The sound page as one list (soundlist.py writes it): every setting of the instrument, small, six to a row, in groups. The one
+    """The sound page as one list (soundlist.py writes it): every setting of the instrument, small, eight to a row (as a Launchpad's pads), in groups. The one
     picked is drawn big. Left / right picks along the row and on into the next one, X and Y jump to the next / the row before, up / down change it."""
-    PER, X0, CW, RH, TOP, BOTTOM, HEAD = 6, 32, 146, 72, 318, 704, 26     # (below the green bands, and left of their upright part)
+    PER, X0, CW, RH, TOP, BOTTOM, HEAD = 8, 32, 109, 72, 318, 704, 26     # (below the green bands, and left of their upright part)
     HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "X: NEXT ROW   Y: ROW BEFORE   L1 / R1: PAGES")
+
+    PADS = hints.SOUND
+    SHOWN = 4                            # rows on the screen at once, and a Launchpad's top four are the same ones (None: not laid out so)
 
     picker = None                        # (the sample picker: given by main.py)
     stage = "INSTR"                      # (the section lit along the top)
 
     def __init__(self, sound):
         self.sound, self.s, self.text, self.rows = sound, None, None, []
-        self.row = self.col = self.scroll = 0
+        self.row = self.col = self.scroll = self.first = 0
         self.total = self.drums = self.voice = 0
         self.key = None                  # the instrument it was last laid out for
         self.fresh = True
@@ -323,18 +379,30 @@ class Sounds(Keys):
         r = self.rows[self.row]
         return self.s["groups"][r["g"]]["items"][r["from"] + min(self.col, r["n"] - 1)]
 
-    # ---- a Launchpad's top two rows (pads.py): a pad for each setting
+    def window(self):
+        """The rows on the screen, always with the picked one among them."""
+        if self.row < 0 or not self.SHOWN:
+            self.first = 0
+        if not self.SHOWN:
+            return self.rows
+        self.first = max(0, min(len(self.rows) - self.SHOWN, max(self.row - self.SHOWN + 1, min(self.row, self.first))))
+        return self.rows[self.first:self.first + self.SHOWN]
+
+    # ---- a Launchpad's top rows (pads.py): a pad for each setting
     def settings(self):
         """([what each place has, in order: "set", or None], the picked one or None), or None: nothing to pick now."""
         if self.picking() or not self.s or not self.rows:
             return None
         there, picked = [], None
-        for n, r in enumerate(self.rows):
+        rows = self.window()
+        for n, r in enumerate(rows, self.first):
             if n == self.row:
                 picked = len(there) + min(self.col, r["n"] - 1)
             there += ["set" if (name or value) and value != "-" else None
                       for _p, name, value in self.s["groups"][r["g"]]["items"][r["from"]:r["from"] + r["n"]]]
-        return there, picked
+            if self.SHOWN:                                             # (each row of settings is a row of pads)
+                there += [None] * (self.PER - r["n"])
+        return (there, picked, len(rows), "settings") if self.SHOWN else (there, picked)
 
     def pad(self, i, down, _kind=None):
         """That pad pressed or let go."""
@@ -343,6 +411,9 @@ class Sounds(Keys):
             self.pick_setting(i)
 
     def pick_setting(self, i):
+        if self.SHOWN:
+            self.row, self.col = self.first + i // self.PER, i % self.PER
+            return
         for n, r in enumerate(self.rows):
             if i < r["n"]:
                 self.row, self.col = n, i
@@ -391,19 +462,12 @@ class Sounds(Keys):
         rows, view = self.rows, self.BOTTOM - top
         if not rows:
             return
-        sel = rows[max(0, self.row)]["y"]
-        if self.row < 0:
-            self.scroll = 0
-        elif sel - 30 < self.scroll:                                    # (the picked row stays on screen, with its group's heading and room for the big one)
-            self.scroll = max(0, sel - 30 - self.HEAD)
-        elif sel + self.RH + 30 > self.scroll + view:
-            self.scroll = sel + self.RH + 30 - view
-        self.scroll = max(0, min(max(0, self.total - view), self.scroll))
+        up, left = self.window(), 7 if self.SHOWN else 10
+        room = self.CW - (18 if self.SHOWN else 28)                            # (for a box's words)
+        self.scroll = up[0]["y"] - self.HEAD
         shown = None
-        for n, r in enumerate(rows):
+        for n, r in enumerate(up, self.first):
             y = top + r["y"] - self.scroll
-            if y < top - 2 or y + self.RH - 8 > self.BOTTOM:                  # (only the rows that fit whole)
-                continue
             if r["from"] == 0:
                 cw(screen, self.X0, y - 20, self.s["groups"][r["g"]]["name"][:40], (110, 110, 110), 8, 2)
             for c in range(r["n"]):
@@ -413,11 +477,11 @@ class Sounds(Keys):
                 x = self.X0 + c * self.CW
                 pygame.draw.rect(screen, (0, 0, 0), (x, y, self.CW - 8, self.RH - 8), border_radius=8)
                 pygame.draw.rect(screen, (120, 120, 120), (x, y, self.CW - 8, self.RH - 8), 2, border_radius=8)
-                while len(name) > 1 and cw(screen, 0, 0, name, 0, 8, 2, draw=False) > self.CW - 28:
-                    name = name[:-1]
-                cw(screen, x + 10, y + 9, name, (150, 150, 150), 8, 2)
-                vp, vk = next(((p_, k_) for p_, k_ in ((16, 2), (8, 3), (8, 2)) if cw(screen, 0, 0, value, 0, p_, k_, draw=False) <= self.CW - 28), (8, 2))
-                cw(screen, x + 10, y + 32 + (6 if vp == 8 else 0), value, (255, 255, 255), vp, vk)
+                name = short(name, room)
+                cw(screen, x + left, y + 9, name, (150, 150, 150), 8, 2)
+                vp, vk = next(((p_, k_) for p_, k_ in ((16, 2), (8, 3), (8, 2)) if cw(screen, 0, 0, value, 0, p_, k_, draw=False) <= room), (8, 2))
+                value = short(value, room) if (vp, vk) == (8, 2) else value
+                cw(screen, x + left, y + 32 + (6 if vp == 8 else 0), value, (255, 255, 255), vp, vk)
             if n == self.row:
                 shown = (r, y)
         title = self.s["title"][:30]
@@ -438,7 +502,7 @@ class Sounds(Keys):
                    (0, 0, 0) if here else (168, 198, 144) if full else (150, 150, 150), 8, 2.4)
                 if here and self.row < 0:
                     pygame.draw.rect(screen, (255, 255, 255), box.inflate(10, 10), 4, border_radius=9)
-        for k, line in enumerate(hints.pick(self.HINTS, hints.SETTINGS)):
+        for k, line in enumerate(hints.pick(self.HINTS, self.PADS)):
             words(screen, 12, 718 + k * 24, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
         if shown:                                                              # the picked one: big, over its neighbours
             r, y = shown
@@ -455,6 +519,6 @@ class Sounds(Keys):
                 if cw(screen, 0, 0, value, 0, 16, k, draw=False) <= width - 24:
                     break
             cw(screen, x + 12, y0 + 40, value, (0, 0, 0), 16, k)
-        if self.total > view:                                                  # where the window is, a thin bar at the edge
+        if len(up) < len(rows):                                                # where the window is, a thin bar at the edge
             bar = top + int(view * self.scroll / self.total)
             screen.fill((90, 90, 90), (1018, bar, 4, max(12, int(view * view / self.total))))

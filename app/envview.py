@@ -1,5 +1,6 @@
 """The envelope page: the instrument's name, the shape (attack, decay, sustain, release) drawn big, and its settings in
 boxes like the sound page's. An instrument without an envelope has no such page."""
+import hints
 import json
 import time
 
@@ -14,7 +15,7 @@ WORDS = {"A": "ATTACK", "D": "DECAY", "S": "SUSTAIN", "R": "RELEASE"}
 
 
 class Envelope(Sounds):
-    PER = 4
+    PER, CW, SHOWN, PADS = 4, 146, None, hints.SETTINGS
     TOP, BOTTOM = 596, 704
     HINTS = ("LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "SELECT + LEFT / RIGHT: NEXT DRUM   L1 / R1: PAGES")
     fr = {}

@@ -5,6 +5,7 @@ EVERY = 8                                    # seconds each set stays
 pads = False                                 # a Launchpad is plugged in (main.py keeps it)
 
 SETTINGS = ("PADS: TOP ROWS PICK A SETTING   ARROWS: CHANGE IT", "SHIFT + UP / DOWN: OCTAVE   SHIFT + USER: UNDO")
+SOUND = ("PADS: THE TOP ROWS ARE THESE SETTINGS   ARROWS: CHANGE IT", "X / Y: NEXT ROW / ROW BEFORE   SHIFT + UP / DOWN: OCTAVE   SHIFT + USER: UNDO")
 STEPS = ("PADS: TAP STEP ON / OFF   HOLD: HEAR IT   HOLD + ARROWS: VEL / CHANCE",
          "FAINT: ANOTHER NOTE   SHIFT + LEFT / RIGHT: LANE   SHIFT + SESSION: MENU",
          "SHIFT + UP / DOWN: OCTAVE   SHIFT + USER: UNDO")

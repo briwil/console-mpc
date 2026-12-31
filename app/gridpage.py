@@ -1,5 +1,6 @@
 """An instrument's pages of eight settings, two rows of four: LFO 1 and 2, its two insert effects (A: choose the
 effect), its sends, and a synth's two arpeggiator pages. Left / right picks a setting, up / down changes it."""
+import hints
 import time
 
 import pygame
@@ -14,7 +15,7 @@ MOVE = "LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT"
 
 
 class Grid(Sounds):
-    PER = 4
+    PER, CW, SHOWN, PADS = 4, 146, None, hints.SETTINGS
     HINTS = (MOVE, "L1 / R1: PAGES")
     faster = True                       # (a held d-pad runs on faster)
     AT = [0, 0]                         # the picked place: the same one from page to page

@@ -280,7 +280,7 @@ class App:
         return False
 
     def settings(self):
-        """What a Launchpad's top two rows are on the page that is up: its settings (soundview.settings) or the steps
+        """What a Launchpad's top rows are on the page that is up: its settings (soundview.settings) or the steps
         (pianopage.settings), or None."""
         if self.asking_quit or self.menu.open or self.deck.up() or not hasattr(self.page(), "settings"):
             return None

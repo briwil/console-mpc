@@ -17,7 +17,8 @@ instrument you are on and records with Select + X. Launchpad: synths in their sc
 bottom left 4 x 4. Its square buttons: the arrows are the d-pad;
 Session, Drums, Keys, User go to the instrument, the song, the mixer, the tape, and pressed again round that section's pages; "Stop Solo Mute" is shift. Shift + up / down: an
 octave; + left / right: L2 / R2; + Keys: metronome; + User: undo. Down the right side:
-play / stop, record (into the pattern; on the tape page, onto the tape), then A, B, X, Y, Select as on the Brick. The top two rows are the page's settings: a pad picks one, up / down
+play / stop, record (into the pattern; on the tape page, onto the tape), then A, B, X, Y, Select as on the Brick. The top two rows (on the sound
+page four: the rows on the screen, X / Y goes on to further ones) are the page's settings: a pad picks one, up / down
 change it (more than 16: right, past the last one, brings the next 16). On the sequencer's piano roll the four rows are 32 steps of the lane
 the cursor is on, with the steps of other notes faint. A step with anything on it is heard while held (drums: once, when stopped).
 A tap on an empty step puts a note there (the notes held on the pads, or the lane's); on a faint one, a quick tap adds the lane's
