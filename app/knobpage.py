@@ -1,5 +1,6 @@
 """The sound and envelope pages of the instruments that work with samples: the Sampler (its 16 drums as boxes, then the settings of the
 picked one) and MrSample (its sample's shape over the settings). Eight settings to a page, in two rows of four; a line under the picked one."""
+import hints
 import threading
 import time
 
@@ -351,5 +352,5 @@ class SampleEnvelope(Knobs):
 
     def hints(self, screen):
         if self.drums:
-            for k, line in enumerate(self.HINTS):
+            for k, line in enumerate(hints.pick(self.HINTS, hints.SETTINGS)):
                 words(screen, 420, 650 + k * 26, line, WHITE if k < 2 else (150, 150, 150), 2)

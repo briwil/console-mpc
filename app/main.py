@@ -1,5 +1,6 @@
 """Console, made for the TrimUI Brick: one program that makes the sound, reads the buttons and draws the screen.
 (run.sh starts it.) MENU asks to quit."""
+import hints
 import faulthandler
 import os
 import signal
@@ -529,6 +530,7 @@ class App:
     def frame(self):
         """Once round the loop, apart from the buttons: the song moves on, and what there is to draw."""
         self.pads.do_asked()
+        hints.pads = self.pads.connected
         if self.held != (0, 0) and time.time() > self.again:
             self.again = time.time() + 0.09
             self.dpad(*self.held, repeat=True)

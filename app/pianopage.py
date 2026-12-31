@@ -1,4 +1,5 @@
 """The sequencer page: a piano roll (a row per drum, or per note), or four playheads over the same notes."""
+import hints
 import json
 import time
 
@@ -1074,12 +1075,14 @@ class Roll:
                              (LEFT + int(p * each), bar + 6, max(1, int(each) - 6), 6))
         first, last = off + 1, min(long, off + cols)
         pygame.draw.rect(screen, WHITE, (LEFT + int((first - 1) * each) - 6, bar, int((last - first + 1) * each) + 6, 18), 4, border_radius=6)
-        for k, line in enumerate(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X + " + ("L / R: LENGTH, U / D: RATCHET" if synth else "UP / DOWN: RATCHET"),
+        for k, line in enumerate(hints.pick(("A: STEP ON / OFF   HOLD A + D-PAD: MOVE   HOLD X + " + ("L / R: LENGTH, U / D: RATCHET" if synth else "UP / DOWN: RATCHET"),
                                   ("HOLD B + U/D: VELOCITY  L/R: CHANCE  L1/R1: RANDOM  SELECT + L3/R3: UNDO / REDO" if synth else
                                   "HOLD B + UP / DOWN: VELOCITY  HOLD B + L / R: CHANCE  SELECT + L3 / R3: UNDO / REDO"),
-                                  "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY")):
-            if zone in ("top", "menu"):
+                                  "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY"), hints.STEPS)):
+            if zone in ("top", "menu") and not hints.up():
                 line = ("A: OPEN", "B: BACK TO THE NOTES", "")[k]
+            elif zone == "menu":
+                line = (hints.MENU + ("",))[k]
             _bitmap(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
         self.draw_menus(screen)
 
@@ -1388,5 +1391,9 @@ class Roll:
         held = self.holding_hint(zone)                   # something held: the lines say what the d-pad does now
         if held:
             hint = held[::-1] if zone in ("heads", "panel") else held
+        else:                                            # (a Launchpad's turn: what its pads do here)
+            pads = {"grid": hints.HEADS, "menu": hints.MENU, "heads": hints.HEADS, "panel": hints.HEADS}.get(zone)
+            if pads:
+                hint = hints.pick(hint, pads[::-1] if zone in ("heads", "panel") else pads)
         for k, line in enumerate(hint[::-1] if zone in ("heads", "panel") else hint):
             _bitmap(screen, 12, 716 + k * 26, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)

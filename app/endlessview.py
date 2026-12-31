@@ -1,5 +1,6 @@
 """ENDLESS, on the sequencer page: a line of up to 128 notes, rests and longer notes that goes round and round, put in on a
 Launchpad or keyboard (pads.py). endless.py plays it."""
+import hints as turns
 import pygame
 
 import arp
@@ -181,5 +182,5 @@ class Line:
             cw(screen, box.x + 12, box.y + 50, value, (0, 0, 0), 8, size)
         hints = ("PLAY: ADD NOTES   X: REST   Y: LONGER   B: TAKE ONE OFF", "LEFT / RIGHT: ALONG THE LINE   A: DONE") if en.entry else \
             ("A: ADD NOTES   LEFT / RIGHT: PICK A SETTING   UP / DOWN: CHANGE IT", "X: SEQUENCER MENU   SELECT + LEFT / RIGHT: PATTERN   START: PLAY")
-        for k, text in enumerate(hints):
+        for k, text in enumerate(turns.pick(hints, turns.LINE)):
             words(screen, 12, 718 + k * 24, text, MENU_WHITE if k == 0 else GREY, 2)

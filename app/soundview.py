@@ -1,4 +1,5 @@
 """The instrument's sound page: every setting on one page, small, in groups, and the picked one drawn big."""
+import hints
 import json
 import os
 import re
@@ -435,7 +436,7 @@ class Sounds(Keys):
                    (0, 0, 0) if here else (168, 198, 144) if full else (150, 150, 150), 8, 2.4)
                 if here and self.row < 0:
                     pygame.draw.rect(screen, (255, 255, 255), box.inflate(10, 10), 4, border_radius=9)
-        for k, line in enumerate(self.HINTS):
+        for k, line in enumerate(hints.pick(self.HINTS, hints.SETTINGS)):
             words(screen, 12, 718 + k * 24, line, (255, 255, 255) if k == 0 else (150, 150, 150), 2)
         if shown:                                                              # the picked one: big, over its neighbours
             r, y = shown

@@ -22,7 +22,8 @@ change it (more than 16: right, past the last one, brings the next 16). On the s
 the cursor is on, with the steps of other notes faint. A step with anything on it is heard while held (drums: once, when stopped).
 A tap on an empty step puts a note there (the notes held on the pads, or the lane's); on a faint one, a quick tap adds the lane's
 note; on the lane's own, a quick tap takes it off. Held, up / down is the velocity and left / right the chance; shift + left /
-right is another drum or note. Shift + Session on the sequencer page opens
+right is another drum or note. With one plugged in, the hint lines along the bottom of the settings and sequencer pages swap every 8 seconds between the
+Brick's buttons and what the pads do (`hints.py`). Shift + Session on the sequencer page opens
 its menu, and again goes round it; any pad or A chooses (A only, when notes would be erased).
 PLAYHEADS: top row 1-4 pick a playhead, 5-8 turn them on / off; second row the picked one's settings (the arrows: pick, change; right goes on
 to the next eight). A playhead's pad held + the lowest and highest note or drum: what it reads. Shift: the steps, as many rows as the pattern
