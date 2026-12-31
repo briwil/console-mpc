@@ -148,6 +148,14 @@ class Knobs(Sounds):
     def on_boxes(self):
         return bool(self.drums) and self.boxes
 
+    def settings(self):
+        if self.picking() or not self.s or not self.items:
+            return None
+        return ["set" if name or value else None for _p, name, value in self.items], None if self.on_boxes() else self.pick
+
+    def pick_setting(self, i):
+        self.boxes, self.pick = False, i
+
     def turning(self):
         return time.monotonic() - self.changed < 0.5
 

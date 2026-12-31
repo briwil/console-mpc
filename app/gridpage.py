@@ -262,6 +262,9 @@ class Insert(Grid):
             return None
         return Grid.button(self, name, down, select)
 
+    def settings(self):
+        return None if self.mode else Grid.settings(self)
+
     def dpad(self, x, y, select=False, repeat=False, times=1):
         if self.mode == "pick":
             if x or y:

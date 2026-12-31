@@ -183,6 +183,15 @@ class App:
             self.button({"a": A, "b": B, "x": X, "y": Y, "select": SELECT}[how[0]], how[1])
         elif self.asking_quit:
             return
+        elif what == "setting":
+            if self.settings():
+                self.map.cut()
+                self.page().pad(*how)
+        elif what == "lane":
+            if self.at_page("seq") and self.settings():
+                self.pages["seq"].lane_to(how)
+        elif what == "section" and self.at_page("seq") and self.settings():
+            self.pages["seq"].lane_step(how)                  # (the sequencer: the lane the steps are of)
         elif what == "page":
             self.jump(how)
         elif what == "section":
@@ -241,6 +250,13 @@ class App:
         if self.section == "inst":
             return not self.inside or self.inside in ("lfo1", "lfo2", "insert1", "insert2", "sends", "arp", "arp2")
         return False
+
+    def settings(self):
+        """What a Launchpad's top two rows are on the page that is up: its settings (soundview.settings) or the steps
+        (pianopage.settings), or None."""
+        if self.asking_quit or self.menu.open or self.deck.up() or not hasattr(self.page(), "settings"):
+            return None
+        return self.page().settings()
 
     def on_endless(self):
         """The ENDLESS line is on the screen."""

@@ -1,3 +1,5 @@
+- Launchpad: the top two rows pick the page's settings (up / down change them), and on the sequencer's piano roll they are the steps: tap for on / off, hold + the arrows for velocity and chance, shift + left / right for another drum or note.
+- Sequencer: a synth's note moved with A is heard again, and never stops half way.
 - Quitting: the "quit?" question no longer comes back up while Console is closing.
 - There is one Console now: "Console" opens the new app, Console New is gone from the menu, and the old app is deleted from the Brick. Songs and presets only the old one had come along.
 - Console New: the Launchpad's square buttons. Arrows: the d-pad. Session / Drums / Keys / User: sound, sequencer, mixer, tape. Down the right side: play / stop, record, A, B, X, Y, Select. Stop Solo Mute: shift (octave, sections, metronome, undo).

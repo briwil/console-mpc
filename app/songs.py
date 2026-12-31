@@ -535,7 +535,8 @@ def install_cls(cls):
         which_list(self)
         if not self.single and self.entries:
             n = getattr(self, "song_for", 0) + 1
-            self.entries[-1:-1] = [("FROM SONG  > SAMPLE %d" % n, "song", None), ("FROM RADIO > SAMPLE %d" % n, "radio", None)]
+            more = [("FROM SONG  > SAMPLE %d" % n, "song", None), ("FROM RADIO > SAMPLE %d" % n, "radio", None)]
+            self.entries[-1:-1] = more[:1] if os.environ.get("CONSOLE_NO_RADIO") else more      # (the phone has no radio helper)
     cls._which_list = brick_which_list
 
     def brick_turn(self, delta):

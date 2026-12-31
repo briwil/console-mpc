@@ -17,7 +17,10 @@ instrument you are on and records with Select + X. Launchpad: synths in their sc
 bottom left 4 x 4. Its square buttons: the arrows are the d-pad;
 Session, Drums, Keys, User go to the sound page, the sequencer, the mixer, the tape; "Stop Solo Mute" is shift. Shift + up / down: an
 octave; + left / right: L2 / R2; + Keys: metronome; + User: undo. Down the right side:
-play / stop, record (into the pattern; on the tape page, onto the tape), then A, B, X, Y, Select as on the Brick. With one plugged in the sequencer's top menu has ENDLESS (`endlessview.py`):
+play / stop, record (into the pattern; on the tape page, onto the tape), then A, B, X, Y, Select as on the Brick. The top two rows are the page's settings: a pad picks one, up / down
+change it (more than 16: right, past the last one, brings the next 16). On the sequencer's piano roll they are the steps of the picked
+drum or note: a tap turns one on or off; held, up / down is its velocity and left / right its chance (several held: all of them); shift +
+left / right is another drum or note there. With one plugged in the sequencer's top menu has ENDLESS (`endlessview.py`):
 A adds notes / done, X rest, Y longer, B takes one off; while it plays, a synth's pads move the line.
 
 Not carried over: the Sampler's TRIM page (its settings are on SAMPLE); punch FX and the pad settings page.

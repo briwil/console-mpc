@@ -1,5 +1,6 @@
 /* A tiny stand-in for libjack for the TrimUI Brick: runs Console's sound core, plays it through ALSA,
-   takes button presses as 3-byte MIDI on UDP 127.0.0.1:17901 and saves the Move screen to /tmp/console-move.bin. */
+   takes button presses as 3-byte MIDI on UDP 127.0.0.1:17901 and saves the Move screen to /tmp/console-move.bin.
+   The Android app is built from this file too: there it plays through AAudio, and has neither of the last two. */
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,6 +12,9 @@
 #include <time.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
+#ifdef __ANDROID__
+#include <aaudio/AAudio.h>
+#endif
 
 /* Console's level is low for the Brick's small speaker: 3x louder, with the peaks rounded off instead of clipped */
 static float loud(float v) {
@@ -47,6 +51,20 @@ int jack_midi_event_write(void *b, uint32_t t, const unsigned char *d, size_t n)
 
 static void *run(void *arg) {
     (void)arg;
+#ifdef __ANDROID__
+    AAudioStreamBuilder *bld = 0; AAudioStream *pcm = 0;          /* (blocking writes, like ALSA's writei) */
+    if (AAudio_createStreamBuilder(&bld) == AAUDIO_OK) {
+        AAudioStreamBuilder_setDirection(bld, AAUDIO_DIRECTION_OUTPUT);
+        AAudioStreamBuilder_setPerformanceMode(bld, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+        AAudioStreamBuilder_setSampleRate(bld, RATE);
+        AAudioStreamBuilder_setChannelCount(bld, 2);
+        AAudioStreamBuilder_setFormat(bld, AAUDIO_FORMAT_PCM_I16);
+        AAudioStreamBuilder_setSharingMode(bld, AAUDIO_SHARING_MODE_SHARED);
+        if (AAudioStreamBuilder_openStream(bld, &pcm) != AAUDIO_OK) pcm = 0;
+        AAudioStreamBuilder_delete(bld);
+        if (pcm) { AAudioStream_setBufferSizeInFrames(pcm, PERIOD * 4); AAudioStream_requestStart(pcm); }
+    }
+#else
     void *pcm = 0;
     long (*writei)(void *, const void *, unsigned long) = 0;
     int (*recover)(void *, int, int) = 0;
@@ -60,12 +78,16 @@ static void *run(void *arg) {
         /* stream playback, S16_LE, interleaved, 2 channels, resample, 60 ms */
         if (open_(&pcm, "default", 0, 0) || params(pcm, 2, 3, 2, RATE, 1, 60000)) pcm = 0;
     }
+#endif
     fprintf(stderr, "brick audio: %s\n", pcm ? "open" : "NOT open (silent)");
+    struct port *l = find("out_L"), *r = find("out_R");
+#ifndef __ANDROID__
     int sock = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in a = {0};
     a.sin_family = AF_INET; a.sin_port = htons(17901); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(sock, (struct sockaddr *)&a, sizeof a)) perror("brick input");
-    struct port *in = find("controls_in"), *disp = find("display_out"), *l = find("out_L"), *r = find("out_R");
+    struct port *in = find("controls_in"), *disp = find("display_out");
+#endif
     /* ahead of the screen and everything else, so a busy moment there doesn't break up the sound */
     struct sched_param rt = { .sched_priority = 20 };
     int plain = pthread_setschedparam(pthread_self(), SCHED_FIFO, &rt);
@@ -74,13 +96,16 @@ static void *run(void *arg) {
     int16_t out[PERIOD * 2];
     for (;;) {
         for (int i = 0; i < nports; i++) if (ports[i].midi) ports[i].nev = ports[i].nstore = 0;
+#ifndef __ANDROID__
         unsigned char m[8];
         while (in && in->nev < NEV && recv(sock, m, sizeof m, MSG_DONTWAIT) == 3) jack_midi_event_write(in, 0, m, 3);
+#endif
         struct port *usb_l = find("in_L"), *usb_r = find("in_R");
         if (usb_l && usb_r) from_usb(usb_l->audio, usb_r->audio);
         float tick[PERIOD] = {0};
         click(tick, 0);                             /* (before the callback: the frame this block starts at) */
         if (callback) callback(PERIOD, callback_arg);
+#ifndef __ANDROID__
         if (disp) for (int i = 0; i < disp->nev; i++) {
             unsigned char *d = disp->store + disp->off[i];
             if (disp->size[i] == 1032 && !memcmp(d, "MOVEDISP", 8)) {
@@ -88,6 +113,7 @@ static void *run(void *arg) {
                 if (f) { fwrite(d + 8, 1, 1024, f); fclose(f); rename("/tmp/console-move.tmp", "/tmp/console-move.bin"); }
             }
         }
+#endif
         for (int i = 0; i < PERIOD; i++) {
             float x = l ? l->audio[i] : 0, y = r ? r->audio[i] : 0;
             x = loud(x) + tick[i]; y = loud(y) + tick[i];
@@ -101,8 +127,12 @@ static void *run(void *arg) {
             blocks = errors = peak = 0;
         }
         if (pcm) {
+#ifdef __ANDROID__
+            if (AAudioStream_write(pcm, out, PERIOD, 100000000LL) < 0) { errors++; usleep(2000); }
+#else
             long w = writei(pcm, out, PERIOD);
             if (w < 0) { errors++; recover(pcm, (int)w, 1); usleep(2000); }   /* (never a tight loop) */
+#endif
         } else {
             next.tv_nsec += 1000000000L / RATE * PERIOD;
             if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }

@@ -4,6 +4,7 @@ settings, export and update. Black and white, with a white title bar.
 Up / down picks, A chooses, B goes back. Select held: delete / rename a project. Typing a name: A types the key, B rubs
 out, X is a space, L1 / R1 move in the name, Start is OK. In SETTINGS left / right changes the row."""
 import os
+import shutil
 import threading
 import time
 
@@ -633,5 +634,5 @@ def _to_card():
         src, to = os.path.join(inside, name), os.path.join(outside, name)
         os.makedirs(to, exist_ok=True)
         for f in os.listdir(src):
-            os.replace(os.path.join(src, f), os.path.join(to, f))
+            shutil.move(os.path.join(src, f), os.path.join(to, f))       # (the phone's folder is on another disk)
         os.rmdir(src)

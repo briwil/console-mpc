@@ -320,6 +320,32 @@ class Sounds(Keys):
         r = self.rows[self.row]
         return self.s["groups"][r["g"]]["items"][r["from"] + min(self.col, r["n"] - 1)]
 
+    # ---- a Launchpad's top two rows (pads.py): a pad for each setting
+    def settings(self):
+        """([what each place has, in order: "set", or None], the picked one or None), or None: nothing to pick now."""
+        if self.picking() or not self.s or not self.rows:
+            return None
+        there, picked = [], None
+        for n, r in enumerate(self.rows):
+            if n == self.row:
+                picked = len(there) + min(self.col, r["n"] - 1)
+            there += ["set" if (name or value) and value != "-" else None
+                      for _p, name, value in self.s["groups"][r["g"]]["items"][r["from"]:r["from"] + r["n"]]]
+        return there, picked
+
+    def pad(self, i, down):
+        """That pad pressed or let go."""
+        there = self.settings()
+        if down and there and i < len(there[0]) and there[0][i]:
+            self.pick_setting(i)
+
+    def pick_setting(self, i):
+        for n, r in enumerate(self.rows):
+            if i < r["n"]:
+                self.row, self.col = n, i
+                return
+            i -= r["n"]
+
     def move(self, x, y, times=1):
         """The d-pad: left / right along the row, up / down changes the setting (times: how many clicks)."""
         if not self.rows:
