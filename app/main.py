@@ -148,6 +148,8 @@ class App:
             self.mix[self.mixing].let_go()
         if self.section == "tape":
             self.tapes[self.taping].let_go()
+        if self.section == "song":
+            self.song.let_go()
         if self.inside:
             self.pages[self.inside].let_go()
         self.back_hold = 0.0

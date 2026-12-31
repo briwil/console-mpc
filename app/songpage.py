@@ -1,7 +1,8 @@
 """The song page: a timeline, a row per instrument, a box for each pattern on it.
 
 D-pad: a grid step / a row (L1 / R1: a measure). A: put a box / take it off; A held + d-pad moves it. X held + left / right:
-its length. B held + up / down: its pattern. Y: zoom. Select + up / down: the grid. Above the top row: SONG, LOOP, BOUNCE."""
+its length. B held + up / down: its pattern. Y held + left / right: zoom a little, + up / down: a lot.
+Select + up / down: the grid. Above the top row: SONG, LOOP, BOUNCE."""
 import time
 
 import pygame
@@ -13,6 +14,7 @@ from song import MEASURE, TICKS, pattern_ticks, place
 
 PATS = [(168, 198, 144), (112, 140, 90), (210, 232, 190), (82, 105, 50)]     # a box's green, by its pattern
 X, TOP, WIDE = 148, 128, 864
+SPANS = (1, 1.5, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64)      # how many measures the screen can show
 
 
 def covering(boxes, at):
@@ -42,7 +44,8 @@ class SongPage:
         self.sound = sound
         self.row, self.col, self.pos = 0, 0, 0       # row -1: the buttons (col); else the instrument; pos: ticks
         self.want = 0                                # the column kept while going up and down past boxes
-        self.first, self.zoom = 0, False             # the first tick on screen; zoomed in (2 measures, not 8)
+        self.first, self.wide = 0, 8                 # the first tick on screen, and how many measures (of SPANS)
+        self.zooming = False                         # Y is held
         self.asking = False                          # BOUNCE pressed: the buttons ask STEMS or TAPE
         self.hold = None                             # {"b": the button, "row", "from": box, "to": box, "used"}
         self.still = None                            # (what the picture without the playhead shows, that picture)
@@ -81,18 +84,19 @@ class SongPage:
     def button(self, name, down):
         """name: a, b, x, y, l1, r1. Returns "back" for a plain B."""
         self.refresh()
+        if name == "y":
+            self.zooming = down and not self.hold
+            return
         if not down:
             return self._let_go(name)
-        if self.hold:
+        if self.hold or self.zooming:
             return
         rows = self.rows
         if self.row == -1:
             if name == "a":
                 self._top()
             return "back" if name == "b" else None
-        if name == "y":
-            self.zoom = not self.zoom
-        elif name in ("l1", "r1"):
+        if name in ("l1", "r1"):
             self._measure(1 if name == "r1" else -1)
         else:
             box, new = self.box(), False
@@ -109,6 +113,10 @@ class SongPage:
                          "slots": [r["slot"] for r in rows]}
         self.refresh()
 
+    def let_go(self):
+        """Off to another page: what is held is let go, a box being moved stays where it was."""
+        self.hold, self.zooming = None, False
+
     def _let_go(self, name):
         h = self.hold
         if not h or h["b"] != name:
@@ -124,6 +132,18 @@ class SongPage:
             return "back"
         self.refresh()
 
+    def _zoom(self, small, big):
+        """Right / up: closer. A little: the next of SPANS; a lot: half or twice as much. The cursor keeps its place on the screen."""
+        k = SPANS.index(self.wide)
+        if small:
+            k -= small
+        elif big:
+            want = self.wide / 2 if big > 0 else self.wide * 2
+            k = min(range(len(SPANS)), key=lambda i: abs(SPANS[i] - want))
+        part = min(1.0, max(0.0, (self.pos - self.first) / self.span()))
+        self.wide = SPANS[max(0, min(len(SPANS) - 1, k))]
+        self.first = max(0, round((self.pos - part * self.span()) / MEASURE) * MEASURE)
+
     def _measure(self, way):
         """L1 / R1: a measure on or back, landing on a box's start rather than inside it."""
         boxes = self.rows[self.row]["boxes"] if self.row >= 0 and self.rows else []
@@ -136,6 +156,9 @@ class SongPage:
     def move(self, x, y, select=False, repeat=False):
         self.refresh()
         rows = self.rows
+        if self.zooming:
+            self._zoom(x, 0 if repeat else y)
+            return
         if select:
             if y and not repeat:
                 self.sound.grid = max(0, min(3, self.sound.grid + y))
@@ -199,7 +222,7 @@ class SongPage:
     # ------------------------------------------------------------ the picture
 
     def span(self):
-        return MEASURE * (2 if self.zoom else 8)
+        return int(MEASURE * self.wide)
 
     def follow(self):
         span = self.span()
@@ -234,7 +257,7 @@ class SongPage:
         """Everything the picture shows: it is drawn again only when this differs."""
         self.refresh()
         self.follow()
-        key = (self.song.changed, self.song.on, self.song.loop, self.row, self.col, self.pos, self.first, self.zoom,
+        key = (self.song.changed, self.song.on, self.song.loop, self.row, self.col, self.pos, self.first, self.wide, self.sound.grid,
                self.asking, repr(self.hold and self.hold["to"]), repr(self.bounce),
                repr([(r["slot"], r["name"], r["lens"]) for r in self.rows]))
         return key, self.head()
@@ -279,8 +302,11 @@ class SongPage:
         span, first, high, n = self.span(), self.first, self.height(), len(rows)
         px = WIDE / span
         at = lambda tick: int(X + (tick - first) * px)
-        for m in range(span // MEASURE):
+        some = next(k for k in (1, 2, 4, 8) if k * MEASURE * px >= 50)       # (many measures: not every number)
+        for m in range(-(-span // MEASURE)):
             number = first // MEASURE + m + 1
+            if (number - 1) % some:
+                continue
             text(at(first + m * MEASURE) + int(MEASURE * px) // 2, 102, str(number),
                  INK if number % 4 == 1 else GREY, centre=True)
 
@@ -318,7 +344,9 @@ class SongPage:
             screen.set_clip(None)
         for i in range(n):                           # ticks top and bottom: long for a measure, short for a beat
             y, tall = TOP + i * high + 4, high - 10
-            every = self.step() if self.zoom else TICKS
+            every = self.step()                      # (the grid, as far as it can be told apart)
+            while every * px < 6:
+                every *= 2
             for t in range(first + every, first + span, every):
                 x = at(t)
                 long, c = ((min(18, tall // 3), (150, 150, 150)) if t % MEASURE == 0 else
@@ -339,5 +367,5 @@ class SongPage:
         for x in range(x0, x1, 72):
             pygame.draw.rect(screen, (150, 150, 150), (x, 609, min(62, x1 - x), 6))
         text(12, 658, "A: PUT / REMOVE   HOLD A + D-PAD: MOVE")
-        text(12, 686, "HOLD X + L / R: LENGTH   HOLD B + UP / DOWN: PATTERN   SELECT + UP / DOWN: GRID")
-        text(12, 714, "L1 / R1: ONE MEASURE   Y: ZOOM   UP PAST TOP: SONG, LOOP, BOUNCE", GREY)
+        text(12, 686, "HOLD X + L / R: LENGTH   HOLD B + UP / DOWN: PATTERN   SELECT + UP / DOWN: GRID " + ("1/4", "1/8", "1/16", "1/32")[self.sound.grid])
+        text(12, 714, "L1 / R1: ONE MEASURE   HOLD Y + D-PAD: ZOOM   UP PAST TOP: SONG, LOOP, BOUNCE", GREY)
