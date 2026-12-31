@@ -1,4 +1,4 @@
-"""The little map between INSTR, SONG, MIX and TAPE (half a second): the page you leave shrinks into its box, the white frame hops to the
+"""The little map between the pages (half a second): the page you leave shrinks into its box, the white frame hops to the
 one you go to, and that page grows out of it. Any button cuts it short; SETTINGS > NO ANIMATION turns it off."""
 import json
 import os

@@ -1,3 +1,4 @@
+- The map plays on every change of page, not only between the four sections (SETTINGS > NO ANIMATION turns it off), and the tape pages have their hint lines along the bottom.
 - Choosing an instrument starts with two boxes, DRUMS and SYNTH; each has its own row that goes round, with its own EDIT. Up or down goes back to the boxes.
 - Launchpad: Session, Drums, Keys and User go to the instrument, the song, the mixer and the tape; pressed again, on through that section's pages.
 - Launchpad: shift + Session on the sequencer page opens the PIANO ROLL / PLAYHEADS / ENDLESS menu and goes round it. Playheads and Endless can be used from the pads.

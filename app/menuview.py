@@ -366,7 +366,7 @@ class Menu:
         if what == "COUNT IN":
             return "%d BAR%s   (CLICKS BEFORE RECORDING STARTS)" % (click.count, "" if click.count == 1 else "S") if click.count else "OFF"
         if what == "NO ANIMATION":
-            return "ON  (NO MAP BETWEEN INSTR, SONG, MIX AND TAPE)" if self.app.map.off else "OFF  (THE MAP PLAYS BETWEEN INSTR, SONG, MIX AND TAPE)"
+            return "ON  (NO MAP BETWEEN PAGES)" if self.app.map.off else "OFF  (THE MAP PLAYS BETWEEN PAGES)"
         if what == "INPUT":
             return self.app.usb.text()
         import freerec

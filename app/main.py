@@ -102,7 +102,8 @@ class App:
         import pads
         import usbin
         self.click = click.Click(snd)                        # the metronome and the count-in
-        self.map = mapview.Map()                             # the map between the sections
+        self.map = mapview.Map()                             # the map between the pages
+        self.was_at = None                                  # (the page it last saw)
         self.usb = usbin.UsbInput()                          # sound from a USB interface
         self.link = None                                     # Ableton Link, when it is installed
         self.tape, self.tapes = tapeview.pages(snd)          # the TAPE section's pages, in L1 / R1 order
@@ -554,6 +555,7 @@ class App:
         self.keep_up()
         if self.asking_quit:
             return ("quit",)
+        self.map_pages()
         if self.map.running and not self.menu.open:
             return ("map", time.time())
         if self.menu.open:
@@ -561,6 +563,16 @@ class App:
         if self.deck.up():
             return self.deck.state()
         return self.page().state()
+
+    def map_pages(self):
+        """The map also plays when the page changes within a section (between the sections: go())."""
+        import mapview
+        here = mapview.place(self)
+        if here != self.was_at:
+            if self.was_at and not (self.map.off or self.map.running or self.menu.open or self.deck.up()):
+                self.map.old, self.map.a = self.screen.copy(), self.was_at
+                self.map.arrive(self)
+            self.was_at = here
 
     def keep_up(self):
         """The time signature follows the song; samples that have gone missing are asked about."""

@@ -11,9 +11,18 @@ import pygame
 import canvas
 import tape
 import tapedraw
-from draw import Silk, top_bar
+from draw import Silk, _words, top_bar
 
 WHITE, DIM, BEAT, OFF, PILL = (255, 255, 255), (143, 166, 124), (52, 66, 31), (34, 43, 22), (232, 185, 35)
+
+HINTS = ("A: SPLICE   B: COPY   X: CUT   Y: DROP   Y + UP / DOWN: ZOOM",
+         "L3: ARM     SELECT +   A: START   X: LOOP   L1 / R1: IN OUT   L2: CLEAR")
+INPUT_HINTS = ("UP / DOWN: TRACK   LEFT / RIGHT: BOX   A: MONO / STEREO", "HOLD A + UP / DOWN: CHANGE THE INPUT")
+
+
+def hint_lines(screen, lines):
+    for k, line in enumerate(lines):
+        _words(screen, 20, 714 + k * 26, line, WHITE if k == 0 else (150, 150, 150), 2)
 
 
 class Tape:
@@ -254,6 +263,7 @@ class Page:
         if self.kind == "tracks":
             screen.fill((0, 0, 0), (0, 0, 1024, 29))
             top_bar(screen, "TAPE")
+        hint_lines(screen, HINTS)
 
 
 class Inputs:
@@ -372,6 +382,8 @@ class Inputs:
                     pygame.draw.rect(screen, WHITE, box.inflate(8, 8), 5, border_radius=14)
         if self.sure is not None:
             text(font, "A AGAIN: MIXES THIS TRACK'S RECORDING TO MONO", PILL, pygame.Rect(0, 712, 1024, 40))
+        else:
+            hint_lines(screen, INPUT_HINTS)
 
 
 def pages(sound):

@@ -260,6 +260,8 @@ class Sounds(Keys):
             return
         if not self.refresh():
             return
+        if self.playing and self.drums:               # (held since another instrument)
+            self.release_all()
         if self.playing:                              # a face button held: left / right the next note, up / down 4
             self.step_keys(x, y)
             return

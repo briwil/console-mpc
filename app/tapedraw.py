@@ -9,9 +9,9 @@ G = [(0x19, 0x1F, 0x11), (0x29, 0x33, 0x18), (0x3B, 0x4D, 0x22), (0x4C, 0x66, 0x
 WHITE, RED, MID, DIM = (255, 255, 255), (230, 70, 60), (150, 150, 150), (90, 90, 90)
 OUTLINE = [G[2], G[4], G[5], G[3], G[4], G[5], G[3], G[5]]
 BOX_LINE = (0x30, 0x34, 0x30)
-BOX_Y = [14 + 24 * i for i in range(8)]
-BOX_H, X_BOX, W_BOX = 23, 22, 295
-BAR_Y, BASE, RULER_Y, RULER_H = 217, 236, 1, 10
+BOX_Y = [14 + 22 * i for i in range(8)]
+BOX_H, X_BOX, W_BOX = 21, 22, 295
+BAR_Y, BASE, RULER_Y, RULER_H = 200, 218, 1, 10
 
 
 def region_colour(n, r, bright=False):
@@ -285,7 +285,7 @@ def zoomed(c, v):
         _paint(c.px, dotx, gyd, 0, 3, WHITE)
         _paint(c.px, rolx, ryr, 0, 4.2, (0, 0, 0))
         _paint(c.px, rolx, ryr, 3.7, 4.6, WHITE)
-    sx0, sx1, sy, sh = 3, 314, 142, 94
+    sx0, sx1, sy, sh = 3, 314, 142, 76
     mid = sx0 + (sx1 - sx0) // 3
     ppb = (sx1 - sx0) / (tape.ZOOMS[v.zoom] * tape.BEATS_PER_BAR)
     bar = tape.BEATS_PER_BAR
@@ -316,5 +316,5 @@ def zoomed(c, v):
     c.rect(mid, sy - 1, 1, sh + 2, WHITE)
     txt = v.message()
     if txt:
-        c.rect(0, 220, 320, 20, (0, 0, 0))
-        c.text(8, 236, txt[:22], WHITE, 16, -1)
+        c.rect(0, 202, 320, 17, (0, 0, 0))
+        c.text(8, 217, txt[:22], WHITE, 16, -1)
