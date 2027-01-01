@@ -202,7 +202,7 @@ class Insert(Grid):
         ins = self.ins()
         if ins.error:
             return str(ins.error).upper()[:24]
-        return ins.name().upper()[:14] if ins.index else "NONE"
+        return ins.name().upper()[:14] if ins.index else "INSERT %d: NONE" % (self.pos + 1)
 
     def pairs(self):
         ins = self.ins()
@@ -391,7 +391,7 @@ class Arp(Grid):
 
     def under(self, screen):
         for i, r in enumerate(self.cfg()["rhythm"][:16]):      # a rest empty, a note half filled, an accent filled
-            box = pygame.Rect(self.X0 + i * 60, 150, 54, 40)
+            box = pygame.Rect(self.X0 + i * 56, 150, 50, 40)
             pygame.draw.rect(screen, (0, 0, 0), box, border_radius=6)
             if r == 2:
                 pygame.draw.rect(screen, WHITE, box, border_radius=6)

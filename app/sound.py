@@ -349,9 +349,14 @@ class Inserts:
 
 class Sound:
     def __init__(self):
+        import stopwatch
         import audio
+        import drums
+        stopwatch.mark("the engine's code")
         _engine_fixes(audio)
+        _fix("stopwatch", lambda: stopwatch.instruments(drums.Drums))
         self.e = e = audio.Engine()
+        stopwatch.mark("the song")
         self.inserts = None
         _fix("insert effects", lambda: setattr(self, "inserts", Inserts(e)))
         import sequencer
@@ -364,6 +369,7 @@ class Sound:
             time.sleep(0.05)
         if getattr(e, "core", None) is None:
             raise RuntimeError("the sound core didn't start (%s)" % e.status)
+        stopwatch.mark("the sound core")
         self.grid = 2                                 # 1/16 (the same choices as the tape's grid)
         self.lane = 0                   # the drum picked in the sequencer
         self._dirty, self._checked, self._was = None, 0.0, False

@@ -1,3 +1,7 @@
+- Song page: hold Y and B and stretch a frame with the d-pad round several boxes; then B copies, X lifts, A never mind. Y drops them at the cursor (Y held is still the zoom). Select + A, left / right, let go: a box cut in two (the second part starts its pattern from step 1). A box stretched past the edge takes the timeline along.
+- Instruments page: each box shows its pattern. L1 / R1 puts all instruments on the same pattern (the picked one's first, when they differ), X held + up / down changes the picked one's.
+- Choosing an instrument: a line about each one. Empty insert pages say INSERT 1 / 2: NONE. The ARP page's 16 steps are narrower.
+- app.log tells how long each part of the start takes (lines beginning with "start").
 - Song page: L1 / R1 held goes on by measures.
 - Song page: hold Y and press left / right to zoom a little, up / down to zoom a lot (1 to 64 measures), around the playhead, or the cursor while stopped. While the song plays the timeline goes on with the playhead when it runs off the screen. The grid (Select + up / down) is written in the hint line, and the little lines on the rows show it at every zoom.
 - The Sampler and MrSample with no samples to be found: A says where to put them (it did nothing), and looks again. MrSample with no sample in it: A opens the sample picker (Select + A as before).

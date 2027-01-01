@@ -2,7 +2,8 @@
 
 D-pad: a grid step / a row (L1 / R1: a measure). A: put a box / take it off; A held + d-pad moves it. X held + left / right:
 its length. B held + up / down: its pattern. Y held + left / right: zoom a little, + up / down: a lot.
-Select + up / down: the grid. Above the top row: SONG, LOOP, BOUNCE."""
+Y and B held + d-pad: a frame round several boxes, then B copies, X lifts; Y alone drops them at the cursor.
+Select + A: cut a box in two. Select + up / down: the grid. Above the top row: SONG, LOOP, BOUNCE."""
 import time
 
 import pygame
@@ -45,7 +46,11 @@ class SongPage:
         self.row, self.col, self.pos = 0, 0, 0       # row -1: the buttons (col); else the instrument; pos: ticks
         self.want = 0                                # the column kept while going up and down past boxes
         self.first, self.wide = 0, 8                 # the first tick on screen, and how many measures (of SPANS)
-        self.zooming = False                         # Y is held
+        self.zooming, self.y_used = False, False     # Y is held; and it was for something
+        self.back_due = False                        # B went down on an empty place: back, when it is let go
+        self.lasso = None                            # Y and B held: [row, tick, row, tick], corner to corner
+        self.marked = set()                          # the boxes it took in: (slot, start)
+        self.lifted = None                           # copied or lifted: (how long, [(rows down, ticks on, length, pattern)])
         self.going = None                            # L1 / R1 held: (the button, when the next measure is due)
         self.looked = None                           # where the cursor was when the window last went to it (None: go there)
         self.chased = True                           # the playhead was on the screen: the window goes on with it
@@ -84,21 +89,47 @@ class SongPage:
 
     # ------------------------------------------------------------ buttons
 
-    def button(self, name, down):
+    def button(self, name, down, select=False):
         """name: a, b, x, y, l1, r1. Returns "back" for a plain B."""
         self.refresh()
         if down and name != "y":
             self.looked = None                       # (what is done at the cursor is seen)
+        rows = self.rows
         if name == "y":
-            self.zooming = down and not self.hold
+            if down:
+                b_first = self.back_due or (self.hold and self.hold["b"] == "b" and not self.hold["used"])
+                if b_first:
+                    self.hold, self.back_due = None, False
+                if not self.hold:
+                    self.zooming, self.y_used = True, False
+                    if b_first:
+                        self._lasso()
+            elif self.zooming:
+                self.zooming = False
+                if self.lasso:
+                    self._lassoed()
+                elif not self.y_used:
+                    self._drop()
             return
         if not down:
             if self.going and self.going[0] == name:
                 self.going = None
+            if name == "b" and self.lasso:
+                return self._lassoed()
+            if name == "b" and self.back_due:
+                self.back_due = False
+                return "back"
             return self._let_go(name)
+        if self.zooming and name == "b":
+            return self._lasso()
         if self.hold or self.zooming:
             return
-        rows = self.rows
+        if self.marked and name in ("a", "b", "x"):
+            if name == "a":                          # never mind
+                self.marked = set()
+            else:
+                self._take(lift=name == "x")
+            return
         if self.row == -1:
             if name == "a":
                 self._top()
@@ -108,9 +139,15 @@ class SongPage:
             self.going = (name, time.time() + 0.35)
         else:
             box, new = self.box(), False
+            if name == "a" and select:
+                if box and box[1] > 1:
+                    self.hold = {"b": "a", "row": self.row, "from": box, "to": [self.row] + box, "used": True, "new": False,
+                                 "slots": [r["slot"] for r in rows], "cut": self._middle(box)}
+                return
             if box is None:
                 if name != "a" or not rows:
-                    return "back" if name == "b" else None
+                    self.back_due = name == "b"
+                    return
                 r = rows[self.row]                   # a new box: the pattern it is on, as long as that lasts (or up to the next box)
                 after = [s for s, _, _ in r["boxes"] if s > self.pos]
                 box, new = [self.pos, r["lens"][r["cur"]], r["cur"]], True
@@ -123,7 +160,70 @@ class SongPage:
 
     def let_go(self):
         """Off to another page: what is held is let go, a box being moved stays where it was."""
-        self.hold, self.zooming, self.going = None, False, None
+        self.hold, self.zooming, self.going, self.lasso, self.marked, self.back_due = None, False, None, None, set(), False
+
+    # ---- several boxes at once
+
+    def _lasso(self):
+        if self.row >= 0 and self.rows:
+            self.lasso, self.marked, self.y_used = [self.row, self.pos, self.row, self.pos], set(), True
+            self._mark()
+
+    def _mark(self):
+        """The boxes the lasso touches."""
+        r0, t0, r1, t1 = self.lasso
+        rows = self.rows[min(r0, r1):max(r0, r1) + 1]
+        left, right = min(t0, t1), max(t0, t1) + self._stride()
+        self.marked = {(r["slot"], s) for r in rows for s, n, _ in r["boxes"] if s < right and s + n > left}
+
+    def _stride(self):
+        """What the lasso grows by: the grid, or as much of it as shows at this zoom."""
+        step = self.step()
+        while step * WIDE / self.span() < 12:
+            step *= 2
+        return step
+
+    def _lassoed(self):
+        """Let go: the cursor goes behind what was taken in, where a copy would go on."""
+        self.lasso = None
+        got = self._marked()
+        if got:
+            self.row, to = got[0][0], max(s + n for _, s, n, _ in got)
+            here = covering(self.rows[self.row]["boxes"], to)
+            self.pos = self.want = here[0] if here else to
+
+    def _marked(self):
+        """[(row, start, length, pattern)] of the marked boxes that are still there."""
+        return [(i, s, n, p) for i, r in enumerate(self.rows) for s, n, p in r["boxes"] if (r["slot"], s) in self.marked]
+
+    def _take(self, lift):
+        got = self._marked()
+        if got:
+            row, at = got[0][0], min(s for _, s, _, _ in got)
+            self.lifted = (max(s + n for _, s, n, _ in got) - at, [(i - row, s - at, n, p) for i, s, n, p in got])
+            if lift:
+                self.song.rearrange([(self.rows[i]["slot"], s) for i, s, _, _ in got], [])
+        self.marked = set()
+        self.refresh()
+
+    def _drop(self):
+        """Y: what was copied or lifted, from the cursor on, over whatever is there. The cursor goes behind it."""
+        if self.lifted and self.row >= 0 and self.rows:
+            long, boxes = self.lifted
+            self.song.rearrange([], [(self.rows[self.row + i]["slot"], self.pos + s, n, p) for i, s, n, p in boxes
+                                     if self.row + i < len(self.rows)])
+            self.marked, self.looked = set(), None
+            self.refresh()
+            here = covering(self.rows[self.row]["boxes"], self.pos + long)
+            self.pos = self.want = here[0] if here else self.pos + long
+
+    def _middle(self, box):
+        """Where a cut is offered first: the playhead when it is over the box, or the middle, on the grid when that is inside."""
+        at, step = self.playing_at(), self.step()
+        if at is None or not box[0] < at < box[0] + box[1]:
+            at = box[0] + box[1] / 2
+        to = int(round(at / step)) * step
+        return to if box[0] < to < box[0] + box[1] else box[0] + box[1] // 2
 
     def tick(self):
         """L1 / R1 held: on by a measure again and again."""
@@ -136,7 +236,10 @@ class SongPage:
         if not h or h["b"] != name:
             return
         self.hold = None
-        if h["to"] != [h["row"]] + h["from"]:
+        if "cut" in h:
+            (start, length, pat), cut, slot = h["from"], h["cut"], h["slots"][h["row"]]
+            self.song.rearrange([(slot, start)], [(slot, start, cut - start, pat), (slot, cut, start + length - cut, pat)])
+        elif h["to"] != [h["row"]] + h["from"]:
             row, start, length, pat = h["to"]
             self.song.edit("set", h["slots"][h["row"]], h["from"][0], to_slot=h["slots"][row], to=start, length=length,
                            pat=pat)
@@ -173,10 +276,20 @@ class SongPage:
     def move(self, x, y, select=False, repeat=False):
         self.refresh()
         rows = self.rows
+        if self.lasso:
+            step = self._stride()
+            row, at = self.lasso[2:]
+            if x:
+                at = (at // step + 1) * step if x > 0 else max(0, (at - 1) // step * step)
+            self.row, self.pos = max(0, min(len(rows) - 1, row - y)), at
+            self.lasso[2:] = [self.row, self.pos]
+            self._mark()
+            return
         if self.zooming:
+            self.y_used = self.y_used or bool(x or y)
             self._zoom(x, 0 if repeat else y)
             return
-        if select:
+        if select and not (self.hold and "cut" in self.hold):
             if y and not repeat:
                 self.sound.grid = max(0, min(3, self.sound.grid + y))
             return
@@ -186,6 +299,11 @@ class SongPage:
             return (value // step + 1) * step if way > 0 else ((value - 1) // step) * step
 
         h = self.hold
+        if h and "cut" in h:
+            start, length = h["from"][:2]
+            to = on(h["cut"], x) if x else h["cut"]
+            h["cut"] = to if start < to < start + length else h["cut"]
+            return
         if h:
             row, start, length, pat = h["to"]
             if h["b"] == "a":
@@ -252,6 +370,12 @@ class SongPage:
                 self.first = self.pos // MEASURE * MEASURE
             elif self.pos >= self.first + span:
                 self.first = max(0, (self.pos - span + MEASURE) // MEASURE * MEASURE)
+        if self.hold and self.hold["b"] == "x":      # a box being stretched: its end stays on the screen
+            end = sum(self.hold["to"][1:3])
+            if end > self.first + span:
+                self.first = -((span - end) // MEASURE) * MEASURE
+            elif end <= self.first:
+                self.first = (end - 1) // MEASURE * MEASURE
         at = self.playing_at()
         if at is None:
             self.chased = True
@@ -292,7 +416,7 @@ class SongPage:
         self.refresh()
         self.follow()
         key = (self.song.changed, self.song.on, self.song.loop, self.row, self.col, self.pos, self.first, self.wide, self.sound.grid,
-               self.asking, repr(self.hold and self.hold["to"]), repr(self.bounce),
+               self.asking, repr(self.hold and (self.hold["to"], self.hold.get("cut"))), repr(self.lasso), tuple(sorted(self.marked)), bool(self.lifted), repr(self.bounce),
                repr([(r["slot"], r["name"], r["lens"]) for r in self.rows]))
         return key, self.head()
 
@@ -363,6 +487,8 @@ class SongPage:
                     continue
                 rect = pygame.Rect(at(start) + 2, y + 4, max(3, int(length * px) - 6), high - 10)
                 pygame.draw.rect(screen, PATS[pat % 4], rect, border_radius=2)
+                if (r["slot"], start) in self.marked:
+                    pygame.draw.rect(screen, WHITE, rect, 6, border_radius=2)
                 long = max(1, r["lens"][pat])
                 for k in range(long, length, long):  # where the pattern starts over
                     pygame.draw.line(screen, (0, 0, 0), (at(start + k) - 1, rect.y), (at(start + k) - 1, rect.bottom), 4)
@@ -386,6 +512,14 @@ class SongPage:
                 pygame.draw.line(screen, c, (x, y + 2), (x, y + 2 + long), 2)
                 pygame.draw.line(screen, c, (x, y + tall - 3 - long), (x, y + tall - 3), 2)
 
+        if h and "cut" in h:                         # where it will be cut
+            pygame.draw.line(screen, WHITE, (at(h["cut"]) - 1, TOP + h["row"] * high - 4), (at(h["cut"]) - 1, TOP + (h["row"] + 1) * high - 2), 5)
+        if self.lasso:
+            r0, t0, r1, t1 = self.lasso
+            left, right = max(X, at(min(t0, t1))), min(X + WIDE, at(max(t0, t1) + self._stride()))
+            top = TOP + min(r0, r1) * high - 2
+            pygame.draw.rect(screen, WHITE, (left, top, max(4, right - left), (abs(r1 - r0) + 1) * high), 3)
+            picked = None
         if picked:                                   # the white box: round the box, or one grid step of empty row
             row, box = picked
             start, length = (box[0], box[1]) if box else (self.pos, min([self.step()] + [b[0] - self.pos for b in shown[row] if b[0] > self.pos]))
@@ -399,6 +533,13 @@ class SongPage:
         x0, x1 = X + 6 + 588 * first // end, X + 6 + 588 * (first + span) // end
         for x in range(x0, x1, 72):
             pygame.draw.rect(screen, (150, 150, 150), (x, 609, min(62, x1 - x), 6))
-        text(12, 658, "A: PUT / REMOVE   HOLD A + D-PAD: MOVE")
-        text(12, 686, "HOLD X + L / R: LENGTH   HOLD B + UP / DOWN: PATTERN   SELECT + UP / DOWN: GRID " + ("1/4", "1/8", "1/16", "1/32")[self.sound.grid])
-        text(12, 714, "L1 / R1: ONE MEASURE   HOLD Y + D-PAD: ZOOM   UP PAST TOP: SONG, LOOP, BOUNCE", GREY)
+        grid = "SELECT + UP / DOWN: GRID " + ("1/4", "1/8", "1/16", "1/32")[self.sound.grid]
+        if self.marked:
+            lines = ("B: COPY   X: LIFT   A: NEVER MIND",)
+        else:
+            lines = ("A: PUT / REMOVE   HOLD A + D-PAD: MOVE   SELECT + A: SPLICE" + ("   Y: DROP" if self.lifted else ""),
+                     "HOLD X + L / R: LENGTH   HOLD B + UP / DOWN: PATTERN   " + grid,
+                     "HOLD Y + D-PAD: ZOOM   HOLD Y + B + D-PAD: SELECT SEVERAL",
+                     "L1 / R1: ONE MEASURE   UP PAST TOP: SONG, LOOP, BOUNCE")
+        for k, words in enumerate(lines):
+            text(12, 646 + k * 28, words, GREY if k == 3 else INK)

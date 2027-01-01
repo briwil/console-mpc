@@ -13,7 +13,7 @@ if pgrep -f "$B/brick/start.py" >/dev/null 2>&1 || pgrep -f "$B/app/main.py" >/d
 fi
 
 # ---- everything is fetched before anything is changed
-for f in Silkscreen-Regular.ttf autopage.py bounce.py canvas.py catchlink.py click.py draw.py endless.py endlessview.py envview.py freerec.py freshempty.py gridpage.py hints.py insertsafe.py knobpage.py lag.py listpage.py main.py mapview.py memtrim.py menuview.py mixpage.py pads.py pianopage.py pictures.py popups.py preset-names.json presetview.py projects.py radio-view.jpg radio.py radioapp.py radiod.py record.py redo.py relink.py run.sh safesave.py samplebrowse.py samplecache.py samplepage.py sequence.py song.py songpage.py songs.py songview.py sound.py soundview.py tapedefaults.py tapedraw.py tapemem.py tapeview.py trimsave.py updater.py usbin.py volume.py wavepage.py; do
+for f in Silkscreen-Regular.ttf about.py autopage.py bounce.py canvas.py catchlink.py click.py draw.py endless.py endlessview.py envview.py freerec.py freshempty.py gridpage.py hints.py insertsafe.py knobpage.py lag.py listpage.py main.py mapview.py memtrim.py menuview.py mixpage.py pads.py pianopage.py pictures.py popups.py preset-names.json presetview.py projects.py radio-view.jpg radio.py radioapp.py radiod.py record.py redo.py relink.py run.sh safesave.py samplebrowse.py samplecache.py samplepage.py sequence.py song.py songpage.py songs.py songview.py sound.py soundview.py stopwatch.py tapedefaults.py tapedraw.py tapemem.py tapeview.py trimsave.py updater.py usbin.py volume.py wavepage.py; do
   echo "getting $f"
   get app/$f $T/app/$f
 done

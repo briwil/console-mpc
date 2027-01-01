@@ -1,5 +1,6 @@
 """The instrument section's first page: eight boxes, four across and two down, each with its number and name, its
-picture and MUTE; the picked one in a double frame. A opens it (an empty one: DRUMS or SYNTH, then those to choose from,
+picture, its pattern and MUTE; the picked one in a double frame. L1 / R1 puts them all on the next pattern, X held + up /
+down the picked one. A opens it (an empty one: DRUMS or SYNTH, then those to choose from,
 picture by picture; up / down there: back to the two); A held on an instrument: change or remove it. EDIT, the last of the instruments, chooses which ones are offered."""
 import os
 import time
@@ -7,6 +8,7 @@ import time
 import numpy as np
 import pygame
 
+import about
 import draw
 import pictures
 from draw import cw
@@ -74,8 +76,9 @@ class ListPage:
                                         # instrument of that kind), "edit" (which are listed)
         self.items, self.pick = [], 0   # the list up: [(machine, the words)], and the picked line
         self.a_since = 0.0              # when A went down on the boxes, until it is let go or has been held
+        self.x_held = False             # X held on the boxes: up / down is the picked one's pattern
         self._names = None
-        self.pictures = pictures.Pictures("instimg")
+        self.pictures = pictures.Pictures("instimg", about.ABOUT)
         self.synths = False             # which of the two kinds: drums or synths
 
     def names(self):
@@ -84,10 +87,41 @@ class ListPage:
         return self._names
 
     def let_go(self):
-        self.mode, self.a_since = None, 0.0
+        self.mode, self.a_since, self.x_held = None, 0.0, False
+
+    # ---- the patterns
+    def _seq(self, i):
+        e = self.sound.e
+        return e.seqs.get(e.slots[i]) if e.slots[i] else None
+
+    def pattern(self, i):
+        """(the pattern slot i is on, the one that comes when that ends or None), or None for an empty slot."""
+        q = self._seq(i)
+        return None if q is None else (q.current, q.queued if q.queued != q.current else None)
+
+    def _to(self, slots, n):
+        for i in slots:
+            self._seq(i).choose_pattern(n, self.sound.e.playing)
+        self.sound.e.seq_changed()
+
+    def one_pattern(self, way):
+        """X + up / down: the picked instrument's next / previous pattern."""
+        now = self.pattern(self.row)
+        if now:
+            self._to([self.row], max(0, min(15, (now[0] if now[1] is None else now[1]) + way)))
+
+    def all_patterns(self, way):
+        """L1 / R1: every instrument on the same pattern: first the picked one's, when they differ, then the next / previous."""
+        on = {i: p[0] if p[1] is None else p[1] for i, p in ((i, self.pattern(i)) for i in range(8)) if p}
+        if on:
+            n = on.get(self.row, on[min(on)])
+            self._to(list(on), n if len(set(on.values())) > 1 else max(0, min(15, n + way)))
 
     def move(self, x, y):
-        if self.mode is None:
+        if self.mode is None and self.x_held:
+            if y:
+                self.one_pattern(y)
+        elif self.mode is None:
             self.row = max(0, min(7, self.row + x - 4 * y))
         elif self.mode == "kind":
             if y:
@@ -155,6 +189,7 @@ class ListPage:
     def button(self, name, down, select=False):
         e = self.sound.e
         if self.mode:
+            self.x_held = False
             if down and name == "a":
                 return self.choose()
             if down and name == "b":
@@ -163,6 +198,10 @@ class ListPage:
                 else:
                     self.mode = "kind" if self.mode == "pick" else None
             return None
+        if name == "x":
+            self.x_held = down
+        elif name in ("l1", "r1") and down:
+            self.all_patterns(1 if name == "r1" else -1)
         if name != "a":
             return None
         if down and select:                     # Select + A: change or remove it, without the wait
@@ -190,7 +229,7 @@ class ListPage:
 
     def state(self):
         e = self.sound.e
-        return ("list", self.row, tuple(e.slots[:8]), tuple(sorted(e.slot_mutes)), bool(e.playing), self.mode, self.synths, self.pick,
+        return ("list", self.row, tuple(e.slots[:8]), None if self.mode else tuple(self.pattern(i) for i in range(8)), tuple(sorted(e.slot_mutes)), bool(e.playing), self.mode, self.synths, self.pick,
                 len(self.items), tuple(sorted(self.hidden())), self.pictures.state() if self.mode == "pick" else None)
 
     def draw_lines(self, screen):
@@ -240,6 +279,10 @@ class ListPage:
                 label = label[:-1]
             pygame.draw.rect(screen, (0, 0, 0), (x, y, w, int(19 * K)))
             cw(screen, x + 14, y + 14, label, (255, 255, 255), 8, 2.4)
+            on = self.pattern(i)
+            if on:
+                pygame.draw.rect(screen, (0, 0, 0), (x, y + h - 40, w, 40))
+                cw(screen, x + 14, y + h - 28, "PATTERN %d" % (on[0] + 1) if on[1] is None else "%d > %d" % (on[0] + 1, on[1] + 1), (255, 255, 255), 8, 2)
             pygame.draw.rect(screen, (255, 255, 255), box, 3)
             if muted:
                 pygame.draw.rect(screen, (0, 0, 0), (x + 3, y + int(50 * K), w - 6, int(12 * K)))
@@ -249,5 +292,6 @@ class ListPage:
         if sel:
             pygame.draw.rect(screen, (255, 255, 255), sel.inflate(14, 14), 3)
             pygame.draw.rect(screen, (255, 255, 255), sel.inflate(20, 20), 3)
+        cw(screen, 90, 748, "L1 / R1: ALL PATTERNS   HOLD X + UP / DOWN: THIS ONE", (255, 255, 255), 8, 2)
         screen.fill((0, 0, 0), (0, 0, 1024, 29))
         draw.top_bar(screen, "INSTR")

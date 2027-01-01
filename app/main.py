@@ -449,7 +449,7 @@ class App:
 
     def press(self, name, down):
         if self.section == "song":
-            if self.song.button(name, down) == "back":
+            if self.song.button(name, down, self.select) == "back":
                 self.back()
         elif self.section == "tape":
             if name in ("l1", "r1"):
@@ -624,11 +624,14 @@ def put_up(screen, lines, frames=3):
 
 
 def main():
+    from stopwatch import mark
+    mark("Python")
     import pygame
     import volume
     ask_volume = volume_asker()
     sound.folders()
     sound.prepare()
+    mark("the sample list")
     volume.ask = ask_volume
     pygame.display.init()
     pygame.joystick.init()
@@ -637,6 +640,7 @@ def main():
     import draw
     draw.message(screen, [("CONSOLE IS STARTING", WHITE, 5)])
     pygame.display.flip()
+    mark("the screen")
     pads = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
     stopping = []
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -649,6 +653,7 @@ def main():
         pygame.display.flip()
         pygame.time.wait(8000)
         os._exit(1)
+    mark("the sound")
     import song
     snd.song = song.Song(snd)
     app = App(screen, snd)
@@ -660,6 +665,7 @@ def main():
     stick, shown, redraw, drawn = [0, 0], None, 0.0, 0.0
     import lag
     lag.start()
+    mark("ready")
     try:
         while not (app.quit or stopping):
             lag.beat("%s %s" % (app.section, app.inside or ""))

@@ -208,6 +208,15 @@ class Song:
         self.changed += 1
         self.save()
 
+    def rearrange(self, off, on):
+        """Several at once: off [(slot, start)] are taken away, then on [(slot, start, length, pattern)] are put."""
+        clips = {k: [list(b) for b in v if (k, b[0]) not in set(off)] for k, v in self.clips.items()}
+        for slot, start, length, pat in on:
+            clips[slot] = place(clips.get(slot, []), max(0, min(LONGEST, start)), max(1, min(LONGEST, length)), pat)
+        self.clips = clips
+        self.changed += 1
+        self.save()
+
     def toggle(self):
         self.on = not self.on
         self._ready = False

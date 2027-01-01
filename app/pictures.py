@@ -48,8 +48,9 @@ def _picture(folder, mid, title):
 
 
 class Pictures:
-    def __init__(self, folder):
-        self.folder = folder
+    def __init__(self, folder, about=None):
+        self.folder, self.about = folder, about            # about: {what: a line under its picture}
+        self.top = TOP - 32 if about else TOP
         self.items, self.to, self.at = [], 0, 0.0          # to: the one picked, counted on past the ends; at: where the slide is
         self.drawn = 0.0
 
@@ -79,12 +80,15 @@ class Pictures:
             x = int(round((i - self.at) * 128)) * DOT
             if -1024 < x < 1024:
                 mid, title = self.items[i % n][:2]
-                screen.blit(_picture(self.folder, None if mid == EDIT else mid, title), (x, TOP))
+                screen.blit(_picture(self.folder, None if mid == EDIT else mid, title), (x, self.top))
         for x, rows in ((0, (1, 2, 4, 2, 1)), (125, (4, 2, 1, 2, 4))):          # < and >
             for y, bits in enumerate(rows):
                 for c in range(3):
                     if bits >> (2 - c) & 1:
-                        screen.fill(WHITE, ((x + c) * DOT, TOP + (29 + y) * DOT, DOT, DOT))
+                        screen.fill(WHITE, ((x + c) * DOT, self.top + (29 + y) * DOT, DOT, DOT))
+        words = (self.about or {}).get(self.items[self.pick][0], "")
+        if words:
+            draw.cw(screen, 512 - draw.cw(screen, 0, 0, words, WHITE, 8, 2, draw=False) // 2, self.top + 64 * DOT + 44, words, WHITE, 8, 2)
 
 
 def draw_two(screen, names, pick):

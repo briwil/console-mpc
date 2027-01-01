@@ -1,6 +1,7 @@
 #!/bin/sh
 # Starts Console on the Brick. MENU quits. The songs are in app/data.
 B=/userdata/console-brick
+export CONSOLE_T0=$(cut -d' ' -f1 /proc/uptime)   # (stopwatch.py)
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/var/run}
 export CONSOLE_HOME=$B CONSOLE_APP_HOME=$B/app CONSOLE_PIDFILE=/tmp/console.pid
 export CONSOLE_LIBJACK=$B/app/libjack_brick.so PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1
