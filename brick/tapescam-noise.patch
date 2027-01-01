@@ -1,0 +1,15 @@
+diff --git a/src/dsp/tapescam.c b/src/dsp/tapescam.c
+index 5590443..5e4b156 100644
+--- a/src/dsp/tapescam.c
++++ b/src/dsp/tapescam.c
+@@ -872,8 +872,8 @@ static void v2_Hiss_UpdateControls(tapescam_instance_t *inst) {
+         return;
+     }
+ 
+-    /* Map 0-1 to -60dB to -6dB */
+-    float hissDb = -60.0f + amt * 54.0f;
++    /* Map 0-1 to -84dB to -20dB (Console: it was -60 to -6) */
++    float hissDb = -84.0f + amt * 64.0f;
+     inst->hiss_levelLin = dBToLin(hissDb);
+     inst->hiss_noiseColorFactor = amt;
+ }

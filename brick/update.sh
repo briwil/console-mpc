@@ -23,6 +23,7 @@ for f in jack_brick.so libflacslice.so; do
 done
 mv $T/app/jack_brick.so $T/app/libjack_brick.so
 get brick/run.sh $T/run.sh
+get brick/tapescam.so $T/tapescam.so                # (with quieter noise: tapescam-noise.patch)
 # (the parts of the sound engine that change now and then)
 for f in autom.py curves.py notes.py sequencer.py effects.py; do
   echo "getting $f"
@@ -43,6 +44,8 @@ echo "copying the files"
 mkdir -p $B/app/data
 cp -R $T/app/. $B/app/
 cp $T/pi/*.py $B/pi-app/
+M=$B/pi-app/schwung/modules/tapescam
+[ ! -d $M ] || { cp $T/tapescam.so $M/tapescam.so.new && mv $M/tapescam.so.new $M/tapescam.so; }
 if [ -f $T/mpc/libconsolecore.so ]; then
   cp $T/mpc/libconsolecore.so $B/pi-app/core/libconsolecore.so.new && mv $B/pi-app/core/libconsolecore.so.new $B/pi-app/core/libconsolecore.so
   touch -d "2035-01-01 00:00" $B/pi-app/core/libconsolecore.so

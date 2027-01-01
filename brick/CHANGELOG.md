@@ -1,3 +1,4 @@
+- TAPESCAM: NOISE goes from barely there to clearly audible (1% was as loud as about 40% is now, 100% is 14 dB quieter). brick/tapescam.so is the project's 0.5.5 (charlesvestal/schwung-tapescam, MIT) with tapescam-noise.patch.
 - Song page: hold Y and B and stretch a frame with the d-pad round several boxes; then B copies, X lifts, A never mind. Y drops them at the cursor (Y held is still the zoom). Select + A, left / right, let go: a box cut in two (the second part starts its pattern from step 1). A box stretched past the edge takes the timeline along.
 - Instruments page: each box shows its pattern. L1 / R1 puts all instruments on the same pattern (the picked one's first, when they differ), X held + up / down changes the picked one's.
 - Choosing an instrument: a line about each one. Empty insert pages say INSERT 1 / 2: NONE. The ARP page's 16 steps are narrower.
