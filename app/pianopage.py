@@ -57,6 +57,7 @@ MENU_WHITE = (235, 235, 235)
 class Roll:
     zone, head, col, item, pick, tab = "grid", 0, 1, 0, 0, 0        # where the cursor is: grid, heads, panel, top, menu, warn
                                                              # (item -1: on the panel's tabs)
+    sizing = None                                            # A held on - or +: (row, which, when it goes on)
     last = None                                              # (row, step) last worked on: where the grid goes back to
     view = (0, 10)                                           # (with playheads: the rows on screen, first and how many)
     still = still_key = geometry = text = None
@@ -632,7 +633,7 @@ class Roll:
     # ---- the buttons
     def let_go(self):
         self.line.let_go()
-        self.hold_a = self.hold_b = self.hold_x = None
+        self.hold_a = self.hold_b = self.hold_x = self.sizing = None
         self.drop_steps()
         self.head_held, self.span, self.chord, self.chorded = None, [], [], False
         if self.zone in ("menu", "warn") and self.from_pads:
@@ -642,6 +643,7 @@ class Roll:
     def button(self, name, down, select):
         """A press or a release. "back": B was a plain press (main.py decides whether to leave the page);
         "release": B was on a note and let go unused."""
+        self.sizing = None
         if not self.refresh():
             return "back" if name == "b" and down else None
         if self.endless() and self.zone in ("grid", "heads", "panel"):
@@ -799,6 +801,7 @@ class Roll:
         self.last = (self.row, self.pos)
         if pos >= LESS:
             self.send("len", d=(16 if every else 1) * (1 if pos == MORE else -1), all=every)
+            self.sizing = None if every else (self.row, pos, time.time() + 0.35)      # (held: it goes on)
         else:
             found = self.note_here()
             if found:
@@ -809,6 +812,16 @@ class Roll:
                 if vel != 127:
                     self.send("vel", step=pos - 1, to=vel)      # (a new note starts at the velocity last set in this slot)
                 self.hold_a = dict(self.held(pos - 1, [1, vel, 0, "100%"]), take_off=False)
+
+    def tick(self):
+        """A held on - or +: the row goes on getting shorter or longer, as fast as the d-pad repeats."""
+        if self.sizing and time.time() > self.sizing[2]:
+            row, pos, _ = self.sizing
+            if self.zone != "grid" or not self.refresh() or self.endless() or (self.row, self.at()) != (row, pos):
+                self.sizing = None
+            else:
+                self.send("len", d=1 if pos == MORE else -1, all=False)
+                self.sizing = (row, pos, time.time() + 0.09)
 
     def a_up(self):
         h, self.hold_a = self.hold_a, None

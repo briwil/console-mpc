@@ -26,6 +26,7 @@ class Auto:
         self.fresh = 0.0
         self.row, self.pos, self.key = 0, 1, None          # pos: BOX (the name box) or a step from 1
         self.pick = None                 # the list's cursor while it is up
+        self.sizing = None               # A held on - or +: (setting, which, when it goes on)
         self.sure = None                 # the setting Y was pressed on once
         self.level = 0.5                 # the crosshair's height (0 low .. 1 high), kept where there is no point
         self.turned = 0.0                # when a point was last moved (one undo step for a run)
@@ -54,9 +55,21 @@ class Auto:
 
     # ---- the buttons
     def let_go(self):
-        self.pick = self.sure = None
+        self.pick = self.sure = self.sizing = None
+
+    def tick(self):
+        """A held on - or +: the setting's row goes on getting shorter or longer, as in the sequencer."""
+        if self.sizing and time.time() > self.sizing[2]:
+            id_, pos, _ = self.sizing
+            r = self.lane() if self.refresh() else None
+            if r is None or self.pick is not None or (r["id"], self.pos) != (id_, pos):
+                self.sizing = None
+            else:
+                self.send("len", id_, d=1 if pos == MORE else -1, all=False)
+                self.sizing = (id_, pos, time.time() + 0.09)
 
     def button(self, name, down, select):
+        self.sizing = None
         if not down:
             return None
         if not self.refresh():
@@ -157,6 +170,7 @@ class Auto:
             return
         if self.pos in (LESS, MORE):                 # the setting's own length (Select: every setting to that length)
             self.send("len", r["id"], d=1 if self.pos == MORE else -1, all=every)
+            self.sizing = None if every else (r["id"], self.pos, time.time() + 0.35)      # (held: it goes on)
             return
         step = self.at() - 1
         if str(step) in r["steps"]:
