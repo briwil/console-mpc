@@ -40,7 +40,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Tape: Select + up / down | finer / coarser grid (1/4 to 1/32) |
 | Tape: Select + X / Start | loop on/off / record |
 | L3 on the tape | arm / disarm the picked track (none armed: the picked one records) |
-| R3 (or Y away from the tape, sound pages and sequencer, Select + Y on the tape) | project menu |
+| R3 | project menu |
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
 | Sequencer: hold A on a note + d-pad | move it (dropping it on a note replaces that one) |
 | Sequencer: hold X on a note + left / right | change its length (synths) |
@@ -64,7 +64,6 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 
 While Console is open the processor runs at full speed, which uses more battery.
 | Song page | a timeline: a row per instrument, a box per pattern. D-pad: a grid step / a row; L1 / R1: a measure (held: on and on). A puts a box or takes it off; A held + d-pad moves it; X held + left / right: its length; B held + up / down: its pattern; Y held + left / right zooms a little, + up / down a lot (1 to 64 measures on the screen); Y and B held + d-pad: a frame round several boxes, then B copies them, X lifts them, A never mind; Y pressed shortly drops them at the cursor, over what is there. Select + A held, left / right: where to cut a box in two. Select + up / down: the grid (the tape's; it stands in the last line but one). Up past the top row: SONG, LOOP, BOUNCE. Songs made with the old rows open as boxes |
-| Y | project menu (not in the sequencer or automation) |
 | Select | shift |
 | Menu | save and quit |
 

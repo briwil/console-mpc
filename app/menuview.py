@@ -1,4 +1,4 @@
-"""The menu (R3; Y where Y has no other job; Select + Y on the tape): projects, this instrument's presets and pattern,
+"""The menu (R3): projects, this instrument's presets and pattern,
 settings, export and update. Black and white, with a white title bar.
 
 Up / down picks, A chooses, B goes back. Select held: delete / rename a project. Typing a name: A types the key, B rubs
@@ -455,7 +455,7 @@ class Menu:
                 self.cursor = max(0, min(len(self.name), self.cursor + (1 if name == "r1" else -1)))
             elif name == "r3":
                 self.close()
-        elif name in ("r3", "y"):                           # (the buttons that open it)
+        elif name == "r3":                                  # (the button that opens it)
             self.close()
         elif m.startswith("ask_"):
             if name == "start":

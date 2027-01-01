@@ -271,16 +271,6 @@ class App:
     def presets_changed(self):
         self.pages["presets"].seen = None
 
-    def menu_y(self):
-        """Whether Y is the menu's here (it has no job of its own on the page)."""
-        if self.section == "mix":
-            return True
-        if self.section == "tape":
-            return self.taping == 2 or self.select
-        if self.section == "inst":
-            return not self.inside or self.inside in ("lfo1", "lfo2", "insert1", "insert2", "sends", "arp", "arp2")
-        return False
-
     def settings(self):
         """What a Launchpad's top rows are on the page that is up: its settings (soundview.settings) or the steps
         (pianopage.settings), or None."""
@@ -404,7 +394,7 @@ class App:
                 if name:
                     self.deck.button(name, down, self.select)
             return
-        if down and ((b is not None and b == self.r3 and not self.select) or (b == Y and self.menu_y())):
+        if down and b is not None and b == self.r3 and not self.select:
             self.menu.select = False
             self.menu.show(self.section == "inst" and self.inside is not None)
             return
