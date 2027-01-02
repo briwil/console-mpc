@@ -83,6 +83,7 @@ class Insert:
         self.values = {}
         self.error = ""
         self.lib = None
+        self.wire = {}                      # a setting kept under its own name -> what the effect calls it
 
     def choices(self):
         return [CHOICES_NONE] + [f["title"].upper() for f in catalog.FX]
@@ -119,7 +120,9 @@ class Insert:
             return
         self.h, self.error = h, ""
         self.params = (_params(folder, f.get("json", "module.json")) or self._runtime_params(h))[:8]
-        self.values = {p[0]: p[4] for p in self.params}
+        self.wire = {"mix": p[0] for p in self.params if p[1] == "MIX" and p[0].startswith("k")}      # (a plugin's knob is known by its
+        self.params = [("mix",) + p[1:] if p[0] == self.wire.get("mix") else p for p in self.params]    #  place: MIX took SPLIT's on
+        self.values = {p[0]: p[4] for p in self.params}                                               #  VHS VIBES, so not that name)
         for p in self.params:
             self._send(p[0])
         if self.core is not None:
@@ -149,7 +152,7 @@ class Insert:
                 time.sleep(max(0.01, 3.0 * getattr(c, "block", 128) / max(1, getattr(c, "rate", 44100))))
         if self.h and self.lib:
             self.lib.sh_fx_close(self.h)
-        self.h, self.params, self.values = None, [], {}
+        self.h, self.params, self.values, self.wire = None, [], {}, {}
 
     def _curve(self, key, v):
         """TAPESCAM's wobble starts at 5% of its depth the moment it is above 0 (a step at the bottom): the shown value is squared
@@ -167,14 +170,16 @@ class Insert:
             return
         v = self._curve(key, self.values[key])
         text = p[6][int(v)] if p[6] else ("%d" % v if p[5] >= 1 and float(v).is_integer() else "%.3f" % v)
-        self._lib().sh_fx_set(self.h, key.encode(), str(text).encode())
+        self._lib().sh_fx_set(self.h, self.wire.get(key, key).encode(), str(text).encode())
+        if key == "preset" and "mix" in self.wire and "mix" in self.values:      # (a preset has its own MIX: yours stays)
+            self._send("mix")
 
     def modulate(self, slot, value):
         """An LFO moves setting `slot` (0-7) to this value, without changing the one kept on the page."""
         if slot >= len(self.params) or not self.h:
             return
         key = self.params[slot][0]
-        self._lib().sh_fx_set(self.h, key.encode(), ("%.4f" % self._curve(key, value)).encode())
+        self._lib().sh_fx_set(self.h, self.wire.get(key, key).encode(), ("%.4f" % self._curve(key, value)).encode())
 
     def restore(self, slot):
         """An LFO lets go of setting `slot`: back to the page's value."""

@@ -510,7 +510,7 @@ class Sounds(Keys):
             if not (name or value) or value == "-":
                 shown = None
         if shown:
-            width, height = 200, 92
+            width, height = max(200, min(1000, cw(screen, 0, 0, value, 0, 16, 2, draw=False) + 24)), 92     # (wider for a long name)
             x = max(8, min(1016 - width, self.X0 + min(self.col, r["n"] - 1) * self.CW + (self.CW - 8) // 2 - width // 2))
             y0 = y + (self.RH - 8) // 2 - height // 2
             pygame.draw.rect(screen, MENU_WHITE, (x, y0, width, height), border_radius=12)

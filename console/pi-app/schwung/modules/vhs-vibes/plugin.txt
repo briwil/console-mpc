@@ -3,12 +3,12 @@ knob 10
 knob 11
 knob 5
 knob 6
-knob 9
+knob 49 MIX
 knob 7
 knob 8
 knob 39
 knob 38
-knob 49
+knob 9
 knob 0
 knob 1
 knob 2
