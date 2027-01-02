@@ -44,6 +44,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
 | Sequencer: hold A on a note + d-pad | move it (dropping it on a note replaces that one) |
 | Sequencer: hold X on a note + left / right | change its length (synths) |
+| Sequencer: the SPEED box at the top (up past the top row, or X, then left): hold A + d-pad | the pattern slower / faster, 1/16X to 2X (1X: a step is 1/16) |
 | Sequencer: Select + left / right | previous / next pattern |
 | Sequencer: Select + up | copy the pattern into the next empty one |
 | Automation: A on the + below the rows | add a setting (left / right picks the drum) |

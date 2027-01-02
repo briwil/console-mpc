@@ -205,8 +205,13 @@ class Roll:
                 self.zone = "top"
             elif y:
                 self.item = max(-1, min(len(self.panel()) - 1, self.item - y))
-        elif self.zone == "top":
-            if y < 0:
+        elif self.zone == "speed" and self.hold_a is not None:       # A held: the pattern slower / faster
+            self.send("speed", d=x or y, undo=not self.hold_a.get("used"))
+            self.hold_a["used"] = True
+        elif self.zone in ("top", "speed"):
+            if x and not self.endless():
+                self.zone = "speed" if x < 0 else "top"
+            elif y < 0:
                 if hs and not self.endless():
                     self.zone = "heads"
                 else:
@@ -231,6 +236,8 @@ class Roll:
             elif self.zone == "panel":
                 if self.item >= 0:
                     self.hold_a = {}
+            elif self.zone == "speed":
+                self.hold_a = {}
             elif self.zone == "top":
                 self.zone, self.pick = "menu", self.mode()
             elif self.zone == "menu":
@@ -611,7 +618,7 @@ class Roll:
             self.lane = self.sound.lane     # another drum was picked (hit on the pads): the cursor goes to it
             if self.zone == "grid":
                 self.row = self.lane
-        if self.zone in ("heads", "panel") and not self.s.get("heads"):
+        if self.zone in ("heads", "panel") and not self.s.get("heads") or self.zone == "speed" and self.endless():
             self.zone = "top"
         self.row = max(0, min(len(self.s["rows"]) - 1, self.row))
         if self.s["rows"]:
@@ -724,9 +731,14 @@ class Roll:
             elif y > 0 and not repeat:
                 self.do({"op": "copy"})
             return
-        if self.move(x, y) and self.s["kind"] == "drum" and self.row < 16:
-            self.sound.lane = self.row                # picks that drum and plays it
-            self.sound.e.audition(self.row, 100)
+        if self.move(x, y):
+            drum = self.s["kind"] == "drum" and self.row < 16
+            if drum:
+                self.sound.lane = self.row            # picks that drum and plays it
+            if self.hold_a:
+                self.send("hear")                     # (a note carried to another row: heard, also while it plays)
+            elif drum:
+                self.sound.e.audition(self.row, 100)
 
     def undo(self, redo=False):
         self.do({"op": "redo" if redo else "undo"})
@@ -1092,14 +1104,22 @@ class Roll:
                                   ("HOLD B + U/D: VELOCITY  L/R: CHANCE  L1/R1: RANDOM  SELECT + L3/R3: UNDO / REDO" if synth else
                                   "HOLD B + UP / DOWN: VELOCITY  HOLD B + L / R: CHANCE  SELECT + L3 / R3: UNDO / REDO"),
                                   "SELECT + LEFT / RIGHT: PATTERN  UP: COPY  A ON - / +: 16 STEPS  Y: ZOOM  START: PLAY"), hints.STEPS)):
-            if zone in ("top", "menu") and not hints.up():
-                line = ("A: OPEN", "B: BACK TO THE NOTES", "")[k]
+            if zone == "speed":
+                line = ("HOLD A + D-PAD: SLOWER / FASTER", "B: BACK TO THE NOTES", "")[k]
+            elif zone in ("top", "menu") and not hints.up():
+                line = ("A: OPEN" + ("   LEFT: SPEED" if zone == "top" else ""), "B: BACK TO THE NOTES", "")[k]
             elif zone == "menu":
                 line = (hints.MENU + ("",))[k]
             _bitmap(screen, 12, 692 + k * 24, line, (255, 255, 255) if k < 2 else (150, 150, 150), 2)
         self.draw_menus(screen)
 
     def draw_modebox(self, screen):
+        if not self.endless():                      # the pattern's speed, left of it (ENDLESS has its own RATE)
+            here = self.zone == "speed"
+            box = pygame.Rect(680, 1, 164, 27)
+            screen.fill((0, 0, 0), box)
+            pygame.draw.rect(screen, MENU_WHITE, box, 0 if here else 2)
+            cw(screen, box.x + 9, box.y + 6, "SPEED " + self.s["speed"], (0, 0, 0) if here else MENU_WHITE, 8, 2)
         here = self.zone == "top"
         box = pygame.Rect(852, 1, 166, 27)          # (small, at the right end of the strip of words)
         screen.fill((0, 0, 0), box)
@@ -1149,7 +1169,7 @@ class Roll:
         if queued is not None and queued != self.s["pattern"]:
             which += " > %d" % (queued + 1)
         wide = cw(screen, 0, 0, which, 0, 8, 2, draw=False)
-        cw(screen, 840 - wide, 8, which, PILL, 8, 2)
+        cw(screen, 670 - wide, 8, which, PILL, 8, 2)
         X, W, off, shown, areas = self.geometry
         if not self.picking():
             steps = self.playhead_steps()
@@ -1400,6 +1420,8 @@ class Roll:
                          "HOLD B: VEL / CHANCE  Y: ZOOM  SELECT + L/R: PATTERN  UP: COPY  L3/R3: UNDO"),
                 "heads": ("B / X: BACK TO THE NOTES", col_hint.get(self.col, "HOLD A + D-PAD: CHANGE")),
                 "panel": ("B / X: BACK TO THE NOTES", "LEFT / RIGHT: PLAY, NOTE, ECHO" if self.item < 0 else "HOLD A + D-PAD: CHANGE"),
+                "speed": ("HOLD A + D-PAD: SLOWER / FASTER", "B: BACK TO THE NOTES"),
+                "top": ("A: OPEN   LEFT: SPEED", "B: BACK TO THE NOTES"),
                 }.get(zone, ("A: OPEN", "B: BACK TO THE NOTES"))
         held = self.holding_hint(zone)                   # something held: the lines say what the d-pad does now
         if held:

@@ -91,7 +91,8 @@ def state(s):
                                        size=notes.head_section(h, seq.pattern.length)[1], speed_text=notes.SPEEDS[h["speed"]][0],
                                        way_text=notes.WAYS[h["way"]],
                                        gate_text=notes.GATES[h["gate"]][0]) for h in heads]
-    return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows, **extra}
+    return {"kind": "synth" if synth else "drum", "slot": e.slot, "pattern": seq.current, "queued": seq.queued, "home": home, "rows": rows,
+            "speed": SPEED_WORDS.get(sequencer.RATES[_rate(seq, synth)][1], ""), **extra}
 
 
 def _owners(d, synth):
@@ -223,14 +224,48 @@ def change_pattern(s, way=0, copy_it=False):
     e.seq_changed()
 
 
+_heard = [None, None]                        # the note hear() is sounding, and what ends it
+
+
 def hear(s, synth, rid):
-    """The note just put on, so you hear what you laid down."""
+    """The note just put on or carried to another row, so you hear what you lay down (also while it plays)."""
     e = s.e
     if synth:
+        if _heard[1] is not None and _heard[1].is_alive():       # (carried on quickly: the one before stops)
+            _heard[1].cancel()
+            e.note_off(_heard[0])
         e.note_on(rid, 100)
-        threading.Timer(0.3, e.note_off, (rid,)).start()
+        _heard[:] = rid, threading.Timer(0.3, e.note_off, (rid,))
+        _heard[1].start()
+    elif e.playing:
+        e.hit(rid, 100)
     else:
         e.audition(rid, 100)
+
+
+# the pattern's speed, as the playheads' SPEED reads: 1X is a step for each 1/16. Steps per beat -> the words
+SPEED_WORDS = {0.25: "1/16X", 0.5: "1/8X", 0.75: "3/16X", 1: "1/4X", 1.5: "3/8X", 2: "1/2X", 3: "3/4X", 4: "1X", 6: "1.5X", 8: "2X"}
+SPEED_STOPS = [i for i in sequencer.RATE_ORDER if sequencer.RATES[i][1] not in (0.75, 1.5)]
+
+
+def _rate(seq, synth):
+    return seq.pattern.rate if synth else seq.pattern.lanes[0].rate
+
+
+def change_speed(seq, synth, d):
+    """The whole pattern a step faster or slower: every row of it."""
+    with seq.lock:
+        p, now = seq.pattern, sequencer.RATES[_rate(seq, synth)][1]
+        there = [i for i in SPEED_STOPS if (sequencer.RATES[i][1] - now) * d > 0]
+        if not there:
+            return
+        to = there[0 if d > 0 else -1]
+        if synth:
+            p.rate = to
+            p.lane_rate.clear()
+        else:
+            for ln in p.lanes:
+                ln.rate = to
 
 
 def move(s, synth, c):
@@ -327,6 +362,16 @@ def command(s, c):
                 what = str(c["what"])
                 seq.change_head(int(c["n"]), what, c["to"] if what in ("span", "rows") else int(c["to"]))
             e.seq_changed()
+        return
+    if op == "hear":                             # a note being carried, over another row
+        if synth or e.drums:
+            hear(s, synth, rid)
+        return
+    if op == "speed":
+        if c.get("undo", True):
+            seq.snapshot()
+        change_speed(seq, synth, int(c["d"]))
+        e.seq_changed()
         return
     if op == "move":
         move(s, synth, c)

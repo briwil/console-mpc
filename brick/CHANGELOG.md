@@ -1,3 +1,4 @@
+- Sequencer: a SPEED box beside the mode box (1/16X to 2X, for the whole pattern, kept with it). A note is heard while you carry it to another row, and drums are heard as you lay or move them while it plays too.
 - The menu opens with R3 only: Y no longer opens (or closes) it anywhere.
 - Sequencer and AUTO: A held on - or + goes on making the row shorter or longer.
 - TAPESCAM: NOISE goes from barely there to clearly audible (1% was as loud as about 40% is now, 100% is 14 dB quieter). brick/tapescam.so is the project's 0.5.5 (charlesvestal/schwung-tapescam, MIT) with tapescam-noise.patch.
