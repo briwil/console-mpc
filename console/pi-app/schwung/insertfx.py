@@ -30,6 +30,8 @@ KNOBS = {"4k-eq": ["lf_gain", "lm_gain", "hm_gain", "hf_gain", "lf_freq", "lm_fr
 KNOB_LABELS = {"lf_gain": "LF GAIN", "lm_gain": "LM GAIN", "hm_gain": "HM GAIN", "hf_gain": "HF GAIN",
                "lf_freq": "LF FREQ", "lm_freq": "LM FREQ", "hm_freq": "HM FREQ", "hf_freq": "HF FREQ"}
 
+ROOM = {"vhs-vibes": 9}     # effects with more than 8 settings on their page (a third row): VHS VIBES has MIX there
+
 
 def _params(folder, jsonname):
     """[(key, label, lo, hi, default, step, options)] from the module's module.json (ui_hierarchy and chain_params)."""
@@ -83,7 +85,6 @@ class Insert:
         self.values = {}
         self.error = ""
         self.lib = None
-        self.wire = {}                      # a setting kept under its own name -> what the effect calls it
 
     def choices(self):
         return [CHOICES_NONE] + [f["title"].upper() for f in catalog.FX]
@@ -119,10 +120,8 @@ class Insert:
             self.index = 0
             return
         self.h, self.error = h, ""
-        self.params = (_params(folder, f.get("json", "module.json")) or self._runtime_params(h))[:8]
-        self.wire = {"mix": p[0] for p in self.params if p[1] == "MIX" and p[0].startswith("k")}      # (a plugin's knob is known by its
-        self.params = [("mix",) + p[1:] if p[0] == self.wire.get("mix") else p for p in self.params]    #  place: MIX took SPLIT's on
-        self.values = {p[0]: p[4] for p in self.params}                                               #  VHS VIBES, so not that name)
+        self.params = (_params(folder, f.get("json", "module.json")) or self._runtime_params(h))[:ROOM.get(f["id"], 8)]
+        self.values = {p[0]: p[4] for p in self.params}
         for p in self.params:
             self._send(p[0])
         if self.core is not None:
@@ -152,7 +151,7 @@ class Insert:
                 time.sleep(max(0.01, 3.0 * getattr(c, "block", 128) / max(1, getattr(c, "rate", 44100))))
         if self.h and self.lib:
             self.lib.sh_fx_close(self.h)
-        self.h, self.params, self.values, self.wire = None, [], {}, {}
+        self.h, self.params, self.values = None, [], {}
 
     def _curve(self, key, v):
         """TAPESCAM's wobble starts at 5% of its depth the moment it is above 0 (a step at the bottom): the shown value is squared
@@ -170,16 +169,18 @@ class Insert:
             return
         v = self._curve(key, self.values[key])
         text = p[6][int(v)] if p[6] else ("%d" % v if p[5] >= 1 and float(v).is_integer() else "%.3f" % v)
-        self._lib().sh_fx_set(self.h, self.wire.get(key, key).encode(), str(text).encode())
-        if key == "preset" and "mix" in self.wire and "mix" in self.values:      # (a preset has its own MIX: yours stays)
-            self._send("mix")
+        self._lib().sh_fx_set(self.h, key.encode(), str(text).encode())
+        if key == "preset":                               # (a plugin's preset has its own MIX: yours stays)
+            for q in self.params[8:]:
+                if q[1] == "MIX" and q[0] in self.values:
+                    self._send(q[0])
 
     def modulate(self, slot, value):
         """An LFO moves setting `slot` (0-7) to this value, without changing the one kept on the page."""
         if slot >= len(self.params) or not self.h:
             return
         key = self.params[slot][0]
-        self._lib().sh_fx_set(self.h, self.wire.get(key, key).encode(), ("%.4f" % self._curve(key, value)).encode())
+        self._lib().sh_fx_set(self.h, key.encode(), ("%.4f" % self._curve(key, value)).encode())
 
     def restore(self, slot):
         """An LFO lets go of setting `slot`: back to the page's value."""
@@ -187,7 +188,7 @@ class Insert:
             self._send(self.params[slot][0])
 
     def knob(self, slot, delta):
-        """slot 0-7 -> the effect's first eight settings."""
+        """slot -> that setting on the page."""
         if slot >= len(self.params) or not self.h:
             return
         key, _, lo, hi, _, step, _o = self.params[slot]

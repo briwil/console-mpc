@@ -42,8 +42,8 @@ class Grid(Sounds):
             return False
         if now or self.s is None or time.monotonic() - self.looked > 0.05:
             self.looked = time.monotonic()
-            pairs = list(self.pairs())[:8]
-            pairs += [("", "")] * (8 - len(pairs))
+            pairs = list(self.pairs())[:12]
+            pairs += [("", "")] * ((8 if len(pairs) <= 8 else 12) - len(pairs))      # (more than eight: a third row)
             s = {"title": self.title(), "groups": [{"name": "", "items": [[i, str(a).upper(), str(b).upper()]
                                                                           for i, (a, b) in enumerate(pairs)]}]}
             if s != self.s:
@@ -51,10 +51,13 @@ class Grid(Sounds):
                 self.text = repr(s)
                 self._layout()
         self.drums = 0
-        self.row, self.col = max(0, min(1, self.row)), max(0, min(3, self.col))
+        self.row, self.col = max(0, min(len(self.rows) - 1, self.row)), max(0, min(3, self.col))
         if not self.filled(self.row * 4 + self.col):          # never on an empty place
-            self.put(next((i for i in range(8) if self.filled(i)), 0))
+            self.put(next((i for i in range(self.count()) if self.filled(i)), 0))
         return True
+
+    def count(self):
+        return len(self.s["groups"][0]["items"])
 
     def filled(self, i):
         _p, name, value = self.s["groups"][0]["items"][i]
@@ -66,7 +69,7 @@ class Grid(Sounds):
     def move(self, x, y, times=1):
         here = self.row * 4 + self.col
         if x:                                                   # on to the next setting there is (empty places are passed)
-            full = [i for i in range(8) if self.filled(i)]
+            full = [i for i in range(self.count()) if self.filled(i)]
             if full:
                 self.put(full[(full.index(here) + x) % len(full)] if here in full else full[0])
         if y and self.filled(here):
@@ -208,7 +211,7 @@ class Insert(Grid):
     def pairs(self):
         ins = self.ins()
         out = []
-        for i in range(8):
+        for i in range(max(8, len(ins.params))):
             label, shown = ins.text(i)
             out.append((label, shown if label else ""))
         return out
