@@ -10,8 +10,10 @@ import time
 
 import pygame
 
+import carry
 import projects
 import relink
+import sound
 from draw import cw
 
 WHITE, BLACK, GREY = (235, 235, 235), (0, 0, 0), (150, 150, 150)
@@ -42,6 +44,8 @@ def draw_list(screen, title, rows, pick, right="", foot="", boxed=False):
     title_bar(screen, title, right[:18])
     fit = 13
     first = max(0, min(pick - fit // 2, len(rows) - fit))
+    while first < pick and 64 + 48 * (pick - first) + 24 * sum(bool(r[2]) for r in rows[first + 1:pick + 1]) + 40 > 716:
+        first += 1                                          # (the gaps take room too: the picked one is always in sight)
     y = 64
     for i in range(first, min(len(rows), first + fit)):
         words, value, gap = rows[i]
@@ -84,6 +88,7 @@ class Menu:
         self.editing = False
         self.select = False
         self.exported = None
+        self.browser, self.taking = None, None  # IMPORT PROJECT: its list, and what the import says when it is done
 
     # ---- opening, closing
 
@@ -123,7 +128,8 @@ class Menu:
             out += [("save_preset", "SAVE PRESET", True), ("load_preset", "LOAD PRESET", False),
                     ("copy", "COPY PATTERN", True), ("paste", "PASTE PATTERN", False),
                     ("clear", "CLEAR PATTERN", False), ("locks", "CLEAR LOCKS + STEPS", False)]
-        out += [("settings", "SETTINGS", True), ("export", "EXPORT SONG", False), ("update", "UPDATE CONSOLE", False)]
+        out += [("settings", "SETTINGS", True), ("export", "EXPORT SONG", False), ("pack", "EXPORT PROJECT", False),
+                ("import", "IMPORT PROJECT", False), ("update", "UPDATE CONSOLE", False)]
         return out
 
     def name_it(self, naming, name):
@@ -161,7 +167,11 @@ class Menu:
         elif what == "settings":
             self.mode, self.row, self.msg, self.editing = "settings", 0, "", False
         elif what == "export":
-            self.export()
+            self.export(self.export_song)
+        elif what == "pack":
+            self.export(lambda: carry.export(self.app.sound))
+        elif what == "import" and self.taking is None:
+            self.mode, self.browser, self.msg = "import", carry.Browser(), ""
         elif what == "update":
             self.update()
         elif what == "save_preset":
@@ -202,7 +212,12 @@ class Menu:
             pass
         self.app.quit = True                    # it saves and closes; run.sh updates and opens it again
 
-    def export(self):
+    def export_song(self):
+        name = self.e.export()
+        _to_card()
+        return name
+
+    def export(self, make):
         if self.exported is not None:
             return
         self.say("EXPORTING...", 600)
@@ -210,13 +225,40 @@ class Menu:
 
         def work():
             try:
-                name = self.e.export()
-                _to_card()
+                name = make()
                 self.exported.append("EXPORTED TO EXPORTS / %s" % name.upper() if name else "NOTHING RECORDED YET")
             except Exception as ex:             # noqa: BLE001
-                print("export:", ex, flush=True)
+                print("export: %s: %s" % (type(ex).__name__, ex), flush=True)
                 self.exported.append("COULDN'T EXPORT")
         threading.Thread(target=work, daemon=True).start()
+
+    def bring(self, path):
+        """IMPORT PROJECT: what was picked becomes one of the projects."""
+        if self.taking is not None:
+            return
+        self.taking, old = [], relink.files_now(self.e)
+        self.mode = "list"
+        self.say("IMPORTING...", 600)
+
+        def work():
+            try:
+                self.taking.append((carry.bring(path, sound.DATA), "", old))
+            except carry.NotAProject:
+                self.taking.append((None, "THAT ISN'T A CONSOLE PROJECT", old))
+            except Exception as ex:             # noqa: BLE001
+                print("import: %s: %s" % (type(ex).__name__, ex), flush=True)
+                self.taking.append((None, "COULDN'T IMPORT IT", old))
+        threading.Thread(target=work, daemon=True).start()
+
+    def brought(self):
+        """It is in: the list of projects, on the new one."""
+        (name, why, old), self.taking = self.taking[0], None
+        if name is not None:
+            relink.relist(self.e, old)
+        if name is None or not self.open or self.mode != "list":
+            return self.say(why or "IMPORTED %s" % name.upper())
+        self.project_list("open")
+        self.row = self.files.index(name) if name in self.files else 0
 
     # ---- the lists of projects and presets
 
@@ -465,6 +507,8 @@ class Menu:
         elif name == "b":
             if m == "list":
                 self.close()
+            elif m == "import" and self.browser.up():
+                pass
             elif m == "settings" and self.editing:
                 self.editing = False
             else:
@@ -473,6 +517,10 @@ class Menu:
             if m == "list":
                 items = self.items()
                 self.choose(items[min(self.pick, len(items) - 1)][0])
+            elif m == "import":
+                path = self.browser.push()
+                if path:
+                    self.bring(path)
             elif m == "load":
                 self.pick_file()
             elif m == "presets":
@@ -513,6 +561,8 @@ class Menu:
             if y:
                 self.pick = max(0, min(len(self.items()) - 1, self.pick - y))
                 self.msg, self.sure = "", None
+        elif m == "import":
+            self.browser.move(y)
         elif m in ("load", "presets"):
             if y:
                 self.row = max(0, min(len(self.files) - 1, self.row - y))
@@ -530,13 +580,15 @@ class Menu:
         if self.exported:
             self.say(self.exported[0], 6)
             self.exported = None
+        if self.taking:
+            self.brought()
         if self.close_at and time.monotonic() >= self.close_at:
             self.close()
 
     def state(self):
         p = relink.PICKER
         return ("menu", self.mode, self.pick, self.row, self.message(), self.editing, self.select, self.inst,
-                "".join(self.name), self.cursor, self.key, self.sure, len(self.files), p.active, p.pick, len(p.entries),
+                "".join(self.name), self.cursor, self.key, self.sure, len(self.files), self.mode == "import" and (self.browser.at, self.browser.row), p.active, p.pick, len(p.entries),
                 self.mode == "settings" and tuple(self.setting(w) for w in SETTINGS))
 
     def draw(self, screen, what=None):
@@ -556,6 +608,10 @@ class Menu:
             rows = [[n, "OPEN" if n == self.e.song else "", False] for n in self.files]
             return draw_list(screen, title, rows, self.row, right=str(len(rows)), foot=self.message() or
                                   "A: %s   B: CANCEL" % self.load_for.upper())
+        if m == "import":
+            b = self.browser
+            return draw_list(screen, b.title().upper(), [[w, "PROJECT" if kind == "project" else "", False] for w, kind, _p in b.rows], b.row,
+                                  foot="A: OPEN / IMPORT   B: UP")
         if m == "presets":
             return draw_list(screen, "LOAD PRESET", [[n, "", False] for n in self.files], self.row,
                                   right=str(len(self.files)), foot=self.message() or "A: LOAD IT   B: CANCEL")

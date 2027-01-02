@@ -154,6 +154,12 @@ class Song:
     def path(self):
         return timeline_file(self.e.song)
 
+    def old_path(self):
+        """The timeline's file from before it was kept in the song's folder, if that is the one there is."""
+        path = old_file(self.e.song)
+        return path if os.path.exists(path) and self.path() in (path, timeline_file(self.e.song)) and (
+            self.path() == path or not os.path.exists(self.path())) else None
+
     def load(self):
         self._name = self.e.song
         self.clips, self.on, self.loop, self._rows = {}, False, False, []

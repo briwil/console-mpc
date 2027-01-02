@@ -41,6 +41,7 @@ Runs on Knulli. Needs numpy unpacked in `/userdata/console-libs` (the Brick has 
 | Tape: Select + X / Start | loop on/off / record |
 | L3 on the tape | arm / disarm the picked track (none armed: the picked one records) |
 | R3 | project menu |
+| R3 menu: EXPORT PROJECT / IMPORT PROJECT | the open project as one .zip, its samples included, in `/userdata/exports` / a .zip like that, or a project's folder, as a new project |
 | Tape inputs page | A swaps mono / stereo; hold A + up / down changes an input |
 | Sequencer: hold A on a note + d-pad | move it (dropping it on a note replaces that one) |
 | Sequencer: hold X on a note + left / right | change its length (synths) |

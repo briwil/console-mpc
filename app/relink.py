@@ -10,6 +10,7 @@ import os
 import sys
 
 SIDE = "samples.json"
+SINGLE_KINDS = ("wav", "mp3", "flac", "aif", "aiff")       # what the one-sample instruments (Mr Sample, Sculpt) list
 
 
 def top():
@@ -32,7 +33,7 @@ def find(files, path):
     return same[0] + 1 if same else 0
 
 
-def _read(path):
+def read(path):
     try:
         with open(path) as fh:
             return json.load(fh)
@@ -40,7 +41,7 @@ def _read(path):
         return None
 
 
-def _write(path, data):
+def write(path, data):
     with open(path + ".new", "w") as fh:
         json.dump(data, fh)
     os.replace(path + ".new", path)
@@ -71,12 +72,84 @@ def places(e):
     return out
 
 
+# ---- the one-sample instruments (Mr Sample, Sculpt). "s.<instrument>" stands for theirs among the missing ones
+
+def singles(e):
+    """{instrument: (the machine, which of its settings is the sample)}, of those started."""
+    return {mid: (m, m.sample_param_index) for mid, m in (e.drums._machines if e.drums else {}).items()
+            if getattr(m, "sample_param_index", None) is not None}
+
+
+def _single_names(e):
+    """{instrument: [its sample's file, which setting]}"""
+    return {mid: [m.files[m.values[i] - 1], i] for mid, (m, i) in singles(e).items() if 0 < m.values[i] <= len(m.files)}
+
+
+def _single_files(e, mid):
+    import sampler
+    got = singles(e).get(mid)
+    return got[0].files if got else sampler.list_samples(SINGLE_KINDS)
+
+
+def _put_single(e, mid, path, setting=None):
+    """That file into the instrument. False if it is nowhere."""
+    files = _single_files(e, mid)
+    number, got = find(files, path), singles(e).get(mid)
+    if got:
+        if got[0].values[got[1]] != number:
+            got[0].set_param(got[1], number)
+    else:                                                # (not started: its settings wait to be given to it)
+        kit = (e.drums.__dict__.get("saved_kits") or {}).get(mid)
+        for v in kit or []:
+            if isinstance(v, dict) and "sample_file" in v and number:
+                v["sample_file"] = files[number - 1]
+        if kit and setting is not None and setting < len(kit) and isinstance(kit[setting], int):
+            kit[setting] = number
+    return bool(number)
+
+
+def _found(e, where, path):
+    """A missing one again: into its place if it is here now."""
+    if where.startswith("s."):
+        return _put_single(e, where[2:], path)
+    now = find(_files(e), path)
+    if now:
+        _put(e, where, now)
+    return bool(now)
+
+
+def relist(e, old):
+    """The sample folders have other files now (old: the list as it was). The list shifts, so every number in use is found again by name."""
+    import sampler
+    meant = {w: old[h[k] - 1] for w, (h, k) in places(e).items() if 0 < h[k] <= len(old)}
+    m = e.drums._machines.get("sampler")
+    files = sampler.list_samples()
+    if m is not None:
+        m.__dict__.setdefault("_brick_old", []).append(m._cache)      # (the sound engine may still be reading these)
+        m._cache = {}
+        m.files = files
+    for where, path in meant.items():
+        _put(e, where, find(files, path))
+    names, files = _single_names(e), sampler.list_samples(SINGLE_KINDS)
+    for mid, (one, i) in singles(e).items():
+        one.params[i].update(raw=[""] + files, steps=len(files),
+                             options=["-"] + [os.path.splitext(os.path.basename(f))[0].upper() for f in files])
+        one.files = files
+        if mid in names:
+            _put_single(e, mid, names[mid][0])
+    e.dirty.add(-1)                                      # (the project's numbers go with the names beside it)
+    e.save()
+
+
 def _files(e):
     m = e.drums._machines.get("sampler") if e.drums else None
     if m is not None:
         return list(m.files)
     import sampler
     return sampler.list_samples()
+
+
+files_now = _files
 
 
 def snapshot(e, files, missing):
@@ -86,20 +159,21 @@ def snapshot(e, files, missing):
         v = holder[k]
         if 0 < v <= len(files):
             used[str(v)] = files[v - 1]
-    still = {w: path for w, path in missing.items() if w not in at or not at[w][0][at[w][1]]}
-    return {"used": used, "missing": still}
+    one = _single_names(e)
+    still = {w: path for w, path in missing.items() if (w[2:] not in one if w.startswith("s.") else w not in at or not at[w][0][at[w][1]])}
+    return {"used": used, "missing": still, **({"single": one} if one else {})}
 
 
 def keep(e, missing=None):
     """Writes samples.json for the open project (only when there is something to say)."""
     target = os.path.join(e.project_dir, SIDE)
-    old = _read(target)
+    old = read(target)
     if missing is None:
         missing = (old or {}).get("missing", {})
     in_use = any(holder[k] for holder, k in places(e).values())
     new = snapshot(e, _files(e) if in_use else [], missing)   # (no sample in use: no need to list the folders)
-    if new != old and (old is not None or new["used"] or new["missing"]) and os.path.isdir(e.project_dir):
-        _write(target, new)
+    if new != old and (old is not None or new["used"] or new["missing"] or new.get("single")) and os.path.isdir(e.project_dir):
+        write(target, new)
 
 
 def _put(e, where, number):
@@ -122,7 +196,7 @@ def restore(e, raw, side):
         return {}
     if e.drums.get("sampler") is None:
         return {}
-    files, used, missing = _files(e), side.get("used", {}), dict(side.get("missing", {}))
+    files, used, missing = _files(e), side.get("used", {}), {w: p for w, p in side.get("missing", {}).items() if not w.startswith("s.")}
     for where, number in raw.items():
         path = used.get(str(number))
         if not path:
@@ -167,7 +241,7 @@ def note_all(data):
     files, top = None, os.path.join(data, "projects")
     for name in os.listdir(top) if os.path.isdir(top) else []:
         folder = os.path.join(top, name)
-        meta = _read(os.path.join(folder, "project.json"))
+        meta = read(os.path.join(folder, "project.json"))
         if meta is None or os.path.exists(os.path.join(folder, SIDE)):
             continue
         raw = raw_places(meta)
@@ -177,7 +251,7 @@ def note_all(data):
             files = sampler.list_samples()
         used = {str(v): files[v - 1] for v in raw.values() if 0 < v <= len(files)}
         if used:
-            _write(os.path.join(folder, SIDE), {"used": used, "missing": {}})
+            write(os.path.join(folder, SIDE), {"used": used, "missing": {}})
 
 
 class Picker:
@@ -273,32 +347,18 @@ def add_folders(e, folders):
     """More sample folders, kept for next time. The list shifts, so every number in use is found again by name."""
     import sampler
     data = sys.modules[type(e).__module__].DATA
-    have = sampler.sample_dirs()
+    have, old = sampler.sample_dirs(), _files(e)
     new = [f for f in folders if not any(f == h or f.startswith(h.rstrip("/") + "/") for h in have)]
     if not new:
         return
-    m = e.drums._machines.get("sampler")
-    old = list(m.files)
-    meant = {w: old[h[k] - 1] for w, (h, k) in places(e).items() if 0 < h[k] <= len(old)}
     with open(_folders_file(data), "a") as fh:
         fh.write("".join(f + "\n" for f in new))
     os.environ["CONSOLE_SAMPLES"] = ":".join(have + new)
-    m.__dict__.setdefault("_brick_old", []).append(m._cache)      # (the sound engine may still be reading these)
-    m._cache = {}
-    m.files = sampler.list_samples()
-    for where, path in meant.items():
-        _put(e, where, find(m.files, path))
+    relist(e, old)
 
 
 def restore_missing(e, missing):
-    files, left = _files(e), {}
-    for where, path in missing.items():
-        now = find(files, path)
-        if now:
-            _put(e, where, now)
-        else:
-            left[where] = path
-    return left
+    return {where: path for where, path in missing.items() if not _found(e, where, path)}
 
 
 PICKER = Picker()
@@ -307,12 +367,16 @@ PICKER = Picker()
 def opened(T, e, meta):
     """A project has just been opened: find its samples, and ask for a folder if some are nowhere."""
     PICKER.close()
-    side = _read(os.path.join(e.project_dir, SIDE))
+    side = read(os.path.join(e.project_dir, SIDE))
     if side is None:                                     # nothing noted: take the numbers as they are
         keep(e)
         return
     raw = raw_places(meta or {})
     missing = restore(e, raw, side)
+    wanted = {w[2:]: (p, None) for w, p in side.get("missing", {}).items() if w.startswith("s.")}
+    for mid, (path, setting) in {**wanted, **side.get("single", {})}.items():
+        if mid in (getattr(e, "slots", None) or []) and not _put_single(e, mid, path, setting):
+            missing["s." + mid] = path
     keep(e, missing)
     e.dirty.add(-1)
     e.save()                                             # the project's numbers now match its names
@@ -329,7 +393,7 @@ def install(T):
     load, save = cls.load, cls.save
 
     def meta_of(self):
-        return _read(os.path.join(self.project_dir, "project.json"))
+        return read(os.path.join(self.project_dir, "project.json"))
 
     def brick_load(self):
         meta = meta_of(self)

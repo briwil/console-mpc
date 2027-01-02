@@ -1,3 +1,4 @@
+- EXPORT PROJECT and IMPORT PROJECT in the menu: a project as one .zip, its samples included, to take to another Brick or the phone. A project now also remembers Mr Sample's sample by its name (adding sample files used to point it at another one).
 - A project's folder is all of it: the song page's timeline is saved in it too (timeline.json; older ones are still read from data/songmode until the next change).
 - Sequencer: a SPEED box beside the mode box (1/16X to 2X, for the whole pattern, kept with it). A note is heard while you carry it to another row, and drums are heard as you lay or move them while it plays too.
 - The menu opens with R3 only: Y no longer opens (or closes) it anywhere.
