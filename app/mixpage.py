@@ -105,6 +105,9 @@ class SongEffect(Insert):
     def ins(self):
         return self.sound.inserts.on_song(self.pos)
 
+    def whose(self):
+        return None                                           # (the song's own, whichever instrument is up)
+
     def choices(self):
         import insertfx
         return [c for c in Insert.choices(self) if c[0] not in insertfx.SONG_SKIP or c[2] == self.ins().index]
@@ -115,6 +118,7 @@ class SongEffect(Insert):
             Insert.chosen(self)
             return
         fx = self.sound.inserts
+        self.keep_was(mid)
         self.ins().choose(next((c[2] for c in self.choices() if c[0] == mid), 0), fx.loaded())
         fx.save()
         self.mode, self.looked = None, 0.0

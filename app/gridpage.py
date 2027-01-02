@@ -191,6 +191,7 @@ class Insert(Grid):
         self.pos = pos
         self.mode, self.items, self.pick = None, [], 0      # (mode "pick": the pictures are up; "edit": which are offered)
         self.pictures = pictures.Pictures("fximg")
+        self.was = {}                                       # instrument -> the effect up / down goes back to from NO EFFECT
 
     def available(self):
         return self.sound.inserts is not None and Grid.available(self)
@@ -233,6 +234,30 @@ class Insert(Grid):
         self.pictures.start(self.items, next((k for k, c in enumerate(shown, 1) if c[2] == now), 0))
         self.mode = "pick"
 
+    def whose(self):
+        return self.sound.e.slot
+
+    def keep_was(self, mid):
+        """NO EFFECT is chosen: the one that was there is the one to go back to."""
+        now = next((c[0] for c in self.choices() if c[2] == self.ins().index), None)
+        if mid == "none" and now:
+            self.was[self.whose()] = now
+
+    def none_and_back(self, way):
+        """Up / down in the list: to NO EFFECT, and from there back to the effect you were on."""
+        at = self.pictures.pick
+        here = self.items[at][0]
+        if here == "none":
+            to = next((k for k, item in enumerate(self.items) if item[0] == self.was.get(self.whose())), None)
+            if to is None:
+                return
+        else:
+            to = 0
+            if here != "__edit__":
+                self.was[self.whose()] = here
+        self.pictures.turn(to - at)
+        self.pictures.at = float(self.pictures.to + (1 if way > 0 else -1))     # (one picture slides, not all between)
+
     def picked(self):
         return self.items[self.pictures.pick if self.mode == "pick" else self.pick][0]
 
@@ -245,6 +270,7 @@ class Insert(Grid):
             self.items = [(c[0], c[1]) for c in self.choices()]
             self.pick, self.mode = 0, "edit"
         else:
+            self.keep_was(mid)
             self.ins().choose(next((c[2] for c in self.choices() if c[0] == mid), 0))
             self.sound.inserts.save()
             self.mode, self.looked = None, 0.0
@@ -268,8 +294,10 @@ class Insert(Grid):
 
     def dpad(self, x, y, select=False, repeat=False, times=1):
         if self.mode == "pick":
-            if x or y:
-                self.pictures.turn(x or -y)
+            if x:
+                self.pictures.turn(x)
+            elif y and not repeat:
+                self.none_and_back(y)
             return
         if self.mode:
             if y:
