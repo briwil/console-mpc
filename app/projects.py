@@ -67,10 +67,12 @@ class Projects:
         self.e.save(wait=True)
 
     def save_as(self, name):
+        import song                                  # (not at the top: the phone reads this file before the engine can be found)
         old = _songmode("song")
         self.e.save_as(name)
         if os.path.exists(old):
-            os.replace(old, _songmode(name))
+            shutil.copyfile(old, song.timeline_file(name))         # (the song's folder may be on another disk: a phone)
+            os.remove(old)
         self.sound.song.load()
         self.sound.song.save()
 

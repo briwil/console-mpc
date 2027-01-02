@@ -1,3 +1,4 @@
+- A project's folder is all of it: the song page's timeline is saved in it too (timeline.json; older ones are still read from data/songmode until the next change).
 - Sequencer: a SPEED box beside the mode box (1/16X to 2X, for the whole pattern, kept with it). A note is heard while you carry it to another row, and drums are heard as you lay or move them while it plays too.
 - The menu opens with R3 only: Y no longer opens (or closes) it anywhere.
 - Sequencer and AUTO: A held on - or + goes on making the row shorter or longer.

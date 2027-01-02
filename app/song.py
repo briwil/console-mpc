@@ -2,7 +2,8 @@
 wherever it is put, repeats it while it lasts, and can be any length.
 
 Time is counted in ticks, 8 to a beat (a 1/32 note). clips = {slot: [[start, length, pattern], ...]}, in order and never on
-top of each other. Saved one file per song (songmode/<song>.json), the same file the old Console uses."""
+top of each other. Saved with the song, in its folder (projects/<song>/timeline.json); an
+unnamed song's is songmode/song.json, and songs saved before January 2027 have theirs in songmode/<song>.json."""
 import json
 import os
 import time
@@ -42,6 +43,18 @@ def pattern_ticks(q, i):
     else:
         beats = max(sequencer.live_len(ln.length, trip) / q.spb(ln) for ln in p.lanes)
     return max(1, int(round(beats * TICKS)))
+
+
+# ------------------------------------------------------------ the file
+
+def old_file(name):
+    return os.path.join(os.environ["CONSOLE_DATA"], "songmode", "%s.json" % (name or "song"))
+
+
+def timeline_file(name):
+    """Where a song's timeline is saved: in the song's own folder, so the folder is all of it."""
+    folder = os.path.join(os.environ["CONSOLE_DATA"], "projects", name) if name else ""
+    return os.path.join(folder, "timeline.json") if folder and os.path.isdir(folder) else old_file(name)
 
 
 # ------------------------------------------------------------ playing
@@ -139,13 +152,14 @@ class Song:
     # ---- the file
 
     def path(self):
-        return os.path.join(os.environ["CONSOLE_DATA"], "songmode", "%s.json" % (self.e.song or "song"))
+        return timeline_file(self.e.song)
 
     def load(self):
         self._name = self.e.song
         self.clips, self.on, self.loop, self._rows = {}, False, False, []
         try:
-            with open(self.path()) as fh:
+            path = self.path()
+            with open(path if os.path.exists(path) else old_file(self.e.song)) as fh:
                 data = json.load(fh)
             self.loop = bool(data.get("loop", False))
             self._rows = list(data.get("rows", []))[:MAX_ROWS]
